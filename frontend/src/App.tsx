@@ -135,9 +135,6 @@ export default function App() {
           ...data.values,
           ...(saved.values ?? {}),
         };
-        // Las reglas de programa no se editan en la interfaz: se descartan para
-        // que el motor use siempre las incorporadas y no una copia vieja.
-        delete merged["group_rules"];
         setValues(merged as SettingsValues);
         if (saved.exportMode) setExportMode(saved.exportMode);
         if (saved.exportSeparate !== undefined) {

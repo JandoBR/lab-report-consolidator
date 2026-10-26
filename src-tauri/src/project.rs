@@ -15,8 +15,8 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use consucaribe_engine::{
-    extract_raw_cancellable, header_signature, merge_by_signature, process_raw, EngineError,
-    ExtractionSettings, ManualEntry, Table,
+    default_group_rules, extract_raw_cancellable, header_signature, merge_by_signature,
+    process_raw, EngineError, ExtractionSettings, GroupRule, ManualEntry, Table,
 };
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -93,7 +93,7 @@ pub struct ProjectData {
 ///
 /// v5: las tablas incluyen las mediciones de campo (OD, conductividad, pH) que
 /// el informe trae en texto.
-const CACHE_VERSION: u32 = 5;
+const CACHE_VERSION: u32 = 6;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct Cache {
@@ -115,6 +115,25 @@ fn app_settings_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
     let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
     fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     Ok(dir.join("settings.json"))
+}
+
+/// Active program rules: `<app_data>/rules.json` when present, otherwise the
+/// list bundled with the binary. Accepts either a bare array or
+/// `{ "rules": [ ... ] }`; an unreadable or invalid file falls back to the
+/// bundled list instead of breaking classification.
+pub fn app_group_rules(app: &tauri::AppHandle) -> Vec<GroupRule> {
+    let bundled = default_group_rules();
+    let Ok(dir) = app.path().app_data_dir() else {
+        return bundled;
+    };
+    let Ok(text) = fs::read_to_string(dir.join("rules.json")) else {
+        return bundled;
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return bundled;
+    };
+    let rules = value.get("rules").cloned().unwrap_or(value);
+    serde_json::from_value(rules).unwrap_or(bundled)
 }
 
 /// Ajustes compartidos por todos los proyectos (opciones, tamaño y la
@@ -207,7 +226,6 @@ fn settings_fingerprint(settings: &ExtractionSettings) -> String {
         parse_numbers: defaults.parse_numbers,
         include_metadata: defaults.include_metadata,
         only_result_tables: defaults.only_result_tables,
-        group_rules: defaults.group_rules,
         ..settings.clone()
     };
     serde_json::to_string(&relevant).unwrap_or_default()

@@ -693,9 +693,11 @@ fn drop_table_rows(table: &Table, hidden: &[usize]) -> Table {
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
-pub fn settings_defaults() -> SettingsDefaults {
+pub fn settings_defaults(app: tauri::AppHandle) -> SettingsDefaults {
+    let mut values = ExtractionSettings::default();
+    values.group_rules = crate::project::app_group_rules(&app);
     SettingsDefaults {
-        values: ExtractionSettings::default(),
+        values,
         fields: ExtractionSettings::describe(),
     }
 }
