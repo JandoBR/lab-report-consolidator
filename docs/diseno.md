@@ -43,7 +43,7 @@ pieces live in `frontend/src/components/` (e.g. `ReviewOptions`,
 `frontend/src/lib/`.
 
 The engine stays testable without an interface (`cargo test -p consucaribe-engine`),
-with a corpus of real PDFs in `muestras/Muestras/`.
+with a corpus of real PDFs in `tests/fixtures/`.
 
 ## 4. Data model (engine)
 

@@ -16,7 +16,7 @@ Excel workbook. The rest of the document is the chronological detail.
 - `a6cd1c0` Consucaribe desktop app to extract tables from PDF.
 - `acffd7f` extraction engine reimplemented in Rust (`crates/engine`,
   `pdfsink-rs` + `rust_xlsxwriter`). The Python sidecar is archived in
-  `archive/python-sidecar/` as a reference.
+  the archived Python sidecar as a reference.
 - `980f020` the app runs the engine directly through Tauri commands.
 - `000f707` merging of tables with the same header within a document.
 
@@ -421,7 +421,7 @@ backlog).
 
 ## 2026-10-05 — Molybdenum from another laboratory, flagged "less than" results and accents
 
-With 53 new reports in `muestras/Muestras/` (21 April wells, 15 March wells
+With 53 new reports in `tests/fixtures/` (21 April wells, 15 March wells
 from the second well set and 21 molybdenum reports from a second laboratory):
 
 - **Molybdenum comes in on its own.** The report from the second laboratory titles
@@ -560,7 +560,7 @@ index with the landfill wells and the second well set together.
   added anyway: the last column is used, as the pivot does.
 - **`CACHE_VERSION` to 5**: the stored tables already include the field
   measurements, so existing projects are regenerated once.
-- **Corpus and project tests** reoriented to the new `muestras/` structure
+- **Corpus and project tests** reoriented to the new the private corpus structure
   (subfolders per water type); they run again (15 + 11).
 
 ## 2026-10-10 — Matrices: row renames and composed sheet
@@ -751,8 +751,8 @@ Changes:
   the cell fails **any** of the standards. The «Vista» interface replaces the
   single switch with a list of checkboxes (one column per standard). `show_limits`
   is kept for old configurations.
-- Samples moved to `muestras/muestras-lixiviado/` and the restrictions table to
-  `muestras/attachments/`.
+- Samples moved to the private corpus and the restrictions table to
+  the private corpus.
 - **Options panel**: collapsible sections with the header always visible and a
   summary of the state (`PanelSection`). The standards go in their own section: the
   list enables the pivot's «Límite» columns (or the index standard) and the
@@ -767,7 +767,7 @@ Changes:
 - **`agua_colector` program**: the landfill collectors (`Referencia Cliente`
   «Colector …») have the same format as the stream but are catalogued separately;
   the `colector` rule separates them from `agua_escorrentia`. Label «Colector».
-  Samples in `muestras/muestras-colectores/`.
+  Samples in the private corpus.
 
 Tests: 50 (engine) + 25 (corpus) + 12 (project). The corpus includes
 `osmosis_sample_is_classified_as_lixiviado` (program + the two columns) and a

@@ -11,4 +11,4 @@ Code shortcuts:
 - Engine (extraction, profiles, Excel): `crates/engine`.
 - Tauri app (commands, projects): `src-tauri`.
 - Interface: `frontend`.
-- Sample PDFs for tests: `muestras/Muestras/`.
+- Sample PDFs for tests: `tests/fixtures/`.

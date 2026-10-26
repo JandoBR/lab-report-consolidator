@@ -1,0 +1,28 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+env:
+  NIX_CONFIG: |
+    build-users-group =
+    sandbox = false
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Engine tests, desktop check and frontend build
+        run: |
+          export PATH="/nix/var/nix/profiles/default/bin:$HOME/.nix-profile/bin:$PATH"
+          nix --version
+          nix develop -c bash -c '
+            cargo test -p consucaribe-engine &&
+            cargo check -p consucaribe &&
+            npm --prefix frontend ci &&
+            npm --prefix frontend run build
+          '

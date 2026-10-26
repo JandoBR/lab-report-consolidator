@@ -28,3 +28,6 @@ Consolidado_*.xlsx
 
 # Private sample corpus (never published)
 muestras/
+
+# Windows build output
+dist-windows/
