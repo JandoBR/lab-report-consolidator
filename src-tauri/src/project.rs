@@ -124,32 +124,33 @@ fn app_settings_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 /// list bundled with the binary. Accepts either a bare array or
 /// `{ "rules": [ ... ] }`; an unreadable or invalid file falls back to the
 /// bundled list instead of breaking classification.
+/// First valid `rules.json` among the app data dir (manual override) and the
+/// resource dir (shipped by an installer). `None` when neither exists.
+fn rules_value(app: &tauri::AppHandle) -> Option<serde_json::Value> {
+    let dirs = [
+        app.path().app_data_dir().ok(),
+        app.path().resource_dir().ok(),
+    ];
+    dirs.into_iter().flatten().find_map(|dir| {
+        let text = fs::read_to_string(dir.join("rules.json")).ok()?;
+        serde_json::from_str(&text).ok()
+    })
+}
+
 pub fn app_group_rules(app: &tauri::AppHandle) -> Vec<GroupRule> {
     let bundled = default_group_rules();
-    let Ok(dir) = app.path().app_data_dir() else {
-        return bundled;
-    };
-    let Ok(text) = fs::read_to_string(dir.join("rules.json")) else {
-        return bundled;
-    };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+    let Some(value) = rules_value(app) else {
         return bundled;
     };
     let rules = value.get("rules").cloned().unwrap_or(value);
     serde_json::from_value(rules).unwrap_or(bundled)
 }
 
-/// Active program display labels: `labels` from `<app_data>/rules.json` when
-/// present, otherwise the bundled defaults.
+/// Active program display labels: `labels` from the site `rules.json`, otherwise
+/// the bundled defaults.
 pub fn app_program_labels(app: &tauri::AppHandle) -> BTreeMap<String, String> {
     let bundled = default_program_labels();
-    let Ok(dir) = app.path().app_data_dir() else {
-        return bundled;
-    };
-    let Ok(text) = fs::read_to_string(dir.join("rules.json")) else {
-        return bundled;
-    };
-    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+    let Some(value) = rules_value(app) else {
         return bundled;
     };
     value
