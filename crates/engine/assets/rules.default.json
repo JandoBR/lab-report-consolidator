@@ -1,9 +1,18 @@
-[
-  { "contains": "pozo", "program": "agua_subterranea" },
-  { "contains": "the surface-water point", "program": "agua_superficial" },
-  { "contains": "the surface-water point", "program": "agua_superficial" },
-  { "contains": "the stream", "program": "agua_escorrentia" },
-  { "contains": "osmosis", "program": "agua_lixiviado" },
-  { "contains": "colector", "program": "agua_colector" },
-  { "contains": "biogas", "program": "biogas" }
-]
+{
+  "rules": [
+    { "contains": "pozo", "program": "agua_subterranea" },
+    { "contains": "superficial", "program": "agua_superficial" },
+    { "contains": "escorrentia", "program": "agua_escorrentia" },
+    { "contains": "lixiviado", "program": "agua_lixiviado" },
+    { "contains": "colector", "program": "agua_colector" },
+    { "contains": "biogas", "program": "biogas" }
+  ],
+  "labels": {
+    "agua_subterranea": "Agua subterránea",
+    "agua_superficial": "Agua superficial",
+    "agua_escorrentia": "Agua de escorrentía",
+    "agua_lixiviado": "Lixiviado (osmosis inversa)",
+    "agua_colector": "Colector",
+    "biogas": "Biogás"
+  }
+}

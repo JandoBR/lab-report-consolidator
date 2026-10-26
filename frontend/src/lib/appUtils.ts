@@ -7,18 +7,14 @@ export function asObject(value: unknown): Record<string, unknown> {
     : {};
 }
 
-const PROGRAM_LABELS: Record<string, string> = {
-  agua_subterranea: "Agua subterránea",
-  agua_superficial: "Agua superficial",
-  agua_colector: "Agua de escorrentía",
-  agua_escorrentia: "Arroyo The stream",
-  agua_lixiviado: "Lixiviado (osmosis inversa)",
-  biogas: "Biogás",
-};
-
-export function programLabel(program: string): string {
+/// Program display labels arrive from the backend (`rules.json` overrides the
+/// bundled defaults); unknown programs fall back to the raw id.
+export function programLabel(
+  program: string,
+  labels: Record<string, string> = {},
+): string {
   if (!program) return "Sin clasificar";
-  return PROGRAM_LABELS[program] ?? program.replace(/_/g, " ");
+  return labels[program] ?? program.replace(/_/g, " ");
 }
 
 export function enabledOutputs(config?: TableConfig): OutputConfig[] {

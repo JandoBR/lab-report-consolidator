@@ -234,21 +234,21 @@ mod tests {
     }
 
     #[test]
-    fn the stream_is_its_own_escorrentia_program() {
+    fn runoff_report_is_its_own_program() {
         let rules = crate::settings::default_group_rules();
         let program = program_for(
-            "2026-04-22 The stream 100m Aguas Abajo 443723.pdf",
+            "2026-04-22 escorrentia 100m downstream 443723.pdf",
             &[],
             &rules,
         );
         assert_eq!(program, "agua_escorrentia");
-        // No se confunde con los pozos ni con The surface-water point.
+        // Not confused with groundwater or surface water.
         assert_eq!(
-            program_for("2026-04-13 Pozo 1 441542.pdf", &[], &rules),
+            program_for("2026-04-13 pozo 1 441542.pdf", &[], &rules),
             "agua_subterranea"
         );
         assert_eq!(
-            program_for("2026-03-10 The surface-water point The surface-water point 436634.pdf", &[], &rules),
+            program_for("2026-03-10 superficial 436634.pdf", &[], &rules),
             "agua_superficial"
         );
     }
@@ -257,13 +257,10 @@ mod tests {
     fn biogas_reports_are_their_own_program() {
         let rules = crate::settings::default_group_rules();
         assert_eq!(
-            program_for("Monitoreo Biogas Junio 2026.pdf", &[], &rules),
+            program_for("Monitoreo Biogas 2026.pdf", &[], &rules),
             "biogas"
         );
-        // Con tilde y en mayúsculas (el nombre del informe The reference sample).
-        assert_eq!(
-            program_for("BIOGÁS_THE REFERENCE SAMPLE_TRIM II.pdf", &[], &rules),
-            "biogas"
-        );
+        // Accents and capitals included.
+        assert_eq!(program_for("BIOGÁS_TRIM_II.pdf", &[], &rules), "biogas");
     }
 }

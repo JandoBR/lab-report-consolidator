@@ -1,3 +1,6 @@
+use std::collections::BTreeMap;
+use std::sync::OnceLock;
+
 use serde::{Deserialize, Serialize};
 
 /// Regla que asigna un **programa** (p. ej. `agua_subterranea`) a una muestra
@@ -13,14 +16,34 @@ pub struct GroupRule {
     pub program: String,
 }
 
-/// Reglas por defecto, cargadas de `assets/rules.default.json` (incluido en el
-/// binario). Los despliegues por sitio pueden sustituirlas con `rules.json`.
+/// Default rules and display labels, bundled from `assets/rules.default.json`.
+/// Per-site deployments can override both with `rules.json`.
 pub fn default_group_rules() -> Vec<GroupRule> {
-    serde_json::from_str(DEFAULT_RULES_JSON)
-        .expect("assets/rules.default.json must be a valid rule list")
+    defaults().rules.clone()
 }
 
-/// Lista de reglas empaquetada con el binario.
+/// Default display labels (program id -> label). Labels are user-facing, so they
+/// stay in Spanish; overrides come from `rules.json`.
+pub fn default_program_labels() -> BTreeMap<String, String> {
+    defaults().labels.clone()
+}
+
+#[derive(Deserialize)]
+struct Defaults {
+    rules: Vec<GroupRule>,
+    #[serde(default)]
+    labels: BTreeMap<String, String>,
+}
+
+fn defaults() -> &'static Defaults {
+    static DEFAULTS: OnceLock<Defaults> = OnceLock::new();
+    DEFAULTS.get_or_init(|| {
+        serde_json::from_str(DEFAULT_RULES_JSON)
+            .expect("assets/rules.default.json must be a valid defaults file")
+    })
+}
+
+/// Defaults file bundled with the binary.
 const DEFAULT_RULES_JSON: &str = include_str!("../assets/rules.default.json");
 
 /// Parámetros que controlan la extracción y consolidación de tablas.
@@ -122,10 +145,10 @@ impl ExtractionSettings {
 mod tests {
     use super::*;
 
-    /// The bundled JSON must match the list that used to be hardcoded, in the
-    /// same order: the first matching rule wins, so order is semantic.
+    /// The bundled JSON must keep the rule order: the first matching rule wins,
+    /// so order is semantic.
     #[test]
-    fn bundled_rules_match_the_previous_hardcoded_list() {
+    fn bundled_rules_keep_their_order() {
         let rules = default_group_rules();
         let actual: Vec<(&str, &str)> = rules
             .iter()
@@ -133,13 +156,27 @@ mod tests {
             .collect();
         let expected = vec![
             ("pozo", "agua_subterranea"),
-            ("the surface-water point", "agua_superficial"),
-            ("the surface-water point", "agua_superficial"),
-            ("the stream", "agua_escorrentia"),
-            ("osmosis", "agua_lixiviado"),
+            ("superficial", "agua_superficial"),
+            ("escorrentia", "agua_escorrentia"),
+            ("lixiviado", "agua_lixiviado"),
             ("colector", "agua_colector"),
             ("biogas", "biogas"),
         ];
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn bundled_labels_cover_every_program() {
+        let labels = default_program_labels();
+        for program in [
+            "agua_subterranea",
+            "agua_superficial",
+            "agua_escorrentia",
+            "agua_lixiviado",
+            "agua_colector",
+            "biogas",
+        ] {
+            assert!(labels.contains_key(program), "missing label for {program}");
+        }
     }
 }

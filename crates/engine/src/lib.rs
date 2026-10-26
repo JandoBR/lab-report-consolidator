@@ -26,4 +26,6 @@ pub use profiles::{
     OutputConfig, PivotParams, ProfileBlock, ProfileInfo, ProfileStatus, TableConfig, TableConfigs,
     WqiParams, WqiSummary, DEFAULT_NORM,
 };
-pub use settings::{default_group_rules, ExtractionSettings, GroupRule, SettingsField};
+pub use settings::{
+    default_group_rules, default_program_labels, ExtractionSettings, GroupRule, SettingsField,
+};

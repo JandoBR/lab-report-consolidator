@@ -114,6 +114,7 @@ export default function App() {
   >(() => loadTableConfigs());
   const [profiles, setProfiles] = useState<ProfileInfo[]>([]);
   const [norms, setNorms] = useState<NormInfo[]>([]);
+  const [programLabels, setProgramLabels] = useState<Record<string, string>>({});
   const [previewOutputIds, setPreviewOutputIds] = useState<Record<string, string>>({});
   const [hiddenRows, setHiddenRows] = useState<Record<string, number[]>>({});
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
@@ -131,6 +132,7 @@ export default function App() {
       .getSettingsDefaults()
       .then((data) => {
         setFields(data.fields);
+        setProgramLabels(data.labels ?? {});
         const merged: Record<string, unknown> = {
           ...data.values,
           ...(saved.values ?? {}),
@@ -638,7 +640,7 @@ export default function App() {
     for (const group of groups) {
       if (q !== "") {
         const haystack =
-          `${group.header.filter(Boolean).join(" ")} ${programLabel(group.program ?? "")}`.toLowerCase();
+          `${group.header.filter(Boolean).join(" ")} ${programLabel(group.program ?? "", programLabels)}`.toLowerCase();
         if (!haystack.includes(q)) continue;
       }
       const key = group.program ?? "";
@@ -648,10 +650,10 @@ export default function App() {
     }
     return [...map.entries()].map(([program, list]) => ({
       program,
-      label: programLabel(program),
+      label: programLabel(program, programLabels),
       groups: list,
     }));
-  }, [groups]);
+  }, [groups, programLabels]);
 
   const exportPerFile = exportMode === "por_archivo" || exportMode === "ambos";
   const exportConsolidated =

@@ -15,8 +15,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use consucaribe_engine::{
-    default_group_rules, extract_raw_cancellable, header_signature, merge_by_signature,
-    process_raw, EngineError, ExtractionSettings, GroupRule, ManualEntry, Table,
+    default_group_rules, default_program_labels, extract_raw_cancellable, header_signature,
+    merge_by_signature, process_raw, EngineError, ExtractionSettings, GroupRule, ManualEntry,
+    Table,
 };
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -134,6 +135,26 @@ pub fn app_group_rules(app: &tauri::AppHandle) -> Vec<GroupRule> {
     };
     let rules = value.get("rules").cloned().unwrap_or(value);
     serde_json::from_value(rules).unwrap_or(bundled)
+}
+
+/// Active program display labels: `labels` from `<app_data>/rules.json` when
+/// present, otherwise the bundled defaults.
+pub fn app_program_labels(app: &tauri::AppHandle) -> BTreeMap<String, String> {
+    let bundled = default_program_labels();
+    let Ok(dir) = app.path().app_data_dir() else {
+        return bundled;
+    };
+    let Ok(text) = fs::read_to_string(dir.join("rules.json")) else {
+        return bundled;
+    };
+    let Ok(value) = serde_json::from_str::<serde_json::Value>(&text) else {
+        return bundled;
+    };
+    value
+        .get("labels")
+        .cloned()
+        .and_then(|labels| serde_json::from_value(labels).ok())
+        .unwrap_or(bundled)
 }
 
 /// Ajustes compartidos por todos los proyectos (opciones, tamaño y la

@@ -17,6 +17,7 @@ import type {
 export async function getSettingsDefaults(): Promise<{
   values: SettingsValues;
   fields: SettingsField[];
+  labels: Record<string, string>;
 }> {
   return invoke("settings_defaults");
 }

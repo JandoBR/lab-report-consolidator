@@ -52,6 +52,7 @@ struct ExtractProgress {
 pub struct SettingsDefaults {
     pub values: ExtractionSettings,
     pub fields: Vec<SettingsField>,
+    pub labels: std::collections::BTreeMap<String, String>,
 }
 
 #[derive(Serialize)]
@@ -699,6 +700,7 @@ pub fn settings_defaults(app: tauri::AppHandle) -> SettingsDefaults {
     SettingsDefaults {
         values,
         fields: ExtractionSettings::describe(),
+        labels: crate::project::app_program_labels(&app),
     }
 }
 
