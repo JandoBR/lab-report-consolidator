@@ -1,0 +1,79 @@
+{
+  "files": {
+    "biogas-01.pdf": [
+      {
+        "program": "biogas",
+        "rows": 1,
+        "signature": "contaminante\u001fminimo\u001fmaximo\u001fpromedio\u001f#prog:biogas"
+      },
+      {
+        "program": "biogas",
+        "rows": 2,
+        "signature": "fuentes\u001ft°c\u001fch mg/m3 4\u001fco mg/m3 2\u001fo mg/m3 2\u001fh s mg/m3 2\u001fco mg/m3\u001fvelocidad m/s\u001fcaudal m3/h\u001flel %\u001f#prog:biogas"
+      }
+    ],
+    "collector-01.pdf": [
+      {
+        "program": "agua_colector",
+        "rows": 14,
+        "signature": "variable\u001fresultado\u001funidad\u001fmetodo\u001f#prog:agua_colector"
+      }
+    ],
+    "lab-01-extra.pdf": [
+      {
+        "program": "agua_subterranea",
+        "rows": 1,
+        "signature": "parametro\u001fresultado\u001funidad\u001f#prog:agua_subterranea"
+      }
+    ],
+    "lab-01.pdf": [
+      {
+        "program": "agua_subterranea",
+        "rows": 14,
+        "signature": "variable\u001fresultado\u001funidad\u001fmetodo\u001f#prog:agua_subterranea"
+      }
+    ],
+    "lab-02.pdf": [
+      {
+        "program": "agua_subterranea",
+        "rows": 14,
+        "signature": "variable\u001fresultado\u001funidad\u001fmetodo\u001f#prog:agua_subterranea"
+      }
+    ],
+    "leachate-01.pdf": [
+      {
+        "program": "agua_lixiviado",
+        "rows": 14,
+        "signature": "variable\u001fresultado\u001funidad\u001fmetodo\u001f#prog:agua_lixiviado"
+      }
+    ],
+    "pozo-split-01.pdf": [
+      {
+        "program": "agua_subterranea",
+        "rows": 14,
+        "signature": "variable\u001fresultado\u001funidad\u001fmetodo\u001f#prog:agua_subterranea"
+      }
+    ],
+    "runoff-01.pdf": [
+      {
+        "program": "agua_escorrentia",
+        "rows": 14,
+        "signature": "variable\u001fresultado\u001funidad\u001fmetodo\u001f#prog:agua_escorrentia"
+      }
+    ],
+    "sections-01.pdf": [
+      {
+        "program": "",
+        "rows": 2,
+        "signature": "seccion\u001ffuentes\u001flel %\u001fcaudal m3/h"
+      }
+    ],
+    "surface-01.pdf": [
+      {
+        "program": "agua_superficial",
+        "rows": 14,
+        "signature": "variable\u001fresultado\u001funidad\u001fmetodo\u001f#prog:agua_superficial"
+      }
+    ]
+  }
+}

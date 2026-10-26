@@ -39,7 +39,7 @@ fn digit_re() -> &'static Regex {
 }
 
 /// Encabezado de columna que en realidad identifica la muestra
-/// (`Relleno Sanitario Los The landfill Pozo 1/Código: 441542`).
+/// (`Sample 1/Código: 441542`).
 fn sample_header_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"(?i)^(.*?)[\s/,;:\-]*c[oó]digo\s*:?\s*(\d{3,})$").unwrap())
@@ -690,7 +690,7 @@ mod tests {
         let mut header: Vec<String> = [
             "Parámetro",
             "Unidad",
-            "Relleno Los The landfill Pozo 2/ Código: 441543",
+            "Pozo 2/ Código: 441543",
         ]
         .iter()
         .map(|s| s.to_string())
@@ -703,7 +703,7 @@ mod tests {
             vec![
                 (
                     "Referencia Cliente".to_string(),
-                    "Relleno Los The landfill Pozo 2".to_string()
+                    "Pozo 2".to_string()
                 ),
                 ("Código Muestra".to_string(), "441543".to_string()),
             ]
@@ -851,7 +851,7 @@ mod tests {
         use crate::models::Table;
         // La columna del resultado lleva el nombre de la muestra, no
         // "Resultado": se usa la última columna, como hace el pivote.
-        let header: Vec<String> = ["Item", "Parámetro", "Unidad", "The stream / 443723"]
+        let header: Vec<String> = ["Item", "Parámetro", "Unidad", "Sample / 443723"]
             .iter()
             .map(|s| s.to_string())
             .collect();

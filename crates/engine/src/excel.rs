@@ -460,7 +460,7 @@ fn write_group_blocks(
         .set_background_color(Color::RGB(0xF8_CB_AD))
         .set_font_color(Color::RGB(0x84_3C_0C));
     let note_format = Format::new().set_italic();
-    // Muestras que se distinguen dentro de la matriz (pozos The reference sample): verde
+    // Muestras que se distinguen dentro de la matriz (reference samples): verde
     // claro, como en el libro modelo.
     let tint = Color::RGB(0xDC_ED_D5);
     let tinted_header_format = Format::new().set_bold().set_background_color(tint);

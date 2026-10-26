@@ -161,7 +161,7 @@ pub struct BlockRows {
     /// Incumplimientos que son un "menor que" por encima del límite legal.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub below_detection: Vec<Vec<bool>>,
-    /// Columnas de muestras que van en otro color (pozos The reference sample).
+    /// Columnas de muestras que van en otro color (reference samples).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tinted_columns: Vec<usize>,
     /// Filas con color de acento (p. ej. el valor del índice).

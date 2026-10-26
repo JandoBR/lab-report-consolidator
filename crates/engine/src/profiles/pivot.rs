@@ -14,7 +14,7 @@ use crate::settings::ExtractionSettings;
 
 /// Muestras que, dentro de una misma matriz, van en otro color: las que
 /// llevan alguno de estos textos en `Referencia Cliente` o en el archivo.
-pub(crate) const TINTED_SAMPLES: &[&str] = &["the reference sample"];
+pub(crate) const TINTED_SAMPLES: &[&str] = &["reference"];
 
 pub(crate) fn is_tinted_sample(entry: &GroupEntry) -> bool {
     let text = normalize_text(
@@ -586,7 +586,7 @@ pub(crate) fn pivot_profile(
     // `Pozo 11`, como en el libro modelo.
     order.sort_by(|&a, &b| natural_cmp(&columns[a].source, &columns[b].source));
     // Las muestras que van en otro color quedan juntas al final (los pozos
-    // The reference sample después de los del relleno).
+    // Reference después de los del relleno).
     order.sort_by_key(|&index| columns[index].tinted);
     if !params.column_sort.is_empty() {
         let sort_indices: Vec<usize> = params

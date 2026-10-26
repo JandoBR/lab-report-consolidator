@@ -221,7 +221,7 @@ mod tests {
             "RESULTADO",
         ];
         let tables = vec![
-            table("a.pdf", &variant, "Pozo 1 The reference sample"),
+            table("a.pdf", &variant, "Pozo 1 Reference"),
             table("b.pdf", &usual, "Pozo 1"),
             // Una columna suelta con el mismo nombre no cambia de tipo.
             table("c.pdf", &["Serial", "Descripción"], "Pozo 1"),

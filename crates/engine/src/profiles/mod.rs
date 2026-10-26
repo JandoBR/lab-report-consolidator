@@ -214,7 +214,7 @@ pub struct ProfileBlock {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub below_detection: Vec<Vec<bool>>,
     /// Columnas de muestras que se distinguen con un color suave (p. ej. los
-    /// pozos The reference sample junto a los del relleno), como en el libro modelo.
+    /// reference samples junto a los del relleno), como en el libro modelo.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tinted_columns: Vec<usize>,
     /// Filas que se pintan con un color de acento (dorado), p. ej. el valor del
@@ -580,7 +580,7 @@ pub fn registry() -> &'static [ProfileDef] {
                     "Tabla comparativa",
                     "Cada variable en una fila y cada muestra en una columna, para compararlas lado a lado. Base de los índices.",
                     // Activo: es la matriz de parámetros que se usa en las
-                    // aguas superficiales (The surface-water point, escorrentía) y la base de
+                    // aguas superficiales (superficial y escorrentía) y la base de
                     // los índices; el laboratorio puede no marcarlo (BC WQI ya
                     // incluye la matriz).
                     ProfileStatus::Active,
@@ -1221,7 +1221,7 @@ mod tests {
                 entry("**pH", "1", "Pozo 1"),
                 entry("NITRÓGENO KJELDAHL", "1", "Pozo 1"),
                 entry("NITRATO", "1", "Pozo 1"),
-                entry("ZINC TOTAL", "2", "Pozo 1 The reference sample"),
+                entry("ZINC TOTAL", "2", "Pozo 1 Reference"),
                 entry("ZINC TOTAL", "3", "Pozo 2"),
             ],
         };
@@ -1232,7 +1232,7 @@ mod tests {
             labels,
             vec!["NITRATO", "NITRÓGENO KJELDAHL", "**pH", "ZINC TOTAL"]
         );
-        // Columnas: parámetro, límite y las muestras; la The reference sample (2) al final.
+        // Columnas: parámetro, límite y las muestras; the reference sample (2) al final.
         assert_eq!(blocks[0].columns, vec!["", "Límite", "1", "3", "2"]);
         assert_eq!(blocks[0].tinted_columns, vec![4]);
         assert_eq!(blocks[1].tinted_columns, vec![4]);
@@ -1482,9 +1482,9 @@ mod tests {
                     metadata: vec![
                         (
                             "Archivo".into(),
-                            "2026-03-10 The surface-water point The surface-water point 436634.pdf".into(),
+                            "2026-03-10 surface water 436634.pdf".into(),
                         ),
-                        ("Referencia Cliente".into(), "The surface-water point The surface-water point".into()),
+                        ("Referencia Cliente".into(), "surface water".into()),
                     ],
                     row: vec!["pH".into(), "6,5".into()],
                 },
@@ -1509,14 +1509,14 @@ mod tests {
         );
         assert_eq!(
             blocks[0].extra_header_rows[1],
-            vec!["SITIO", "The surface-water point The surface-water point", "Pozo 1"]
+            vec!["SITIO", "surface water", "Pozo 1"]
         );
         assert_eq!(blocks[0].rows[0], vec!["pH", "6,5", "7"]);
     }
 
     #[test]
     fn icomo_and_icosus_match_the_model_workbook() {
-        // Muestra 436634 de The surface-water point The surface-water point (hoja 9.1.A_MaLUNA_3):
+        // Muestra 436634 de surface water (hoja 9.1.A_MaLUNA_3):
         // DBO5 22,1 · coliformes totales 2400 · oxígeno disuelto 0,28 · SST 95.
         let entry = |variable: &str, value: &str| GroupEntry {
             metadata: vec![
@@ -1616,7 +1616,7 @@ mod tests {
 
     #[test]
     fn ica_ideam_follows_the_official_formulas() {
-        // Datos de campo del informe de Arroyo The stream (443723): OD 7,36 ·
+        // Datos de campo del informe de surface water (443723): OD 7,36 ·
         // CE 667 · pH 8,16, más SST 50 y DQO 79.
         let entry = |variable: &str, value: &str| GroupEntry {
             metadata: vec![

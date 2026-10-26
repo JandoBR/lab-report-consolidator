@@ -22,7 +22,7 @@ fn muestras_dir() -> PathBuf {
 fn main() {
     let settings = ExtractionSettings::default();
     let files = [
-        "2026-03-10 The surface-water point The surface-water point 436634.pdf",
+        "2026-03-10 surface water 436634.pdf",
         "2026-04-13 Pozo 1 441542.pdf",
         "2026-04-13 Pozo 2 441543.pdf",
     ];

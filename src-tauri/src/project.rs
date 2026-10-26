@@ -682,18 +682,11 @@ mod tests {
     use super::*;
 
     fn muestras(name: &str) -> PathBuf {
-        let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .unwrap()
-            .join("muestras");
-        // El biogás está en su subcarpeta; las muestras de pozos, en la suya.
-        for dir in ["muestras-aguas-subterraneas", "muestras-biogas"] {
-            let path = root.join(dir).join(name);
-            if path.is_file() {
-                return path;
-            }
-        }
-        root.join(name)
+            .join("tests/fixtures")
+            .join(name)
     }
 
     #[test]
@@ -702,7 +695,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(sources_dir(&dir)).unwrap();
 
-        let pdf = muestras("2026-04-13 Pozo 1 441542.pdf");
+        let pdf = muestras("lab-01.pdf");
         // El mismo informe con dos nombres: mismo `Código Muestra` → se
         // deduplica y queda una sola muestra.
         fs::copy(&pdf, sources_dir(&dir).join("a.pdf")).unwrap();
@@ -735,7 +728,7 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(sources_dir(&dir)).unwrap();
         fs::copy(
-            muestras("Monitoreo Biogas Junio 2026.pdf"),
+            muestras("biogas-01.pdf"),
             sources_dir(&dir).join("biogas.pdf"),
         )
         .unwrap();
@@ -759,16 +752,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("consucaribe-remove-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(sources_dir(&dir)).unwrap();
-        fs::copy(
-            muestras("2026-04-13 Pozo 1 441542.pdf"),
-            sources_dir(&dir).join("pozo1.pdf"),
-        )
-        .unwrap();
-        fs::copy(
-            muestras("2026-04-13 Pozo 2 441543.pdf"),
-            sources_dir(&dir).join("pozo2.pdf"),
-        )
-        .unwrap();
+        fs::copy(muestras("lab-01.pdf"), sources_dir(&dir).join("pozo1.pdf")).unwrap();
+        fs::copy(muestras("lab-02.pdf"), sources_dir(&dir).join("pozo2.pdf")).unwrap();
 
         let settings = ExtractionSettings::default();
         let cancel = AtomicBool::new(false);
@@ -798,7 +783,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("consucaribe-dupwin-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(sources_dir(&dir)).unwrap();
-        let pdf = muestras("2026-04-13 Pozo 1 441542.pdf");
+        let pdf = muestras("lab-01.pdf");
         fs::copy(&pdf, sources_dir(&dir).join("a.pdf")).unwrap();
         fs::copy(&pdf, sources_dir(&dir).join("b.pdf")).unwrap();
 
@@ -826,13 +811,9 @@ mod tests {
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(sources_dir(&dir)).unwrap();
         // La misma muestra (441542): el informe principal y el de molibdeno.
+        fs::copy(muestras("lab-01.pdf"), sources_dir(&dir).join("pozo1.pdf")).unwrap();
         fs::copy(
-            muestras("2026-04-13 Pozo 1 441542.pdf"),
-            sources_dir(&dir).join("pozo1.pdf"),
-        )
-        .unwrap();
-        fs::copy(
-            muestras("R 425523 Relleno Sanitario Los The landfill Pozo 1 Código 441542.pdf"),
+            muestras("lab-01-extra.pdf"),
             sources_dir(&dir).join("molibdeno.pdf"),
         )
         .unwrap();
@@ -853,11 +834,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("consucaribe-broken-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(sources_dir(&dir)).unwrap();
-        fs::copy(
-            muestras("2026-04-13 Pozo 1 441542.pdf"),
-            sources_dir(&dir).join("pozo1.pdf"),
-        )
-        .unwrap();
+        fs::copy(muestras("lab-01.pdf"), sources_dir(&dir).join("pozo1.pdf")).unwrap();
         fs::write(sources_dir(&dir).join("roto.pdf"), b"esto no es un pdf").unwrap();
 
         let settings = ExtractionSettings::default();
@@ -892,11 +869,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("consucaribe-match-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(sources_dir(&dir)).unwrap();
-        fs::copy(
-            muestras("2026-04-13 Pozo 1 441542.pdf"),
-            sources_dir(&dir).join("pozo1.pdf"),
-        )
-        .unwrap();
+        fs::copy(muestras("lab-01.pdf"), sources_dir(&dir).join("pozo1.pdf")).unwrap();
 
         let settings = ExtractionSettings::default();
         let cancel = AtomicBool::new(false);
@@ -905,11 +878,7 @@ mod tests {
         assert!(sources_match(&dir, &cache));
 
         // Agregar un PDF fuera de la app invalida la coincidencia.
-        fs::copy(
-            muestras("2026-04-13 Pozo 2 441543.pdf"),
-            sources_dir(&dir).join("pozo2.pdf"),
-        )
-        .unwrap();
+        fs::copy(muestras("lab-02.pdf"), sources_dir(&dir).join("pozo2.pdf")).unwrap();
         assert!(!sources_match(&dir, &cache));
 
         let _ = fs::remove_dir_all(&dir);

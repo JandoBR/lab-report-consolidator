@@ -75,7 +75,7 @@ export type BlockRows = {
   /// Resultados con «<» o «>» que no permiten saber si cumplen el límite
   /// legal: se señalan y no cuentan en el cálculo del índice.
   below_detection?: boolean[][];
-  /// Columnas de muestras que van en otro color (p. ej. los pozos The reference sample).
+  /// Columnas de muestras que van en otro color (p. ej. los reference samples).
   tinted_columns?: number[];
   /// Filas con color de acento (p. ej. el valor del índice).
   accent_rows?: number[];
