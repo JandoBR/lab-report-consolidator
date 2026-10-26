@@ -5,7 +5,7 @@ monitoring PDFs into a consolidated Excel workbook. It extracts the results
 tables, groups them by monitoring program, and computes the quality indices and
 legal-limit checks used in Colombian environmental reporting.
 
-<!-- TODO(owner): add a screenshot or a short screen recording here. -->
+![Consolidated matrix with the legal limits and the monitoring programs](docs/screenshot.png)
 
 ## What it does
 
@@ -59,6 +59,8 @@ The integration tests run over small **synthetic** PDFs in `tests/fixtures`
 4. A **profile** turns a group into one or more sheets: plain list, pivot
    matrix, water-quality indices, or the biogas emissions block.
 5. The workbook is written with provenance and, optionally, numeric cells.
+
+![Reviewing an extracted table, with its source file and page](docs/review.png)
 
 ## Rules and profiles as data
 
