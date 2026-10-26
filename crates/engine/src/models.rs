@@ -2,7 +2,7 @@ use serde::{Deserialize, Serialize};
 use unicode_normalization::char::is_combining_mark;
 use unicode_normalization::UnicodeNormalization;
 
-/// Colapsa cualquier espacio en blanco (incluidos saltos de línea) a un espacio.
+/// Collapses any whitespace (including line breaks) into a single space.
 pub fn collapse(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
@@ -31,7 +31,7 @@ pub fn header_signature(header: &[String], ignore_accents: bool) -> Vec<String> 
     cells
 }
 
-/// Clave estable de una firma, usada para asociar columnas ocultas por tipo.
+/// Stable key of a signature, used to associate hidden columns by type.
 pub fn signature_key(signature: &[String]) -> String {
     signature.join("\u{1f}")
 }

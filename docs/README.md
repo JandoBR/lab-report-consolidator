@@ -1,14 +1,14 @@
-# Documentación
+# Documentation
 
-- [diseno.md](./diseno.md) — diseño y arquitectura de la aplicación.
-- [backlog.md](./backlog.md) — ideas y trabajo pendiente.
-- [implementation-log.md](./implementation-log.md) — registro cronológico de lo
-  implementado.
-- [decisiones/](./decisiones/) — decisiones de arquitectura (ADR).
+- [diseno.md](./diseno.md) — design and architecture of the application.
+- [backlog.md](./backlog.md) — ideas and pending work.
+- [implementation-log.md](./implementation-log.md) — chronological record of what
+  has been implemented.
+- [decisiones/](./decisiones/) — architecture decisions (ADR).
 
-Atajos de código:
+Code shortcuts:
 
-- Motor (extracción, perfiles, Excel): `crates/engine`.
-- App Tauri (comandos, proyectos): `src-tauri`.
-- Interfaz: `frontend`.
-- Muestras de PDF para pruebas: `muestras/Muestras/`.
+- Engine (extraction, profiles, Excel): `crates/engine`.
+- Tauri app (commands, projects): `src-tauri`.
+- Interface: `frontend`.
+- Sample PDFs for tests: `muestras/Muestras/`.

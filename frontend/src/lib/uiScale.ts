@@ -23,8 +23,8 @@ export function loadScale(): number {
 }
 
 export function applyScale(scale: number): void {
-  // Compensa el caso en que WebKitGTK reporta un devicePixelRatio menor a 1
-  // en Wayland y el contenido queda diminuto.
+  // Compensates for WebKitGTK reporting a devicePixelRatio lower than 1
+  // on Wayland, which leaves the content tiny.
   let factor = scale;
   const raw = window.devicePixelRatio;
   const dpr = Number.isFinite(raw) && raw > 0 ? raw : 1;

@@ -1,6 +1,6 @@
 import type { OutputConfig, ProfileInfo } from "../lib/types";
 
-/// Casillas para elegir qué hojas (perfiles) genera un tipo de tabla.
+/// Checkboxes to choose which sheets (profiles) a table type generates.
 export function OutputChoices({
   profiles,
   outputs,

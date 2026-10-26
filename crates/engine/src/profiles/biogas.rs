@@ -1,29 +1,29 @@
-//! Perfil de biogás: la matriz por punto de monitoreo (chimenea) y el cálculo
-//! de emisiones GEI a partir del caudal y de la concentración de cada gas.
+//! Biogas profile: the matrix by monitoring point (stack) and the GHG emission
+//! calculation from the flow rate and the concentration of each gas.
 //!
-//! Los informes de biogás de ALS traen una tabla con los puntos de monitoreo en
-//! las **filas** y los parámetros en las **columnas** (al revés que los informes
-//! de agua). El cálculo replica la hoja del cliente:
+//! The ALS biogas reports carry a table with the monitoring points in the
+//! **rows** and the parameters in the **columns** (the other way round than the
+//! water reports). The calculation replicates the client's sheet:
 //!
 //! ```text
-//! CARGA CO2 (Kg/h)  = CO2 (mg/m3) × Caudal (m3/h) / 1e6
-//! CO2 (Kg/d)        = CARGA CO2 × 24
-//! CO2 (Ton/año)     = CO2 (Kg/d) × 365 / 1000
-//! (lo mismo para CH4)
-//! GEI (Ton CO2eq/año) = CO2 (Ton/año) + 28 × CH4 (Ton/año)
+//! CO2 LOAD (Kg/h)   = CO2 (mg/m3) × Flow rate (m3/h) / 1e6
+//! CO2 (Kg/d)        = CO2 LOAD × 24
+//! CO2 (Ton/year)    = CO2 (Kg/d) × 365 / 1000
+//! (the same for CH4)
+//! GHG (Ton CO2eq/year) = CO2 (Ton/year) + 28 × CH4 (Ton/year)
 //! ```
 
 use super::limits::{fmt4, parse_measurement};
 use super::*;
 use crate::models::normalize_text;
 
-/// El 28 es el potencial de calentamiento global del metano (CH4) respecto al
-/// CO2, según el modelo del cliente.
+/// 28 is the global warming potential of methane (CH4) relative to CO2,
+/// according to the client's model.
 const CH4_GWP: f64 = 28.0;
 
-/// Perfil `biogas`: la matriz de mediciones tal cual (una fila por chimenea) y,
-/// cuando el informe trae las concentraciones en masa, el bloque de emisiones
-/// GEI. Ambos van apilados en la misma hoja.
+/// `biogas` profile: the measurement matrix as is (one row per stack) and, when
+/// the report carries the concentrations by mass, the GHG emissions block. Both
+/// are stacked on the same sheet.
 pub(crate) fn biogas_profile(
     group: &TableGroup,
     config: &TableConfig,
@@ -37,9 +37,9 @@ pub(crate) fn biogas_profile(
     blocks
 }
 
-/// Encabezado normalizado para emparejar parámetros: minúsculas sin acentos y
-/// con los superíndices y el `µ` reducidos a dígitos y a `u` (el PDF escribe
-/// `m³` como `m 3` o `m3` según cómo parta la celda).
+/// Normalized header for matching parameters: lowercase without accents and
+/// with superscripts and `µ` reduced to digits and to `u` (the PDF writes
+/// `m³` as `m 3` or `m3` depending on where it splits the cell).
 fn normalized(cell: &str) -> String {
     normalize_text(cell, true)
         .replace('³', "3")
@@ -48,17 +48,17 @@ fn normalized(cell: &str) -> String {
         .replace('µ', "u")
 }
 
-/// Reconoce una concentración **en masa** (`mg/m3`, `mg/Nm3` —metro cúbico
-/// normal—, `mg/m 3`, `mg/l`): lo que hace falta para calcular emisiones.
+/// Recognizes a **mass** concentration (`mg/m3`, `mg/Nm3` —normal cubic
+/// metre—, `mg/m 3`, `mg/l`): what is needed to calculate emissions.
 fn mass_re() -> &'static regex::Regex {
     static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     RE.get_or_init(|| regex::Regex::new(r"(mg|ug|ng)\s*/\s*(n?\s*m\s*3?|l)").unwrap())
 }
 
-/// Reconoce una unidad cualquiera del informe, para quitarla del nombre del
-/// parámetro (`CH mg/m3 4` → `ch4`, `Caudal m3/h` → `caudal`, `H S % 2` →
-/// `h2s`). Se quita por forma, no por una lista cerrada, para no fallar con
-/// `mg/Nm3`, `mg/m³` o con espacios sueltos.
+/// Recognizes any unit in the report, to strip it from the parameter name
+/// (`CH mg/m3 4` → `ch4`, `Caudal m3/h` → `caudal`, `H S % 2` → `h2s`). It is
+/// stripped by shape, not by a closed list, so it does not fail on `mg/Nm3`,
+/// `mg/m³` or on stray spaces.
 fn unit_re() -> &'static regex::Regex {
     static RE: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
     RE.get_or_init(|| {
@@ -83,16 +83,16 @@ fn find_column(header: &[String], key: &str) -> Option<usize> {
     header.iter().position(|cell| parameter_key(cell) == key)
 }
 
-/// ¿La tabla mide las concentraciones en masa (mg/m³, mg/Nm³…)? La de
-/// porcentajes no sirve para el cálculo de emisiones, que necesita masa.
+/// Does the table measure the concentrations by mass (mg/m³, mg/Nm³…)? The
+/// percentage one is no use for the emission calculation, which needs mass.
 fn is_mass_table(header: &[String]) -> bool {
     header
         .iter()
         .any(|cell| mass_re().is_match(&normalized(cell)))
 }
 
-/// Bloque de emisiones GEI, o `None` si la tabla no trae CH4, CO2 y caudal en
-/// mg/m³ / m³/h.
+/// GHG emissions block, or `None` if the table does not carry CH4, CO2 and flow
+/// rate in mg/m³ / m³/h.
 fn gei_block(group: &TableGroup) -> Option<ProfileBlock> {
     if !is_mass_table(&group.header) {
         return None;
@@ -105,8 +105,8 @@ fn gei_block(group: &TableGroup) -> Option<ProfileBlock> {
     let mut total = [0.0f64; 6];
     for entry in &group.entries {
         let fuente = entry.row.first().cloned().unwrap_or_default();
-        // Filas sin punto de monitoreo (p. ej. la fila de unidades del informe):
-        // no son datos.
+        // Rows without a monitoring point (e.g. the report's units row) are not
+        // data.
         if fuente.trim().is_empty() {
             continue;
         }

@@ -1,4 +1,5 @@
-//! Calcula el índice BC WQI sobre el grupo de laboratorio de `muestras/Muestras/`.
+//! Calculates the BC WQI index over the laboratory group of
+//! `muestras/Muestras/`.
 //!
 //!   cargo run -p consucaribe-engine --example bc_wqi_demo
 
@@ -34,8 +35,12 @@ fn main() {
         .iter()
         .filter(|g| g.header.join(" ").contains("RESULTADO"))
         .max_by_key(|g| g.sources().len())
-        .expect("grupo de laboratorio");
-    println!("Grupo: {} filas, {} fuentes", lab.row_count(), lab.sources().len());
+        .expect("laboratory group");
+    println!(
+        "Grupo: {} filas, {} fuentes",
+        lab.row_count(),
+        lab.sources().len()
+    );
 
     let config = TableConfig::default();
     let output = OutputConfig::new("bc_wqi", "bc_wqi");

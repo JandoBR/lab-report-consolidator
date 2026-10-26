@@ -37,7 +37,7 @@ export function FileRow({
   onRemove,
 }: {
   name: string;
-  /// Aviso a la derecha del nombre (p. ej. "Ya estaba agregado").
+  /// Notice to the right of the name (e.g. "Ya estaba agregado").
   note?: string;
   onRemove: () => void;
 }) {

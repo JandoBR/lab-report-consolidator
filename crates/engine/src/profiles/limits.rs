@@ -1,4 +1,4 @@
-//! Normas de calidad por uso del agua y su maquinaria de límites.
+//! Water quality standards by water use and their limit machinery.
 
 use super::*;
 
@@ -9,7 +9,7 @@ pub fn default_limits() -> Vec<LimitEntry> {
         max,
         unit: None,
         label: None,
-        // "ALUMINIO TOTAL" también puede venir como "ALUMINIO".
+        // "ALUMINIO TOTAL" may also arrive as "ALUMINIO".
         aliases: parameter
             .strip_suffix(" TOTAL")
             .map(|short| vec![short.to_string()])
@@ -23,8 +23,8 @@ pub fn default_limits() -> Vec<LimitEntry> {
         limit("ALUMINIO TOTAL", None, Some(5.0)),
         limit("ARSENICO TOTAL", None, Some(0.1)),
         limit("BERILIO TOTAL", None, Some(0.1)),
-        // El decreto da un rango de máximos (0,3 a 4,0 según el cultivo); como
-        // en el informe modelo, solo incumple lo que supera 4,0.
+        // The decree gives a range of maxima (0.3 to 4.0 depending on the
+        // crop); as in the model report, only what exceeds 4.0 is a violation.
         LimitEntry {
             label: Some("0,3 - 4,0".to_string()),
             ..limit("BORO TOTAL", None, Some(4.0))
@@ -63,8 +63,9 @@ pub fn default_limits() -> Vec<LimitEntry> {
     ]
 }
 
-/// Norma de criterios de calidad por uso del agua. La **agrícola** es la que
-/// usa el libro modelo; la **pecuaria** viene del mismo artículo siguiente.
+/// Standard of quality criteria by water use. The **agricultural** one is the
+/// one the model workbook uses; the **livestock** one comes from the following
+/// article of the same decree.
 pub const DEFAULT_NORM: &str = "agricola";
 
 #[derive(Debug, Clone, Serialize)]
@@ -72,14 +73,14 @@ pub struct NormInfo {
     pub id: String,
     pub name: String,
     pub description: String,
-    /// Dónde está en el Decreto 1076 (para mostrarlo en la interfaz).
+    /// Where it sits in Decreto 1076 (to show it in the interface).
     pub source: String,
 }
 
-/// Normas disponibles. Las dos primeras son criterios de calidad **por uso del
-/// agua** (Decreto 1076 de 2015, sección 2.2.3.3.9); las de lixiviado son
-/// criterios de **vertimiento** (Res. 631 de 2015) y de **reúso** (Res. 1256 de
-/// 2021).
+/// Available standards. The first two are quality criteria **by water use**
+/// (Decreto 1076 de 2015, section 2.2.3.3.9); the leachate ones are
+/// **discharge** criteria (Res. 631 de 2015) and **reuse** criteria (Res. 1256
+/// de 2021).
 pub fn list_norms() -> Vec<NormInfo> {
     vec![
         NormInfo {
@@ -125,7 +126,7 @@ pub fn list_norms() -> Vec<NormInfo> {
     ]
 }
 
-/// Nombre legible de una norma por su id.
+/// Readable name of a standard by its id.
 pub fn norm_name(id: &str) -> String {
     list_norms()
         .iter()
@@ -138,20 +139,20 @@ pub(crate) fn norm_exists(id: &str) -> bool {
     list_norms().iter().any(|norm| norm.id == id)
 }
 
-/// Límites incorporados de una norma.
+/// Built-in limits of a standard.
 pub(crate) fn norm_limits(norm: &str) -> Vec<LimitEntry> {
     match norm {
         "pecuario" => pecuario_limits(),
         "vertimiento_art14" => vertimiento_art14_limits(),
         "vertimiento_art15" => vertimiento_art15_limits(),
         "reuso_riego" => reuso_riego_limits(),
-        // Desconocida o agrícola: la base del libro modelo.
+        // Unknown or agricultural: the base of the model workbook.
         _ => default_limits(),
     }
 }
 
-/// Criterios de calidad para uso pecuario (Decreto 1076, art. 2.2.3.3.9.6,
-/// pág. 242). Expresados como en el decreto.
+/// Quality criteria for livestock use (Decreto 1076, art. 2.2.3.3.9.6, p. 242).
+/// Expressed as in the decree.
 pub(crate) fn pecuario_limits() -> Vec<LimitEntry> {
     let limit = |parameter: &str, max: f64| LimitEntry {
         parameter: parameter.to_string(),
@@ -185,10 +186,10 @@ pub(crate) fn pecuario_limits() -> Vec<LimitEntry> {
     ]
 }
 
-/// Valores máximos permisibles para el vertimiento de aguas residuales no
-/// domésticas (ARnD) a cuerpos de agua superficiales de la actividad
-/// «tratamiento y disposición de residuos» — la que aplica al lixiviado de un
-/// relleno sanitario (Resolución 631 de 2015, art. 14).
+/// Maximum permissible values for the discharge of non-domestic wastewater
+/// (ARnD) into surface water bodies from the "waste treatment and disposal"
+/// activity — the one that applies to the leachate of a landfill (Resolución 631
+/// de 2015, art. 14).
 pub(crate) fn vertimiento_art14_limits() -> Vec<LimitEntry> {
     let limit = |parameter: &str, max: f64| LimitEntry {
         parameter: parameter.to_string(),
@@ -242,10 +243,10 @@ pub(crate) fn vertimiento_art14_limits() -> Vec<LimitEntry> {
     ]
 }
 
-/// Valores máximos permisibles para el vertimiento de ARnD a cuerpos de agua
-/// superficiales de las actividades **no** contempladas en los artículos 9 a 14
-/// (Resolución 631 de 2015, art. 15, categoría «Otros»). Es la tabla que el
-/// archivo del cliente traía mal rotulada como «reúso en riego».
+/// Maximum permissible values for the discharge of ARnD into surface water
+/// bodies from the activities **not** covered by articles 9 to 14
+/// (Resolución 631 de 2015, art. 15, category «Otros»). It is the table the
+/// client's file carried wrongly labelled as «reúso en riego».
 pub(crate) fn vertimiento_art15_limits() -> Vec<LimitEntry> {
     let limit = |parameter: &str, max: f64| LimitEntry {
         parameter: parameter.to_string(),
@@ -302,10 +303,10 @@ pub(crate) fn vertimiento_art15_limits() -> Vec<LimitEntry> {
     ]
 }
 
-/// Criterios para reutilizar agua residual tratada en riego agrícola: la norma
-/// agrícola (Decreto 1076, art. 2.2.3.3.9.5) más los criterios adicionales de
-/// la Resolución 1256 de 2021 (art. 5). Donde las dos fijan un máximo, vale el
-/// más estricto.
+/// Criteria for reusing treated wastewater in agricultural irrigation: the
+/// agricultural standard (Decreto 1076, art. 2.2.3.3.9.5) plus the additional
+/// criteria of Resolución 1256 de 2021 (art. 5). Where both set a maximum, the
+/// stricter one applies.
 pub(crate) fn reuso_riego_limits() -> Vec<LimitEntry> {
     let mut limits = default_limits();
     let extra = |parameter: &str, max: f64, aliases: &[&str]| LimitEntry {
@@ -321,7 +322,7 @@ pub(crate) fn reuso_riego_limits() -> Vec<LimitEntry> {
         extra("CIANURO LIBRE", 0.20, &["CIANURO"]),
         extra("CLORUROS", 300.0, &[]),
         extra("SULFATOS", 500.0, &[]),
-        // La norma agrícola pide 0,01; la Res. 1256 es más estricta (0,001).
+        // The agricultural standard asks for 0.01; Res. 1256 is stricter (0.001).
         extra("MERCURIO TOTAL", 0.001, &["MERCURIO"]),
         extra("SODIO TOTAL", 200.0, &["SODIO"]),
         extra("ANTIMONIO TOTAL", 0.1, &["ANTIMONIO"]),
@@ -348,19 +349,20 @@ pub(crate) fn reuso_riego_limits() -> Vec<LimitEntry> {
     limits
 }
 
-/// Cómo interpretar el resultado de una celda frente a su límite.
+/// How to read a cell result against its limit.
 pub(crate) enum Reading {
-    /// Se evalúa con el número (sin operador, o con un operador que resuelve
-    /// el límite: `<0,10` con un máximo de 0,2 cumple).
+    /// Evaluated on the number (no operator, or an operator that settles the
+    /// limit: `<0,10` with a maximum of 0.2 complies).
     Value(f64),
-    /// Incumple con seguridad (`<4,5` con un mínimo de 4,5).
+    /// Certainly a violation (`<4,5` with a minimum of 4.5).
     Violation(f64),
-    /// El operador apunta hacia el límite y no se puede saber: `>0,50` con un
-    /// máximo de 0,2, o `<4,5` con un mínimo de 4,5. Se cuenta aparte.
+    /// The operator points towards the limit and it cannot be known: `>0,50`
+    /// with a maximum of 0.2, or `<4,5` with a minimum of 4.5. Counted
+    /// separately.
     Unknown,
 }
 
-/// `None` si la celda no es un número (se ignora).
+/// `None` if the cell is not a number (it is ignored).
 pub(crate) fn read_measurement(value: &str, limit: &LimitEntry) -> Option<Reading> {
     let text = value.trim();
     let below = text.starts_with(['<', '≤']);
@@ -370,8 +372,9 @@ pub(crate) fn read_measurement(value: &str, limit: &LimitEntry) -> Option<Readin
         return Some(Reading::Value(number));
     }
     if above {
-        // `>X`: contra un máximo, si X ya lo alcanza el incumplimiento es
-        // seguro; si no, no se sabe. Contra un mínimo, cumple si X lo alcanza.
+        // `>X`: against a maximum, if X already reaches it the violation is
+        // certain; if not, it is unknown. Against a minimum, it complies if X
+        // reaches it.
         if let Some(max) = limit.max {
             return Some(if number >= max {
                 Reading::Violation(number)
@@ -387,8 +390,9 @@ pub(crate) fn read_measurement(value: &str, limit: &LimitEntry) -> Option<Readin
             });
         }
     }
-    // `<X`: contra un mínimo, si X ya está por debajo el incumplimiento es
-    // seguro; si no, no se sabe. Contra un máximo, cumple si X no lo supera.
+    // `<X`: against a minimum, if X is already below it the violation is
+    // certain; if not, it is unknown. Against a maximum, it complies if X does
+    // not exceed it.
     if let Some(min) = limit.min {
         return Some(if number <= min {
             Reading::Violation(number)
@@ -411,7 +415,7 @@ pub(crate) fn parse_measurement(value: &str) -> Option<f64> {
         .trim()
         .trim_start_matches(['<', '>', '≤', '≥', '~'])
         .trim();
-    // Notación científica de los recuentos (`2,0E1` = 20).
+    // Scientific notation for the counts (`2,0E1` = 20).
     if let Some((mantissa, exponent)) = text.split_once(['E', 'e']) {
         let mantissa = crate::excel::maybe_number(mantissa)?;
         let exponent: i32 = exponent.parse().ok()?;
@@ -420,12 +424,12 @@ pub(crate) fn parse_measurement(value: &str) -> Option<f64> {
     crate::excel::maybe_number(text)
 }
 
-/// Qué índice de calidad del agua calcula el perfil.
+/// Which water quality index the profile calculates.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum WqiKind {
-    /// BC WQI: F3 es el peor incumplimiento.
+    /// BC WQI: F3 is the worst exceedance.
     Bc,
-    /// CCME WQI: F3 es la amplitud (suma de excursiones normalizada).
+    /// CCME WQI: F3 is the amplitude (normalized sum of excursions).
     Ccme,
 }
 
@@ -439,8 +443,8 @@ impl WqiKind {
     }
 }
 
-/// Límites incorporados de un índice con una norma. El CCME WQI del informe
-/// modelo usa los de la norma más cuatro parámetros.
+/// Built-in limits of an index with a standard. The CCME WQI of the model
+/// report uses those of the standard plus four parameters.
 pub(crate) fn base_limits(kind: WqiKind, norm: &str) -> Vec<LimitEntry> {
     let mut limits = norm_limits(norm);
     if kind == WqiKind::Ccme {
@@ -464,14 +468,14 @@ pub(crate) fn base_limits(kind: WqiKind, norm: &str) -> Vec<LimitEntry> {
     limits
 }
 
-/// Nota bajo las tablas que tienen celdas en naranja.
+/// Note under the tables that have cells in orange.
 pub const BELOW_DETECTION_NOTE: &str = "En naranja: resultado con «<» o «>» que no permite saber si cumple el límite legal. No cuenta en el índice.";
 
-/// Fila del cálculo con los resultados no concluyentes (fuera del cálculo).
+/// Row of the calculation with the inconclusive results (outside the calculation).
 pub(crate) const BELOW_DETECTION_LABEL: &str =
     "Resultados no concluyentes (no cuentan en el cálculo)";
 
-/// Título del bloque que reúne los resultados «<» que no se pudieron resolver.
+/// Title of the block that gathers the «<» results that could not be resolved.
 pub(crate) const BELOW_DETECTION_TITLE: &str =
     "Resultados no concluyentes (no cuentan en el índice)";
 
@@ -479,7 +483,7 @@ pub(crate) fn fmt4(value: f64) -> String {
     format_number((value * 10000.0).round() / 10000.0)
 }
 
-/// Clasificación del CCME WQI (100 es lo mejor).
+/// CCME WQI classification (100 is the best).
 pub(crate) fn ccme_rating(index: f64) -> &'static str {
     if index >= 95.0 {
         "EXCELENTE"
@@ -498,10 +502,10 @@ pub(crate) fn fmt(value: f64) -> String {
     format_number((value * 100.0).round() / 100.0)
 }
 
-/// Clave para emparejar un parámetro con su límite. Ignora lo que no cambia el
-/// significado: tildes, mayúsculas, marcas de nota (`**pH`), texto entre
-/// paréntesis, puntuación y el orden de las palabras (`SOLIDOS TOTALES
-/// DISUELTOS` = `SOLIDOS DISUELTOS TOTALES`).
+/// Key to match a parameter with its limit. It ignores what does not change the
+/// meaning: accents, capitals, note marks (`**pH`), text in parentheses,
+/// punctuation and word order (`SOLIDOS TOTALES DISUELTOS` = `SOLIDOS DISUELTOS
+/// TOTALES`).
 pub(crate) fn limit_key(name: &str) -> String {
     let mut text = String::new();
     let mut depth = 0usize;
@@ -547,8 +551,8 @@ pub(crate) fn rating(idx: f64) -> &'static str {
     }
 }
 
-/// Inserta una columna (en `index`) en un bloque-matriz, con la misma altura
-/// que sus filas y cabeceras.
+/// Inserts a column (at `index`) into a matrix block, with the same height as
+/// its rows and headers.
 pub(crate) fn insert_matrix_column(
     block: &mut ProfileBlock,
     index: usize,
@@ -579,7 +583,7 @@ pub(crate) fn insert_matrix_column(
     }
 }
 
-/// Agrega una columna al final de un bloque-matriz.
+/// Appends a column at the end of a matrix block.
 pub(crate) fn push_matrix_column(block: &mut ProfileBlock, header: &str, values: &[String]) {
     block.columns.push(header.to_string());
     for line in &mut block.extra_header_rows {
@@ -597,8 +601,8 @@ pub(crate) fn push_matrix_column(block: &mut ProfileBlock, header: &str, values:
     }
 }
 
-/// Distancia de edición entre dos textos: letras cambiadas, de más, de menos
-/// o dos vecinas intercambiadas (`MAGNANESO` / `MANGANESO` cuenta 1).
+/// Edit distance between two texts: letters changed, added, removed or two
+/// neighbours swapped (`MAGNANESO` / `MANGANESO` counts as 1).
 pub(crate) fn edit_distance(a: &str, b: &str) -> usize {
     let a: Vec<char> = a.chars().collect();
     let b: Vec<char> = b.chars().collect();
@@ -624,15 +628,15 @@ pub(crate) fn edit_distance(a: &str, b: &str) -> usize {
     table[a.len()][b.len()]
 }
 
-/// ¿Dos nombres se parecen lo bastante como para sospechar un error de
-/// escritura? Solo un tropiezo (una letra): con dos ya se confunden parámetros
-/// distintos (BORO / BARIO). Solo sirve para **sugerir**; nunca se empareja
-/// solo, porque NITRATO y NITRITO también están a una letra.
+/// Are two names alike enough to suspect a typo? Only one slip (one letter):
+/// with two, different parameters already get confused (BORO / BARIO). It only
+/// serves to **suggest**; it never matches on its own, because NITRATO and
+/// NITRITO are also one letter apart.
 pub(crate) fn looks_like(a: &str, b: &str) -> bool {
     a.chars().count().max(b.chars().count()) >= 5 && edit_distance(a, b) == 1
 }
 
-/// La norma activa de unos `params` (agrícola si falta o no existe).
+/// The active standard of some `params` (agricultural if missing or unknown).
 pub(crate) fn active_norm(params: &LimitParams) -> &str {
     params
         .norm
@@ -641,8 +645,8 @@ pub(crate) fn active_norm(params: &LimitParams) -> &str {
         .unwrap_or(DEFAULT_NORM)
 }
 
-/// Los límites vigentes de una norma concreta: los incorporados (`base`) más
-/// los cambios de `params` para esa norma.
+/// The limits in force for a specific standard: the built-in ones (`base`) plus
+/// the `params` changes for that standard.
 pub(crate) fn effective_limits_for(
     params: &LimitParams,
     norm: &str,
@@ -660,7 +664,7 @@ pub(crate) fn effective_limits_for(
             .iter_mut()
             .find(|limit| limit_key(&limit.parameter) == key)
         {
-            // Cambia las cotas; conserva los nombres alternativos conocidos.
+            // Changes the bounds; keeps the known alternative names.
             Some(existing) => {
                 existing.min = custom.min;
                 existing.max = custom.max;
@@ -673,13 +677,13 @@ pub(crate) fn effective_limits_for(
     limits
 }
 
-/// Los límites vigentes de la norma activa.
+/// The limits in force for the active standard.
 pub(crate) fn effective_limits(params: &LimitParams, base: Vec<LimitEntry>) -> Vec<LimitEntry> {
     effective_limits_for(params, active_norm(params), base)
 }
 
-/// Índice del límite que corresponde a un nombre del informe: primero lo que
-/// confirmó el usuario, luego el nombre del límite o sus nombres alternativos.
+/// Index of the limit that corresponds to a name in the report: first what the
+/// user confirmed, then the limit name or its alternative names.
 pub(crate) fn match_limit(
     label: &str,
     limits: &[LimitEntry],
@@ -706,40 +710,40 @@ pub(crate) fn match_limit(
     })
 }
 
-/// Estado de un límite frente a los datos: para la vista "cómo se calcula".
+/// State of a limit against the data: for the "how it is calculated" view.
 #[derive(Debug, Clone, Serialize)]
 pub struct LimitStatus {
-    /// Norma a la que pertenece este límite (p. ej. `vertimiento_art14`). Con
-    /// varias normas activas, permite agrupar el editor.
+    /// Standard this limit belongs to (e.g. `vertimiento_art14`). With several
+    /// active standards, it lets the editor group them.
     pub norm: String,
     pub parameter: String,
     pub min: Option<f64>,
     pub max: Option<f64>,
-    /// Texto del límite tal como sale en la hoja.
+    /// Limit text as it appears in the sheet.
     pub label: String,
-    /// `true` si es uno de los límites incorporados (se puede restablecer).
+    /// `true` if it is one of the built-in limits (it can be restored).
     pub builtin: bool,
-    /// `true` si el usuario lo cambió o lo agregó.
+    /// `true` if the user changed or added it.
     pub custom: bool,
-    /// Nombres del informe que se tomaron como este parámetro.
+    /// Names from the report that were taken as this parameter.
     pub rows: Vec<String>,
-    /// Cuántas mediciones tiene.
+    /// How many measurements it has.
     pub measured: usize,
-    /// Cuántas de ellas no cumplen.
+    /// How many of them do not comply.
     pub violations: usize,
-    /// Cuántos de esos incumplimientos son un "menor que" (`<0,50`) cuyo
-    /// límite de detección está por encima del límite legal: cuentan, pero no
-    /// se sabe si de verdad lo superan.
+    /// How many of those violations are a "less than" (`<0,50`) whose
+    /// detection limit is above the legal limit: they count, but it is not
+    /// known whether they really exceed it.
     pub below_detection: usize,
-    /// Nombre parecido que no se emparejó solo (posible error de escritura).
+    /// Similar name that was not matched on its own (possible typo).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub suggestion: Option<String>,
-    /// `true` si tiene valores escritos a mano.
+    /// `true` if it has hand-written values.
     pub manual: bool,
 }
 
-/// Estado (sin conteos) de cada límite, con sus marcas de incorporado/ajustado,
-/// para una norma concreta.
+/// State (without counts) of each limit, with its built-in/adjusted marks, for
+/// a specific standard.
 pub(crate) fn limit_statuses_for(
     limits: &[LimitEntry],
     base: &[LimitEntry],
@@ -777,7 +781,7 @@ pub(crate) fn limit_statuses_for(
         .collect()
 }
 
-/// Estado de los límites de la norma activa.
+/// State of the limits of the active standard.
 pub(crate) fn limit_statuses(
     limits: &[LimitEntry],
     base: &[LimitEntry],
@@ -785,11 +789,11 @@ pub(crate) fn limit_statuses(
 ) -> Vec<LimitStatus> {
     limit_statuses_for(limits, base, params, active_norm(params))
 }
-/// Añade una columna "Límite" por cada norma (en orden, tras la etiqueta de
-/// fila) y marca los valores que no cumplen (resaltado) o que no se pueden
-/// evaluar (`<`/`>` hacia el límite). Si un valor incumple cualquiera de las
-/// normas mostradas, la celda se resalta. Devuelve el estado de los límites de
-/// todas las normas, para el editor.
+/// Adds a "Límite" column per standard (in order, after the row label) and
+/// marks the values that do not comply (highlight) or that cannot be evaluated
+/// (`<`/`>` towards the limit). If a value violates any of the standards shown,
+/// the cell is highlighted. Returns the limit state of all the standards, for
+/// the editor.
 pub(crate) fn apply_limit_columns(
     block: &mut ProfileBlock,
     norms: &[(String, Vec<LimitEntry>, Vec<LimitEntry>)],
@@ -806,7 +810,7 @@ pub(crate) fn apply_limit_columns(
         let mut norm_flags: Vec<Vec<bool>> = Vec::new();
         for row in &block.rows {
             let label = row.first().cloned().unwrap_or_default();
-            // Un límite sin cotas es "sin restricción".
+            // A limit without bounds means "no restriction".
             let matched = match_limit(&label, limits, params)
                 .filter(|&index| limits[index].min.is_some() || limits[index].max.is_some());
             norm_texts.push(
@@ -860,8 +864,9 @@ pub(crate) fn apply_limit_columns(
     let count = norms.len();
     let rows = block.rows.len();
     let width = block.rows.first().map(Vec::len).unwrap_or(0);
-    // Rejilla nueva: la etiqueta, una columna (sin resaltado) por norma y,
-    // después, las muestras (resaltadas si incumplen alguna de las normas).
+    // New grid: the label, one column (without highlighting) per standard and,
+    // after them, the samples (highlighted if they violate any of the
+    // standards).
     let mut merged_highlights = vec![vec![false; width + count]; rows];
     let mut merged_flags = vec![vec![false; width + count]; rows];
     for row in 0..rows {
@@ -871,7 +876,7 @@ pub(crate) fn apply_limit_columns(
             merged_flags[row][count + column] = (0..count).any(|norm| flags[norm][row][column]);
         }
     }
-    // Inserta las columnas y desplaza las muestras (y los renombres de columna).
+    // Inserts the columns and shifts the samples (and the column renames).
     for (index, norm_texts) in texts.iter().enumerate() {
         insert_matrix_column(block, 1 + index, "Límite", norm_texts);
     }
@@ -882,8 +887,8 @@ pub(crate) fn apply_limit_columns(
     statuses
 }
 
-/// Los límites del decreto que aplican a un grupo con un perfil (para el editor
-/// de normas de la interfaz). Vacío si el perfil no usa límites.
+/// The decree limits that apply to a group with a profile (for the standard
+/// editor in the interface). Empty if the profile does not use limits.
 pub fn limit_summary(
     group: &TableGroup,
     output: &OutputConfig,
@@ -896,9 +901,9 @@ pub fn limit_summary(
         return Vec::new();
     }
     let params: PivotParams = serde_json::from_value(output.params.clone()).unwrap_or_default();
-    // Las normas activas del pivote: las columnas «Límite» o, si no hay, la
-    // norma activa cuando el interruptor viejo está puesto. Se devuelven los
-    // límites de todas, para que el editor muestre solo lo que está activo.
+    // The active standards of the pivot: the «Límite» columns or, if there are
+    // none, the active standard when the old switch is on. The limits of all of
+    // them are returned, so the editor shows only what is active.
     let norms: Vec<String> = if !params.limit_norms.is_empty() {
         params.limit_norms.clone()
     } else if params.show_limits {

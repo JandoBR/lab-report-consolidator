@@ -43,7 +43,7 @@ export type GroupInfo = {
   program?: string;
 };
 
-/// Una fuente del proyecto. `note` explica por qué no aporta tablas.
+/// A source of the project. `note` explains why it contributes no tables.
 export type SourceInfo = {
   name: string;
   note?: string;
@@ -55,7 +55,7 @@ export type ExtractResult = {
   documents: DocumentInfo[];
   groups: GroupInfo[];
   sources?: SourceInfo[];
-  /// Lo desmarcado, tal como quedó guardado en el proyecto.
+  /// What is unchecked, as it was saved in the project.
   hidden_tables?: string[];
   hidden_groups?: string[];
   hidden_rows?: Record<string, number[]>;
@@ -70,14 +70,14 @@ export type BlockRows = {
   row_count: number;
   highlights?: boolean[][];
   limit_columns?: number[];
-  /// Celdas escritas a mano, con la forma de `rows`.
+  /// Hand-written cells, with the shape of `rows`.
   manual?: boolean[][];
-  /// Resultados con «<» o «>» que no permiten saber si cumplen el límite
-  /// legal: se señalan y no cuentan en el cálculo del índice.
+  /// Results with «<» or «>» that do not allow knowing whether they comply
+  /// with the legal limit: they are flagged and do not count in the index calculation.
   below_detection?: boolean[][];
-  /// Columnas de muestras que van en otro color (p. ej. los reference samples).
+  /// Sample columns shown in another colour (e.g. the reference samples).
   tinted_columns?: number[];
-  /// Filas con color de acento (p. ej. el valor del índice).
+  /// Rows with the accent colour (e.g. the index value).
   accent_rows?: number[];
 };
 
@@ -86,23 +86,23 @@ export type RowsResult = {
   columns: string[];
   data_start: number;
   rows: SettingsValue[][];
-  /// Identificador estable de cada fila para ocultarla; si falta, su índice.
+  /// Stable identifier of each row for hiding it; if missing, its index.
   row_ids?: number[];
   row_count: number;
   title?: string;
   blocks?: BlockRows[];
-  /// El cálculo del índice (perfiles `bc_wqi` y `ccme_wqi`).
+  /// The index calculation (`bc_wqi` and `ccme_wqi` profiles).
   wqi?: WqiSummary;
-  /// Límites del decreto que aplican a la tabla (pivote con columna de límite,
-  /// o índices WQI), para el editor de normas.
+  /// Decree limits that apply to the table (pivot with a limit column, or
+  /// WQI indices), for the standard editor.
   limits?: LimitStatus[];
-  /// Valores escritos a mano en este proyecto para esta tabla.
+  /// Hand-written values in this project for this table.
   manual?: Record<string, ManualEntry>;
 };
 
-/// Estado de un límite frente a los datos.
+/// State of a limit against the data.
 export type LimitStatus = {
-  /// Norma a la que pertenece (para agrupar el editor con varias activas).
+  /// Standard it belongs to (to group the editor when several are active).
   norm?: string;
   parameter: string;
   min: number | null;
@@ -118,7 +118,7 @@ export type LimitStatus = {
   manual: boolean;
 };
 
-/// El cálculo del índice WQI (BC o CCME), paso a paso.
+/// The WQI index calculation (BC or CCME), step by step.
 export type WqiSummary = {
   samples: string[];
   limits: LimitStatus[];
@@ -133,16 +133,16 @@ export type WqiSummary = {
   rating: string;
 };
 
-/// Valores escritos a mano para un parámetro; se guardan en el proyecto.
-/// `all` vale para las muestras de `filled` (las que había al escribirlo);
-/// `samples` corrige una muestra concreta.
+/// Hand-written values for a parameter; they are saved in the project.
+/// `all` applies to the samples in `filled` (the ones present when it was
+/// written); `samples` corrects a specific sample.
 export type ManualEntry = {
   all?: string;
   filled?: string[];
   samples?: Record<string, string>;
 };
-/// Nombres confirmados o descartados; se guardan en `params` del perfil y
-/// valen para todos los proyectos.
+/// Names confirmed or discarded; they are saved in the profile's `params`
+/// and apply to all projects.
 export type WqiParams = {
   aliases?: Record<string, string>;
   rejected?: Record<string, string[]>;
@@ -162,9 +162,9 @@ export type TableConfig = {
   order: string[];
   renames: Record<string, string>;
   outputs: OutputConfig[];
-  /// Los informes de este tipo traen los números con punto decimal (0.5).
+  /// The reports of this type carry the numbers with a decimal dot (0.5).
   decimal_point?: boolean;
-  /// Apila todas las salidas habilitadas en una sola hoja (matriz + índices).
+  /// Stacks all the enabled outputs on a single sheet (matrix + indices).
   compose?: boolean;
 };
 
@@ -173,11 +173,11 @@ export type ProfileInfo = {
   name: string;
   description: string;
   status: "active" | "archived";
-  /// Programas en los que este perfil se activa solo (los declara el motor).
+  /// Programs in which this profile activates itself (declared by the engine).
   programs?: string[];
 };
 
-/// Norma de criterios de calidad por uso del agua (Decreto 1076).
+/// Standard of quality criteria by water use (Decreto 1076).
 export type NormInfo = {
   id: string;
   name: string;

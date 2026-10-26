@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from "react";
 
-/// Sección plegable del panel de opciones. La cabecera —con un resumen del
-/// estado— se muestra **siempre**, así el panel no da saltos cuando cambian el
-/// perfil, los datos o la selección: solo se despliega el contenido que hace
-/// falta. Está pensada para que el panel siga siendo legible aunque crezca.
+/// Collapsible section of the options panel. The header —with a summary of
+/// the state— is **always** shown, so the panel does not jump when the
+/// profile, the data or the selection change: only the content that is needed
+/// is expanded. It is meant to keep the panel readable even as it grows.
 export function PanelSection({
   title,
   summary,

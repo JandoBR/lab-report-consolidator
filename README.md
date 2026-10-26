@@ -1,107 +1,106 @@
 # Consucaribe
 
-App de escritorio que extrae las tablas de resultados de informes PDF
-(informes de ensayos del laboratorio, monitoreo de biogás) y las consolida en
-Excel. Las tablas que comparten los mismos encabezados se combinan.
+Desktop app that extracts the results tables from PDF reports
+(laboratory test reports, biogas monitoring) and consolidates them into
+Excel. Tables that share the same headers are combined.
 
-Un único binario Rust + shell de escritorio Tauri v2 (sin sidecar de Python).
+A single Rust binary + Tauri v2 desktop shell (no Python sidecar).
 
-## Integración continua (Forgejo)
+## Continuous integration (Forgejo)
 
-`.forgejo/workflows/build.yml` tiene un job **windows**: cross-compila
-`x86_64-pc-windows-gnu` con el devShell `.#windows` (mingw + fenix), empaqueta
-un **instalador NSIS** y lo publica como **release**
-(`v<versión>-<número de corrida>`, en la página de Releases del repositorio);
-se conservan las 10 más nuevas.
+`.forgejo/workflows/build.yml` has a **windows** job: it cross-compiles
+`x86_64-pc-windows-gnu` with the `.#windows` devShell (mingw + fenix), packages
+an **NSIS installer** and publishes it as a **release**
+(`v<version>-<run number>`, on the repository's Releases page);
+the 10 newest are kept.
 
 ```bash
 nix develop .#windows --command bash scripts/build-windows.sh
 ```
 
-El flake también expone un paquete Linux (`packages.consucaribe`) para instalar
-de forma declarativa en NixOS:
+The flake also exposes a Linux package (`packages.consucaribe`) for declarative
+installation on NixOS:
 
 ```bash
 nix build .#default
 ```
 
-Nota: el CI puede requerir ajustes en el runner (versión de Nix, acciones
-disponibles).
+Note: CI may require runner adjustments (Nix version, available actions).
 
-## Estructura
+## Structure
 
 ```
-crates/engine/          motor en Rust (pdfsink-rs + rust_xlsxwriter)
-src-tauri/              shell de escritorio; comandos que exponen el motor
-frontend/               interfaz React + TypeScript + Tailwind
-archive/python-sidecar/ implementación original en Python (referencia/oráculo)
-muestras/               PDF y Excel de referencia
+crates/engine/   Rust engine (pdfsink-rs + rust_xlsxwriter)
+src-tauri/       desktop shell; commands that expose the engine
+frontend/        React + TypeScript + Tailwind interface
+tests/fixtures/  synthetic PDF fixtures for the integration tests
 ```
 
-## App de escritorio (desarrollo)
+## Desktop app (development)
 
 ```bash
-npm install                      # CLI de Tauri (raíz)
-npm --prefix frontend install    # dependencias del frontend
-nix develop -c npm run dev       # compila y abre la ventana
+npm install                      # Tauri CLI (root)
+npm --prefix frontend install    # frontend dependencies
+nix develop -c npm run dev       # builds and opens the window
 ```
 
-La interfaz tiene un selector **Tamaño** (Normal / Grande / Muy grande / Máximo)
-que ajusta el tamaño de toda la UI y se recuerda entre sesiones.
+The interface has a **Tamaño** selector (Normal / Grande / Muy grande / Máximo)
+that scales the whole UI and is remembered between sessions.
 
-### Nota para Linux / Wayland
+### Note for Linux / Wayland
 
-WebKitGTK (GTK3) puede recibir un DPI inválido en Wayland
-(`gdk_screen_get_resolution()` devuelve -1), lo que produce
-`devicePixelRatio = -1/96` y colapsa la interfaz. El shell lo detecta y usa
-XWayland automáticamente cuando está disponible. Para forzar Wayland:
+WebKitGTK (GTK3) can receive an invalid DPI on Wayland
+(`gdk_screen_get_resolution()` returns -1), which yields
+`devicePixelRatio = -1/96` and collapses the interface. The shell detects it and
+uses XWayland automatically when available. To force Wayland:
 
 ```bash
 GDK_BACKEND=wayland nix develop -c npm run dev
 ```
 
-## Motor (Rust)
+## Engine (Rust)
 
 ```bash
 cargo test -p consucaribe-engine
 ```
 
-El motor replica el comportamiento del proyecto Python archivado y se valida
-contra `muestras/Muestras/` (28 tablas por informe de laboratorio, grupo consolidado de
-148 filas, 14 tablas de biogás, filtrado de tablas de resultados, etc.).
+The engine replicates the behaviour of the archived Python project and is
+validated against `muestras/Muestras/` (28 tables per laboratory report, a
+consolidated group of 148 rows, 14 biogas tables, filtering of results tables,
+etc.).
 
-## Organización del libro exportado
+## Layout of the exported workbook
 
-- `Indice`: lista de hojas del libro.
-- `por_archivo`: una hoja por PDF, con todas sus tablas apiladas y rotuladas.
-- `por_tipo`: una hoja por tipo de tabla (mismo encabezado), combinando archivos.
-- `ambos` (por defecto): las dos anteriores.
-- Por defecto solo se incluyen tablas de resultados; se puede desactivar.
+- `Indice`: list of the workbook sheets.
+- `por_archivo`: one sheet per PDF, with all its tables stacked and labelled.
+- `por_tipo`: one sheet per table type (same header), combining files.
+- `ambos` (default): the two above.
+- By default only results tables are included; this can be turned off.
 
-## Python archivado
+## Archived Python
 
-`archive/python-sidecar/` conserva la implementación original (motor + API
-FastAPI + CLI). Se puede ejecutar como referencia:
+`archive/python-sidecar/` keeps the original implementation (engine + FastAPI
+API + CLI). It can be run as a reference:
 
 ```bash
 uv run --project archive/python-sidecar pytest
 uv run --project archive/python-sidecar consucaribe -o salida.xlsx muestras/Muestras
 ```
 
-## Dónde guarda las cosas
+## Where things are stored
 
-- `<datos de la app>/settings.json`: ajustes compartidos por todos los
-  proyectos (opciones, tamaño, configuración por tipo de tabla).
-- `<datos de la app>/projects/<id>/`: cada proyecto, con la copia de sus PDF, el
-  cache de tablas, los valores escritos a mano y lo que se desmarcó.
+- `<app data>/settings.json`: settings shared by all
+  projects (options, size, per-table-type configuration).
+- `<app data>/projects/<id>/`: each project, with a copy of its PDFs, the
+  table cache, hand-written values and what was unchecked.
 
-El Excel se regenera completo en cada exportación y queda de solo lectura.
+The Excel workbook is fully regenerated on every export and left read-only.
 
-## Limitaciones actuales
+## Current limitations
 
-- Los encabezados de varias filas (celdas combinadas) se conservan sólo en su
-  fila superior; las filas de subencabezado pueden quedar como filas de datos.
-- Perfiles de consolidación disponibles: lista de mediciones, tabla
-  comparativa e índice BC WQI. Faltan los de los demás tipos de informe del
-  libro de referencia (`muestras/attachments/CONSOLIDADO THE LANDFILL 2026.xlsx`) y
-  el informe anual; ver `docs/backlog.md`.
+- Multi-row headers (merged cells) are kept only in their
+  top row; sub-header rows may end up as data rows.
+- Available consolidation profiles: measurement list, comparative table
+  and BC WQI index. The ones for the other report types in the
+  reference workbook (`muestras/attachments/CONSOLIDADO … 2026.xlsx`) and
+  the annual report are still missing; see `docs/backlog.md`.

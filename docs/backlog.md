@@ -1,254 +1,258 @@
 # Backlog
 
-Estado de ideas y trabajo pendiente. La arquitectura está en
-[docs/diseno.md](./diseno.md), lo ya hecho en
-[docs/implementation-log.md](./implementation-log.md) y las decisiones en
+State of ideas and pending work. The architecture is in
+[docs/diseno.md](./diseno.md), what has been done in
+[docs/implementation-log.md](./implementation-log.md) and the decisions in
 [docs/decisiones/](./decisiones/).
 
-## Pendiente
+## Pending
 
-### Proyectos acumulativos (ADR 0001)
+### Cumulative projects (ADR 0001)
 
-Decisión pivotal (ver [docs/decisiones/0001-proyectos-acumulativos.md](./decisiones/0001-proyectos-acumulativos.md)).
+Pivotal decision (see [docs/decisiones/0001-proyectos-acumulativos.md](./decisiones/0001-proyectos-acumulativos.md)).
 
-- [x] Motor: `Deserialize` en `Table`; `column_sort`/`column_order` del pivote.
-- [x] Backend de proyectos: almacén en datos de la app, copia de PDF,
-      acumulación con dedup por `Código Muestra`, export regenerado y salida de
-      solo lectura.
-- [x] Frontend: pantalla de proyectos y "Añadir lote".
-- [x] UI para el **orden de columnas** de la matriz (claves de orden + arrastrar
-      para fijar orden manual).
+- [x] Engine: `Deserialize` on `Table`; pivot `column_sort`/`column_order`.
+- [x] Project backend: store in the app data, PDF copy,
+      accumulation with dedup by `Código Muestra`, regenerated export and
+      read-only output.
+- [x] Frontend: project screen and "Añadir lote".
+- [x] UI for the matrix **column order** (sort keys + dragging
+      to fix a manual order).
 
-### Informe anual (por definir)
+### Annual report (to be defined)
 
-Se construyó y se retiró (octubre de 2026) antes de usarse: todavía no se ha
-hecho un informe anual con la app y no se sabe qué forma tiene. Retomar cuando
-haya uno real como referencia. Lo que se sabe:
+It was built and withdrawn (October 2026) before being used: no annual report has
+been made with the app yet and its shape is unknown. To be resumed when there is
+a real one as a reference. What is known:
 
-- Hoy cada informe (trimestral) es **un proyecto**. El anual reúne los de los
-  cuatro trimestres.
-- **Idea**: al crear el proyecto, una casilla "Este es un informe anual" que
-  deja elegir qué proyectos incluye. Solo un anual puede incluir otros; un anual
-  no incluye a otro anual; la casilla no cambia después, pero la lista de
-  incluidos sí.
-- Los informes de los proyectos incluidos se leerían **en vivo**, sin copiar los
-  PDF, cada uno rotulado con su proyecto y sin poder quitarse desde el anual.
-  Una muestra repetida se cuenta una sola vez. Borrar un proyecto incluido debe
-  avisar qué anual lo usa.
-- Los **valores escritos a mano** (`manual.json` de cada proyecto) vendrían con
-  su trimestre.
+- Today each (quarterly) report is **one project**. The annual one gathers the
+  four quarters.
+- **Idea**: when creating the project, a "Este es un informe anual" checkbox that
+  lets you choose which projects it includes. Only an annual one can include
+  others; an annual one does not include another annual one; the checkbox does
+  not change afterwards, but the list of included projects does.
+- The reports of the included projects would be read **live**, without copying
+  the PDFs, each labelled with its project and without being removable from the
+  annual one. A repeated sample is counted once. Deleting an included project
+  must warn which annual report uses it.
+- The **hand-written values** (`manual.json` of each project) would come with
+  their quarter.
 
-Preguntas abiertas (las que frenaron el diseño):
+Open questions (the ones that stopped the design):
 
-- [ ] ¿Dónde se guarda una corrección hecha desde el anual sobre un informe de
-      un trimestre? Guardarla solo en el anual deja dos copias del mismo número
-      que pueden no coincidir (el Excel modelo tiene ese problema: aluminio
-      18076 en una tabla y 18,076 en otra). La alternativa es guardarla en el
-      proyecto dueño del informe y avisar que su Excel no cambia hasta
-      exportarlo de nuevo.
-- [ ] ¿Se puede "llenar toda la fila" desde el anual? Cada trimestre tiene su
-      propio valor (p. ej. Molibdeno), así que un valor para los cuatro es un
-      mal valor por defecto. Lo más simple: en el anual no se llena la fila; se
-      hace en el trimestre.
-- [ ] ¿Un anual puede tener PDF propios, o es siempre solo la suma de los
-      trimestres? Si es lo segundo, varias reglas se simplifican.
-- [ ] ¿El informe anual tiene hojas o cálculos distintos de los trimestrales?
+- [ ] Where is a correction made from the annual report on a quarterly report
+      stored? Storing it only in the annual one leaves two copies of the same
+      number that may not match (the reference Excel has that problem: aluminium
+      18076 in one table and 18.076 in another). The alternative is to store it in
+      the project that owns the report and warn that its Excel does not change
+      until it is exported again.
+- [ ] Can the whole row be filled from the annual report? Each quarter has its
+      own value (e.g. Molybdenum), so one value for the four is a bad default.
+      The simplest: in the annual report the row is not filled; it is done in the
+      quarter.
+- [ ] Can an annual report have its own PDFs, or is it always just the sum of the
+      quarters? If it is the latter, several rules get simpler.
+- [ ] Does the annual report have sheets or calculations different from the
+      quarterly ones?
 
-### Distribución
+### Distribution
 
-- [ ] **Mantener el `nixpkgs` del flake alineado con el del sistema.** Si el
-      sistema avanza (Mesa/WebKit) y la app queda en un pin viejo, el stack
-      gráfico se desajusta y WebKit aborta con `EGL_BAD_PARAMETER`. Al
-      actualizar el sistema: `nix flake update nixpkgs` en este repo.
-      Alternativa robusta: integrar este flake como input del flake del sistema
-      para que ambos sigan el mismo `nixpkgs`.
-- [ ] Probar `nix build .#default` (paquete Linux/Tauri completo) y añadirlo a
-      la configuración declarativa de NixOS. El flake ya expone
+- [ ] **Keep the flake's `nixpkgs` aligned with the system's.** If the system
+      moves on (Mesa/WebKit) and the app stays on an old pin, the graphics stack
+      gets out of sync and WebKit aborts with `EGL_BAD_PARAMETER`. When updating
+      the system: `nix flake update nixpkgs` in this repo.
+      Robust alternative: integrate this flake as an input of the system flake
+      so both follow the same `nixpkgs`.
+- [ ] Try `nix build .#default` (full Linux/Tauri package) and add it to
+      the declarative NixOS configuration. The flake already exposes
       `packages.<system>.consucaribe` + `frontend`.
-- [ ] Verificar de punta a punta el CI de Windows en el runner de Forgejo
-      (job único, cross `x86_64-pc-windows-gnu`, instalador NSIS).
-- [ ] Comprobar el instalador NSIS en una máquina Windows real (upgrade in
-      place sobre una instalación previa; sin desinstalar).
+- [ ] Verify the Windows CI end to end on the Forgejo runner
+      (single job, `x86_64-pc-windows-gnu` cross, NSIS installer).
+- [ ] Check the NSIS installer on a real Windows machine (upgrade in
+      place over a previous installation; without uninstalling).
 
-### Perfiles de consolidación (Fase 2)
+### Consolidation profiles (Phase 2)
 
-Perfiles predefinidos en el motor, asignados por firma (encabezado + programa).
-Hecho:
+Predefined profiles in the engine, assigned per signature (header + program).
+Done:
 
-- [x] **Vista previa consciente del perfil**: `get_group` devuelve los bloques y
-      la UI muestra la matriz/informe (`MatrixTable`).
-- [x] **Pivote/ancho genérico**: filas = variable, columnas = muestra, cabecera
-      multinivel y detección automática sin `params`. Orden por claves y manual.
-- [x] **Perfil `bc_wqi`**: matrices (todos / restricción / incumplimiento) +
-      resumen + cálculo `F1/F2/F3`, con límites del Decreto 1076 incorporados y
-      sobrescribibles. Columna de límite en amarillo y valores excedidos en rojo.
+- [x] **Profile-aware preview**: `get_group` returns the blocks and
+      the UI shows the matrix/report (`MatrixTable`).
+- [x] **Generic pivot/wide table**: rows = variable, columns = sample, multi-level
+      header and automatic detection without `params`. Order by keys and manual.
+- [x] **`bc_wqi` profile**: matrices (all / restriction / non-compliance) +
+      summary + `F1/F2/F3` calculation, with Decreto 1076 limits built in and
+      overridable. Limit column in yellow and exceeded values in red.
 
-Falta:
+Missing:
 
-- [x] **Perfil `ccme_wqi`** (fórmula estándar F1/F2/F3).
-- [x] **Varias hojas por tipo de tabla**: generar más de un perfil sobre el
-      mismo grupo (p. ej. BC WQI y CCME WQI), con selector simple por casillas y
-      vista previa de cada salida.
-- [ ] Confirmar con el usuario las dos diferencias entre el CCME WQI del libro
-      modelo y la fórmula estándar (ver `diseno.md` §6): la app usa la estándar.
-- [ ] Otros cálculos (sumas/medias, umbrales, conteos, marcado), como tablas
-      derivadas.
-- [ ] **Composición de hojas**: combinar varios grupos y/o bloques **lado a
-      lado** (necesario para `9.2_AGUA SUBT_3`, `9.3A EMISION DE GASES 3`).
-- [ ] **Editor de `params`** por perfil definido (columnas clave, orden…). Los
-      **límites** del `bc_wqi`/`ccme_wqi` ya se pueden ajustar a mano y elegir
-      norma (agrícola/pecuario); falta el resto de `params`.
-- [x] **Tabla comparativa** (`pivote`) reactivada (2026-10-10): es la matriz de
-      parámetros que usan las aguas superficiales (The surface-water point, escorrentía) y la base
-      de los índices. Antes estaba archivada y no se podía marcar, así que la
-      matriz completa nunca se generaba. El laboratorio puede no marcarla
-      (`bc_wqi` ya incluye la matriz).
-- [ ] Confirmar el **límite de boro**: hoy se usa `0,3 - 4,0` (solo incumple lo
-      que supera 4,0) como en el informe modelo; el usuario lo confirmará.
-- [x] **Lixiviado (9.4)**: el programa `agua_lixiviado` (salida de la planta de
-      osmosis) y las normas de vertimiento (Res. 631/15 arts. 14 y 15) y de
-      reúso (Decreto 1076 + Res. 1256/21 art. 5) están hechos. Falta confirmar
-      con el cliente las diferencias del archivo de restricciones (ver
+- [x] **`ccme_wqi` profile** (standard F1/F2/F3 formula).
+- [x] **Several sheets per table type**: generate more than one profile over the
+      same group (e.g. BC WQI and CCME WQI), with a simple checkbox selector and
+      a preview of each output.
+- [ ] Confirm with the user the two differences between the CCME WQI of the
+      reference workbook and the standard formula (see `diseno.md` §6): the app
+      uses the standard one.
+- [ ] Other calculations (sums/averages, thresholds, counts, flagging) as derived
+      tables.
+- [ ] **Sheet composition**: combining several groups and/or blocks
+      **side by side** (needed for `9.2_AGUA SUBT_3`, `9.3A EMISION DE GASES 3`).
+- [ ] **Editor of `params`** per defined profile (key columns, order…). The
+      **limits** of `bc_wqi`/`ccme_wqi` can already be adjusted by hand and the
+      standard chosen (agricultural/livestock); the rest of `params` is missing.
+- [x] **Comparative table** (`pivote`) reactivated (2026-10-10): it is the
+      parameter matrix used by surface waters (the surface-water points, runoff)
+      and the basis of the indices. It used to be archived and could not be
+      checked, so the full matrix was never generated. The laboratory may not
+      check it (`bc_wqi` already includes the matrix).
+- [ ] Confirm the **boron limit**: today `0,3 - 4,0` is used (only what exceeds
+      4,0 fails) as in the reference report; the user will confirm it.
+- [x] **Leachate (9.4)**: the `agua_lixiviado` program (output of the osmosis
+      plant) and the discharge standards (Res. 631/15 arts. 14 and 15) and the
+      reuse one (Decreto 1076 + Res. 1256/21 art. 5) are done. Still to confirm
+      with the client the differences in the restrictions file (see
       `implementation-log.md`, 2026-10-11).
-- [ ] Definir la tanda de perfiles reales. Por ahora sólo `BC_WQI` (agua
-      subterránea/laboratorio), el pivote de lixiviado y el de **biogás**
-      (`biogas`). Para el resto (9.1.A,
-      9.1.B, 9.2, 9.3B, 9.3C, 9.5, 9.6, 9.7, 9.8, 9.9) **faltan informes de
-      muestra**: sin ver sus encabezados/metadatos no se pueden fijar los
-      `params`.
-- [ ] Confirmar el papel de las hojas `X_1` (catálogo de parámetros) y `X_2`
-      (cronograma): parecen material de referencia, no tablas de resultados.
-- [x] **Activar solos los perfiles** según el programa del grupo (2026-10-18):
-      cada perfil declara sus programas (`ProfileInfo.programs`) y la interfaz
-      los marca al ver un grupo nuevo: `agua_subterranea` → BC/CCME WQI,
-      `agua_superficial` → ICOMO/ICOSUS, `agua_escorrentia` → ICOMO/ICOSUS/ICA,
-      `agua_lixiviado` y `agua_colector` → pivote, `biogas` → biogás. Los índices
-      ya traen la matriz, así que no se marca el pivote aparte. (Supuestos por
-      confirmar: los pozos no llevan ICOMO/ICOSUS y el colector solo la matriz.)
-- [ ] **Clasificar el programa por nombre y por firma** (híbrido, 2026-10-18):
-      `program_for` mira sólo la `Referencia Cliente` y el nombre del archivo, así
-      que un informe de biogás sin la palabra «biogás» no se clasifica. La firma
-      de la tabla (las columnas de biogás) podría servir de respaldo.
-- [ ] **Editor de reglas de programa** en los ajustes: hoy las reglas
-      (`group_rules`) vienen incorporadas (pozo → agua_subterranea; the surface-water point /
-      the surface-water point → agua_superficial; the stream → agua_escorrentia; osmosis →
-      agua_lixiviado; colector → agua_colector; biogas → biogas) y no se pueden
-      editar desde la interfaz. La interfaz ya no las guarda ni las envía, para
-      que un cambio en las incorporadas aplique sin reabrir ajustes.
+- [ ] Define the set of real profiles. For now only `BC_WQI` (groundwater/
+      laboratory), the leachate pivot and the **biogas** one
+      (`biogas`). For the rest (9.1.A,
+      9.1.B, 9.2, 9.3B, 9.3C, 9.5, 9.6, 9.7, 9.8, 9.9) **sample reports are
+      missing**: without seeing their headers/metadata the `params` cannot be
+      fixed.
+- [ ] Confirm the role of the `X_1` (parameter catalogue) and `X_2`
+      (schedule) sheets: they look like reference material, not results tables.
+- [x] **Activate the profiles by themselves** according to the group's program
+      (2026-10-18): each profile declares its programs (`ProfileInfo.programs`)
+      and the interface checks them when it sees a new group: `agua_subterranea`
+      → BC/CCME WQI, `agua_superficial` → ICOMO/ICOSUS, `agua_escorrentia` →
+      ICOMO/ICOSUS/ICA, `agua_lixiviado` and `agua_colector` → pivot, `biogas` →
+      biogas. The indices already carry the matrix, so the pivot is not checked
+      separately. (Assumptions to be confirmed: the wells do not carry
+      ICOMO/ICOSUS and the collector only the matrix.)
+- [ ] **Classify the program by name and by signature** (hybrid, 2026-10-18):
+      `program_for` only looks at `Referencia Cliente` and the file name, so a
+      biogas report without the word «biogás» is not classified. The table
+      signature (the biogas columns) could work as a fallback.
+- [ ] **Program rules editor** in the settings: today the rules
+      (`group_rules`) are built in (pozo → agua_subterranea; superficial →
+      agua_superficial; escorrentia → agua_escorrentia; lixiviado →
+      agua_lixiviado; colector → agua_colector; biogas → biogas) and cannot be
+      edited from the interface. The interface no longer stores or sends them, so
+      that a change in the built-in ones applies without reopening settings.
 
-### Motor / extracción
+### Engine / extraction
 
-- [x] **Unidades del biogás por forma, no por lista** (2026-10-18): el cálculo GEI
-      reconoce `mg/Nm3`, `mg/m³` y los espacios sueltos del PDF, no sólo `mg/m3`.
-- [ ] Reglas por columna más allá de ocultar/renombrar/reordenar: normalizar
-      unidades, combinar columnas, forzar tipos, etc.
-- [ ] Encabezados de varias filas: hoy solo se conserva la fila superior; las
-      filas de subencabezado pueden quedar como filas de datos.
+- [x] **Biogas units by shape, not by list** (2026-10-18): the GHG calculation
+      recognises `mg/Nm3`, `mg/m³` and the loose spaces of the PDF, not only
+      `mg/m3`.
+- [ ] Rules per column beyond hiding/renaming/reordering: normalising
+      units, combining columns, forcing types, etc.
+- [ ] Multi-row headers: today only the top row is kept; the
+      sub-header rows may end up as data rows.
 
-### Aplicación
+### Application
 
-- [x] Ajustes compartidos fuera de `localStorage`: ahora en
+- [x] Shared settings outside `localStorage`: now in
       `<app_data>/settings.json`.
-- [ ] Un PDF con varias muestras atribuiría todas las filas a la primera
-      (`merge_by_signature` conserva los metadatos de la primera tabla). Ya no
-      funde **programas distintos** (2026-10-10), pero varias muestras del mismo
-      programa en un solo PDF siguen sin separarse. No se ha visto ningún informe
-      así.
-- [ ] Valorar más accesos rápidos en la revisión (p. ej. abrir el PDF desde la
-      cabecera del archivo ya está con doble clic).
-- [ ] **Virtualizar la lista de la izquierda** (Por archivo / Consolidado) si
-      algún día hay **miles** de filas a la vez (p. ej. cientos de informes en un
-      proyecto anual). Hoy basta con plegar archivos/secciones, buscador y filas
-      compactas (2026-10-11). Virtualizar (`@tanstack/react-virtual`) renderiza
-      solo lo visible, pero **pierde el Ctrl+F** del navegador, complica las
-      alturas variables (tarjetas plegadas/abiertas) y los encabezados fijos; no
-      se adopta todavía.
+- [ ] A PDF with several samples would attribute all the rows to the first one
+      (`merge_by_signature` keeps the metadata of the first table). It no longer
+      merges **different programs** (2026-10-10), but several samples of the same
+      program in a single PDF still are not separated. No such report has been
+      seen.
+- [ ] Consider more shortcuts in the review (e.g. opening the PDF from the
+      file header is already a double click).
+- [ ] **Virtualise the left list** (Por archivo / Consolidado) if there are ever
+      **thousands** of rows at once (e.g. hundreds of reports in an annual
+      project). Today collapsing files/sections, the search box and compact rows
+      are enough (2026-10-11). Virtualising (`@tanstack/react-virtual`) renders
+      only what is visible, but **loses the browser's Ctrl+F**, complicates
+      variable heights (collapsed/expanded cards) and fixed headers; it is not
+      adopted yet.
 
-### Informes oficiales de un solo parámetro (ChemiLab `R …`)
+### Official single-parameter reports (ChemiLab `R …`)
 
-Son informes por parámetro (p. ej. `R 433259 … 443723`: Mercurio Total). **No
-traen la línea de "información de campo"** (pH, conductividad, oxígeno,
-temperatura), así que no sirven para el ICA; no es un fallo de extracción, el
-contenido no está. Los informes `2026-04-22 The stream …` sí lo traen y de ahí sale
-el ICA.
+They are per-parameter reports (e.g. `R 433259 … 443723`: Total Mercury). They
+**do not carry the "información de campo" line** (pH, conductivity, oxygen,
+temperature), so they are not useful for the ICA; it is not an extraction failure,
+the content is not there. The `2026-04-22 … 443723` reports do carry it, and that
+is where the ICA comes from.
 
-- [ ] Los `R …` de The stream sí traen **mercurio**, que falta en el informe
-      principal. Hoy no entran como mediciones suplementarias porque no se
-      captura el `Código Muestra`: la columna del resultado se titula
-      `The stream 100m Aguas Abajo / 443723` (sin la palabra "Código") y el código
-      vive en otra tabla (`N° Muestra / Código Interno / Identificación
-      Cliente`). Decidir si se extrae para que suplementen (útil para BC/CCME
-      WQI; al ICA no lo cambia). Ojo: ampliar `sample_header_re` a
-      "Nombre / NNNNNN" puede dar falsos positivos con encabezados que terminan
-      en 3+ dígitos; la vía segura es leer `Identificación Cliente`.
+- [ ] The `R …` reports of the stream do carry **mercury**, which is missing from
+      the main report. Today they do not enter as supplementary measurements
+      because the `Código Muestra` is not captured: the result column is titled
+      `… 100m Aguas Abajo / 443723` (without the word "Código") and the code
+      lives in another table (`N° Muestra / Código Interno / Identificación
+      Cliente`). Decide whether to extract it so that they supplement (useful for
+      BC/CCME WQI; it does not change the ICA). Careful: widening
+      `sample_header_re` to "Name / NNNNNN" can give false positives with headers
+      ending in 3+ digits; the safe route is to read `Identificación Cliente`.
 
-### Hallazgos menores de la revisión (2026-10-08)
+### Minor review findings (2026-10-08)
 
-Sin impacto visto en los corpus actuales; anotados por si reaparecen.
+No impact seen on the current corpora; noted in case they reappear.
 
-- [ ] `BcWqiSummary` en `frontend/src/lib/types.ts` no declara `below_detection`
-      (el backend sí lo manda): drift de tipos, sin efecto en runtime.
-- [ ] `ensure_gschemas` (Linux) solo escribe `gschemas.compiled` si no existe;
-      tras actualizar, el esquema puede quedar viejo. Sobrescribir si cambió.
-- [ ] `pickOutputPath` usa la fecha UTC (`toISOString`) en el nombre por
-      defecto: puede ir un día atrás/adelante según la zona horaria.
-- [ ] `natural_cmp` compara byte a byte; el orden con tildes/ñ puede ser raro.
-- [ ] Las filas de cabecera multinivel con un código numérico (p. ej. `441542`)
-      se muestran como número en la vista previa.
-- [ ] `add_field_measurements`: si una tabla de resultados tiene columna de
-      variable pero ninguna de resultado, las mediciones de campo van a la
-      última columna (podría ser ajena). Solo con encabezados atípicos.
-- [ ] `single_label`: una fila de datos con una sola celda de texto (no
-      numérica) se toma como rótulo de sección y se descarta (posible pérdida
-      de datos en tablas raras).
-- [ ] `field_measurements` exige el ancla exacta "de campo:"; sin los dos
-      puntos, no lee nada.
-- [ ] `parse_numbers` no convierte valores con prefijo `≤`/`≥` (el cálculo del
-      índice sí los entiende): quedan como texto en el Excel.
-- [ ] `drop_running_headers` usa una huella con los dígitos reemplazados por
-      `#`: en teoría podría descartar tablas legítimas repetidas con el mismo
-      patrón (no visto).
-- [ ] `state.cancel` es una bandera compartida entre trabajos: dos aperturas
-      simultáneas podrían cancelarse entre sí (la interfaz lo evita).
-- [x] `export_all` no aplicaba suplementos ni valores a mano a
-      `icomo`/`icosus`/`ica`; ahora `is_matrix_profile` los incluye (2026-10-10).
-- [ ] `dot_to_comma` se aplica a todas las celdas (incluidos identificadores)
-      cuando el tipo está marcado como "números con punto decimal".
+- [ ] `BcWqiSummary` in `frontend/src/lib/types.ts` does not declare
+      `below_detection` (the backend does send it): type drift, no runtime
+      effect.
+- [ ] `ensure_gschemas` (Linux) only writes `gschemas.compiled` if it does not
+      exist; after updating, the schema can stay old. Overwrite it if it changed.
+- [ ] `pickOutputPath` uses the UTC date (`toISOString`) in the default name: it
+      can be a day back/forward depending on the time zone.
+- [ ] `natural_cmp` compares byte by byte; the order with accents/ñ can be odd.
+- [ ] Multi-level header rows with a numeric code (e.g. `441542`)
+      are shown as a number in the preview.
+- [ ] `add_field_measurements`: if a results table has a variable column but none
+      for the result, the field measurements go to the last column (which could
+      be foreign). Only with atypical headers.
+- [ ] `single_label`: a data row with a single text (non-numeric) cell is taken
+      as a section label and dropped (possible data loss in unusual tables).
+- [ ] `field_measurements` requires the exact anchor "de campo:"; without the
+      colon it reads nothing.
+- [ ] `parse_numbers` does not convert values with a `≤`/`≥` prefix (the index
+      calculation does understand them): they stay as text in Excel.
+- [ ] `drop_running_headers` uses a fingerprint with the digits replaced by `#`:
+      in theory it could drop legitimate repeated tables with the same pattern
+      (not seen).
+- [ ] `state.cancel` is a flag shared between jobs: two simultaneous openings
+      could cancel each other (the interface prevents it).
+- [x] `export_all` did not apply supplements or hand-written values to
+      `icomo`/`icosus`/`ica`; now `is_matrix_profile` includes them (2026-10-10).
+- [ ] `dot_to_comma` is applied to all cells (including identifiers) when the
+      type is marked as "números con punto decimal".
 
-## Evaluado, no adoptado
+## Evaluated, not adopted
 
-- **Laya (modelo de decisión System 1, Apache-2.0)**: resolvería clasificación
-  de textos, no la extracción determinista de tablas que necesita la app.
-  Añadiría ~600 MB de pesos, un runtime de inferencia, dependencia de
-  fine-tuning por dominio y pérdida de determinismo. No se adopta.
+- **Laya (System 1 decision model, Apache-2.0)**: it would solve text
+  classification, not the deterministic table extraction the app needs. It would
+  add ~600 MB of weights, an inference runtime, a fine-tuning dependency per
+  domain and a loss of determinism. Not adopted.
 
-## Descartado (decisión tomada)
+## Discarded (decision made)
 
-- Presets de configuración.
-- Divisores de columna.
-- Exportación por tabla individual.
-- Empaquetado Flatpak (se prefiere la instalación declarativa vía flake Nix).
+- Configuration presets.
+- Column dividers.
+- Export per individual table.
+- Flatpak packaging (declarative installation via the Nix flake is preferred).
 
-## Documentación
+## Documentation
 
-- [x] Documento de diseño/arquitectura: [diseno.md](./diseno.md).
-- [x] Registro de implementación: [implementation-log.md](./implementation-log.md).
-- [x] Decisiones de arquitectura: [decisiones/](./decisiones/).
+- [x] Design/architecture document: [diseno.md](./diseno.md).
+- [x] Implementation log: [implementation-log.md](./implementation-log.md).
+- [x] Architecture decisions: [decisiones/](./decisiones/).
 
-## Hecho recientemente
+## Done recently
 
-- [x] Proyectos acumulativos (ADR 0001): copia de PDF, dedup por `Código
-      Muestra`, export regenerado y salida de solo lectura.
-- [x] Abrir el PDF de origen en proyectos (`open_source`).
-- [x] Tamaño en la primera vista; aviso de informes ya agregados.
-- [x] Exportación por casillas, con opción de **archivos separados**.
-- [x] Agrupación de consolidados por **programa**.
-- [x] `bc_wqi`: 5 bloques + columna de límite (amarillo) y excedidos (rojo).
-- [x] Botón "Analizar los archivos" siempre visible (panel lateral fijo).
-- [x] Doble clic en la revisión para abrir el PDF de origen.
-- [x] Estado de selección/preview independiente para "Por archivo" y
+- [x] Cumulative projects (ADR 0001): PDF copy, dedup by `Código
+      Muestra`, regenerated export and read-only output.
+- [x] Open the source PDF in projects (`open_source`).
+- [x] Size on the first view; warning about reports already added.
+- [x] Export by checkboxes, with a **separate files** option.
+- [x] Grouping of consolidated groups by **program**.
+- [x] `bc_wqi`: 5 blocks + limit column (yellow) and exceeded values (red).
+- [x] Always-visible "Analizar los archivos" button (fixed side panel).
+- [x] Double click in the review to open the source PDF.
+- [x] Independent selection/preview state for "Por archivo" and
       "Consolidado".
-- [x] Al anexar a un Excel existente se amplía el `Indice` en vez de
-      descartarlo.
-- [x] Mecanismo de perfiles de consolidación (Fase 1): registro activo/archivado,
-      perfil `default`, DSL de pasos y selector por firma.
+- [x] When appending to an existing Excel, the `Indice` is extended instead of
+      dropped.
+- [x] Consolidation profile mechanism (Phase 1): active/archived registry,
+      `default` profile, step DSL and selector per signature.

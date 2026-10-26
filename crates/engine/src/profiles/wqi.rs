@@ -1,4 +1,4 @@
-//! Índices BC WQI y CCME WQI (Decreto 1076).
+//! BC WQI and CCME WQI indices (Decreto 1076).
 
 use std::collections::{HashMap, HashSet};
 
@@ -11,17 +11,17 @@ use super::limits::{
 use super::pivot::{apply_manual, apply_supplement, sort_matrix_rows};
 use super::*;
 
-/// El cálculo del índice, paso a paso, para mostrarlo y ajustarlo.
+/// The index calculation, step by step, to show it and adjust it.
 #[derive(Debug, Clone, Serialize)]
 pub struct WqiSummary {
-    /// Ids de las muestras (columnas de la matriz).
+    /// Ids of the samples (matrix columns).
     pub samples: Vec<String>,
     pub limits: Vec<LimitStatus>,
     pub failed: usize,
     pub measured: usize,
     pub exceedances: usize,
-    /// De los incumplimientos, cuántos son un "menor que" por encima del
-    /// límite legal (ver [`LimitStatus::below_detection`]).
+    /// Of the violations, how many are a "less than" above the legal limit
+    /// (see [`LimitStatus::below_detection`]).
     pub below_detection: usize,
     pub tests: usize,
     pub f1: f64,
@@ -31,8 +31,8 @@ pub struct WqiSummary {
     pub rating: String,
 }
 
-/// El cálculo del índice (BC WQI o CCME WQI, según el perfil) de un grupo,
-/// sin las tablas. `None` si el perfil no calcula un índice.
+/// The index calculation (BC WQI or CCME WQI, depending on the profile) for a
+/// group, without the tables. `None` if the profile does not calculate an index.
 pub fn wqi_summary(
     group: &TableGroup,
     output: &OutputConfig,
@@ -73,10 +73,10 @@ pub(crate) fn wqi_compute(
 ) -> Option<(Vec<ProfileBlock>, WqiSummary)> {
     let params: WqiParams = serde_json::from_value(output.params.clone()).unwrap_or_default();
 
-    // Matriz base (variable × muestra), reutilizando el pivote.
+    // Base matrix (variable × sample), reusing the pivot.
     let mut pivot_params = params.pivot.clone();
-    // La matriz base del índice no lleva su propia columna "Límite": el índice
-    // inserta la suya más abajo.
+    // The base matrix of the index does not carry its own "Límite" column: the
+    // index inserts its own further down.
     pivot_params.show_limits = false;
     if !params.column_sort.is_empty() {
         pivot_params.column_sort = params.column_sort.clone();
@@ -100,21 +100,21 @@ pub(crate) fn wqi_compute(
     let limits = effective_limits(&params.limits, base.clone());
     let samples: Vec<String> = block.columns.iter().skip(1).cloned().collect();
 
-    // Una fila es la de un parámetro si las dos se toman como el mismo límite.
+    // A row is a parameter's if both are taken as the same limit.
     let same_limit = |label: &str, parameter: &str| {
         let target = match_limit(parameter, &limits, &params.limits);
         target.is_some() && match_limit(label, &limits, &params.limits) == target
     };
 
-    // Mediciones de las mismas muestras en otros informes (otro laboratorio):
-    // llenan las celdas que el informe principal no trae.
+    // Measurements of the same samples in other reports (another laboratory):
+    // they fill the cells the main report does not carry.
     let supplement: SupplementParams =
         serde_json::from_value(output.params.clone()).unwrap_or_default();
     apply_supplement(&mut block, &supplement, &same_limit);
 
-    // Valores escritos a mano: completan (o corrigen) la matriz antes de
-    // calcular. Un valor puesto bajo el nombre del límite vale para la fila
-    // que se tomó como ese parámetro.
+    // Hand-written values: they complete (or correct) the matrix before
+    // calculating. A value placed under the limit name applies to the row that
+    // was taken as that parameter.
     let manual: ManualParams = serde_json::from_value(output.params.clone()).unwrap_or_default();
     let written = apply_manual(&mut block, &manual, &same_limit);
     sort_matrix_rows(&mut block, &HashMap::new());
@@ -127,8 +127,8 @@ pub(crate) fn wqi_compute(
     let mut failed_parameters = 0usize;
     let mut exceedances = 0usize;
     let mut below_detection = 0usize;
-    // Resultados «<» no concluyentes, por parámetro: (etiqueta, límite legal,
-    // (muestra, valor tal como lo reportó el laboratorio)).
+    // Inconclusive «<» results, per parameter: (label, legal limit,
+    // (sample, value as the laboratory reported it)).
     let mut below_parameters: Vec<(String, String, Vec<(String, String)>)> = Vec::new();
     let mut tests = 0usize;
     let mut worst_pct: f64 = 0.0;
@@ -138,8 +138,9 @@ pub(crate) fn wqi_compute(
         status.manual = manual_limits.contains(&index);
     }
 
-    // Recorre la matriz completa. Por parámetro obtiene el límite legal, los
-    // excesos, el máximo y el resaltado de las celdas que superan el límite.
+    // Walks the whole matrix. Per parameter it gets the legal limit, the
+    // exceedances, the maximum and the highlighting of the cells that exceed
+    // the limit.
     let mut full_highlights: Vec<Vec<bool>> = Vec::new();
     let mut full_flags: Vec<Vec<bool>> = Vec::new();
     let mut restricted_flags: Vec<Vec<bool>> = Vec::new();
@@ -156,8 +157,8 @@ pub(crate) fn wqi_compute(
     let mut exceeded_maximos: Vec<String> = Vec::new();
     let mut exceeded_highlights: Vec<Vec<bool>> = Vec::new();
     let mut unmatched_rows: Vec<String> = Vec::new();
-    // CCME WQI: ensayos y promedio por parámetro, y las excursiones (cuánto
-    // se pasa cada ensayo de su límite).
+    // CCME WQI: tests and average per parameter, and the excursions (how far
+    // each test goes past its limit).
     let mut restricted_tests: Vec<String> = Vec::new();
     let mut restricted_averages: Vec<String> = Vec::new();
     let mut excursion_rows: Vec<Vec<String>> = Vec::new();
@@ -172,7 +173,7 @@ pub(crate) fn wqi_compute(
         if matched.is_none() {
             unmatched_rows.push(label.clone());
         }
-        // Un límite sin cotas es "sin restricción".
+        // A limit without bounds means "no restriction".
         let limit = matched
             .map(|index| (index, &limits[index]))
             .filter(|(_, limit)| limit.min.is_some() || limit.max.is_some());
@@ -196,9 +197,10 @@ pub(crate) fn wqi_compute(
                 Some((_, limit)) => match read_measurement(cell, limit) {
                     Some(Reading::Value(value)) => (value, false),
                     Some(Reading::Violation(value)) => (value, true),
-                    // `<0,50` con un límite de 0,2 (o `>9` con un máximo de 9):
-                    // no se puede saber si cumple. No entra en el cálculo (ni
-                    // como ensayo ni como incumplimiento); se cuenta aparte.
+                    // `<0,50` with a limit of 0.2 (or `>9` with a maximum of 9):
+                    // it cannot be known whether it complies. It does not enter
+                    // the calculation (neither as a test nor as a violation); it
+                    // is counted separately.
                     Some(Reading::Unknown) => {
                         flags[index] = true;
                         param_below_detection += 1;
@@ -219,8 +221,8 @@ pub(crate) fn wqi_compute(
                 max_value = value;
             }
             if let Some((_, limit)) = limit {
-                // Excursión: por encima del máximo, `valor/máximo − 1`; por
-                // debajo del mínimo, `mínimo/valor − 1`.
+                // Excursion: above the maximum, `value/maximum − 1`; below the
+                // minimum, `minimum/value − 1`.
                 let mut excursion = 0.0f64;
                 let mut bad = forced;
                 if let Some(max) = limit.max {
@@ -277,7 +279,7 @@ pub(crate) fn wqi_compute(
             }
             exceedances += param_violations;
             below_detection += param_below_detection;
-            // Sin redondear: hay límites del orden de 0,0005.
+            // Not rounded: there are limits of the order of 0.0005.
             let max_out = format_number(if max_value.is_finite() {
                 max_value
             } else {
@@ -302,9 +304,9 @@ pub(crate) fn wqi_compute(
                 excursion_counts.push(fmt(param_violations as f64));
                 excursion_averages.push(fmt4(excursion_sum / param_violations as f64));
                 failed_parameters += 1;
-                // Fracción de incumplimiento: por encima del máximo es
-                // `1 - límite/valor`; por debajo del mínimo, `1 - valor/límite`.
-                // Si hay de los dos, cuenta el peor.
+                // Fraction of violation: above the maximum it is
+                // `1 - limit/value`; below the minimum, `1 - value/limit`. If
+                // both apply, the worst one counts.
                 let upper = limit
                     .max
                     .filter(|_| worst_upper.is_finite() && worst_upper.abs() > f64::EPSILON)
@@ -345,9 +347,9 @@ pub(crate) fn wqi_compute(
         }
     }
 
-    // Límites que no encontraron ningún dato: si hay un nombre parecido en el
-    // informe, se sugiere (sin emparejarlo solo). La app los muestra como
-    // avisos; no van al Excel.
+    // Limits that found no data: if there is a similar name in the report, it
+    // is suggested (without matching it on its own). The app shows them as
+    // warnings; they do not go into the Excel file.
     for (index, limit) in limits.iter().enumerate() {
         let status = &mut statuses[index];
         if status.measured > 0 || (limit.min.is_none() && limit.max.is_none()) {
@@ -376,11 +378,11 @@ pub(crate) fn wqi_compute(
         }
     }
 
-    // Los límites se muestran siempre en orden alfabético (editor y avisos).
+    // The limits are always shown in alphabetical order (editor and warnings).
     statuses.sort_by(|a, b| alpha_cmp(&a.parameter, &b.parameter));
 
-    // Sin ningún parámetro con límite medido no hay índice que clasificar: no
-    // debe leerse como "excelente".
+    // With no parameter whose limit was measured there is no index to
+    // classify: it must not read as "excellent".
     let no_data = (measured == 0).then_some("SIN DATOS");
 
     let f1 = if measured > 0 {
@@ -399,8 +401,8 @@ pub(crate) fn wqi_compute(
     let ibcwqi = ibcwqi2.sqrt();
     let index = ibcwqi / 1.45;
 
-    // Bloque 1: todos los parámetros, con la columna "Límite" (legal, amarilla)
-    // y los valores que superan el límite resaltados.
+    // Block 1: all the parameters, with the "Límite" column (legal, yellow)
+    // and the values that exceed the limit highlighted.
     let mut full = block.clone();
     full.title = Some("Todos los parámetros".to_string());
     full.highlights = full_highlights;
@@ -423,8 +425,8 @@ pub(crate) fn wqi_compute(
         dedup_key: None,
     };
 
-    // Bloque de resultados no concluyentes: se listan y se explican, pero no
-    // se usaron en el cálculo. Va antes del cálculo del índice.
+    // Block of inconclusive results: they are listed and explained, but they
+    // were not used in the calculation. It goes before the index calculation.
     let below_block = if below_parameters.is_empty() {
         None
     } else {
@@ -458,11 +460,11 @@ pub(crate) fn wqi_compute(
     };
 
     if kind == WqiKind::Ccme {
-        // Bloque 2: parámetros con restricción, con sus conteos.
+        // Block 2: parameters with a restriction, with their counts.
         let mut restricted = block.clone();
         restricted.title = Some("Parámetros con restricción (Decreto 1076)".to_string());
-        // Solo la matriz base lleva la marca de deduplicación; esta es una
-        // tabla derivada y debe escribirse siempre.
+        // Only the base matrix carries the deduplication mark; this is a
+        // derived table and must always be written.
         restricted.dedup_key = None;
         restricted.rows = restricted_rows;
         restricted.highlights = restricted_highlights;
@@ -479,7 +481,7 @@ pub(crate) fn wqi_compute(
         push_matrix_column(&mut restricted, "Máximo", &restricted_maximos);
         push_matrix_column(&mut restricted, "Promedio", &restricted_averages);
 
-        // Bloque 3: excursiones de los parámetros que incumplen.
+        // Block 3: excursions of the parameters that violate their limit.
         let mut excursion_block = block.clone();
         excursion_block.title =
             Some("Excursiones (cuánto se pasa cada ensayo de su límite)".to_string());
@@ -496,7 +498,7 @@ pub(crate) fn wqi_compute(
             &excursion_averages,
         );
 
-        // Bloque 4: cálculo del índice (fórmula estándar del CCME).
+        // Block 4: index calculation (standard CCME formula).
         let nse = if tests > 0 {
             excursion_total / tests as f64
         } else {
@@ -564,21 +566,21 @@ pub(crate) fn wqi_compute(
         return Some((blocks, summary));
     }
 
-    // Bloque 2: solo parámetros con restricción.
+    // Block 2: only parameters with a restriction.
     let mut restricted = block.clone();
     restricted.title = Some("Parámetros con restricción (Decreto 1076)".to_string());
     restricted.dedup_key = None;
     restricted.rows = restricted_rows;
     restricted.highlights = restricted_highlights;
     restricted.below_detection = restricted_flags;
-    // Las celdas a mano se marcan solo en la tabla completa.
+    // Hand-written cells are marked only in the full table.
     restricted.manual = Vec::new();
     insert_matrix_column(&mut restricted, 1, "Límite", &restricted_limits);
     restricted.limit_columns = vec![1];
     push_matrix_column(&mut restricted, "Excesos", &restricted_excesos);
     push_matrix_column(&mut restricted, "Máximo", &restricted_maximos);
 
-    // Bloque 3: solo parámetros con incumplimiento.
+    // Block 3: only parameters with a violation.
     let mut exceeded_matrix = block.clone();
     exceeded_matrix.title = Some("Parámetros con incumplimiento".to_string());
     exceeded_matrix.dedup_key = None;
@@ -591,7 +593,7 @@ pub(crate) fn wqi_compute(
     push_matrix_column(&mut exceeded_matrix, "Excesos", &exceeded_excesos);
     push_matrix_column(&mut exceeded_matrix, "Máximo", &exceeded_maximos);
 
-    // Bloque 4: resumen de excedencias.
+    // Block 4: exceedance summary.
     let summary_block = simple_block(
         "Resumen de excedencias",
         &[
@@ -615,7 +617,7 @@ pub(crate) fn wqi_compute(
             .collect(),
     );
 
-    // Bloque 5: cálculo del índice.
+    // Block 5: index calculation.
     let calc_rows = vec![
         vec![
             "ONA: objetivos no alcanzados".to_string(),
@@ -679,5 +681,5 @@ pub(crate) fn wqi_compute(
 }
 
 // ---------------------------------------------------------------------------
-// Perfiles `icomo` y `icosus`: índices de contaminación acuática de
-// Ramírez & Viña (1998), uno por muestra. Reutilizan la matriz del pivote.
+// `icomo` and `icosus` profiles: aquatic pollution indices from
+// Ramírez & Viña (1998), one per sample. They reuse the pivot matrix.

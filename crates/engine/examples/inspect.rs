@@ -1,10 +1,10 @@
-//! Diagnóstico de solo lectura: muestra qué encabezados y metadatos produce
-//! la extracción, para poder diseñar los perfiles (pivote) con datos reales.
+//! Read-only diagnostics: shows which headers and metadata the extraction
+//! produces, so the profiles (pivot) can be designed against real data.
 //!
-//! Uso:
+//! Usage:
 //!   cargo run -p consucaribe-engine --example inspect -- [pdf ...]
 //!
-//! Sin argumentos usa los PDF de `muestras/Muestras/`.
+//! Without arguments it uses the PDFs in `muestras/Muestras/`.
 
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -139,7 +139,10 @@ fn main() {
     }
 
     let groups = consolidate(&all_tables, &settings);
-    println!("\n\n########## GRUPOS CONSOLIDADOS ({}) ##########", groups.len());
+    println!(
+        "\n\n########## GRUPOS CONSOLIDADOS ({}) ##########",
+        groups.len()
+    );
     for (index, group) in groups.iter().enumerate() {
         describe_group(index, group);
     }

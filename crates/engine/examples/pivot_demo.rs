@@ -1,12 +1,12 @@
-//! Demo de solo lectura: aplica el perfil `pivote` al grupo de laboratorio de
-//! los PDF de `muestras/Muestras/` y muestra cómo queda la matriz (BC_WQI).
+//! Read-only demo: applies the `pivote` profile to the laboratory group of the
+//! PDFs in `muestras/Muestras/` and shows how the matrix comes out (BC_WQI).
 //!
 //!   cargo run -p consucaribe-engine --example pivot_demo
 
 use std::path::PathBuf;
 
 use consucaribe_engine::{
-    consolidate, extract_document, OutputConfig, TableConfig, TableConfigs, ExtractionSettings,
+    consolidate, extract_document, ExtractionSettings, OutputConfig, TableConfig, TableConfigs,
 };
 
 fn muestras_dir() -> PathBuf {
@@ -36,8 +36,12 @@ fn main() {
         .iter()
         .filter(|g| g.header.join(" ").contains("RESULTADO"))
         .max_by_key(|g| g.sources().len())
-        .expect("grupo de laboratorio");
-    println!("Grupo: {} filas, {} fuentes", lab.row_count(), lab.sources().len());
+        .expect("laboratory group");
+    println!(
+        "Grupo: {} filas, {} fuentes",
+        lab.row_count(),
+        lab.sources().len()
+    );
     println!("header = {:?}", lab.header);
 
     let output = OutputConfig {
@@ -60,11 +64,8 @@ fn main() {
     config.outputs = vec![output];
 
     let mut configs = TableConfigs::new();
-    // La firma real del grupo es la clave con la que se busca la config.
-    configs.insert(
-        lab.signature.join("\u{1f}"),
-        config,
-    );
+    // The real signature of the group is the key the config is looked up with.
+    configs.insert(lab.signature.join("\u{1f}"), config);
 
     let out = std::env::temp_dir().join("consucaribe_pivot_demo.xlsx");
     consucaribe_engine::write_workbook(

@@ -16,9 +16,9 @@ use crate::project::{ManualStore, Opened, ProjectData, Selection, SourceInfo};
 
 struct Job {
     settings: ExtractionSettings,
-    /// Rutas de las copias de los PDF del proyecto.
+    /// Paths of the project's PDF copies.
     paths: Vec<String>,
-    /// Las tablas tal como se extrajeron, antes de las correcciones a mano.
+    /// The tables as they were extracted, before the hand-written corrections.
     base_tables: Vec<Table>,
     tables: Vec<Table>,
     groups: Vec<TableGroup>,
@@ -26,12 +26,12 @@ struct Job {
     hidden_groups: HashSet<String>,
     configs: TableConfigs,
     hidden_rows: HashMap<String, Vec<usize>>,
-    /// Fuentes del proyecto, incluidas las que no aportan tablas.
+    /// Sources of the project, including those that contribute no tables.
     sources: Vec<SourceInfo>,
-    /// Valores escritos a mano en este proyecto.
+    /// Hand-written values in this project.
     manual: ManualStore,
     project_id: String,
-    /// Ruta del `.xlsx` de salida del proyecto.
+    /// Path of the project's output `.xlsx`.
     output: String,
 }
 
@@ -87,7 +87,7 @@ pub struct GroupInfo {
     pub row_count: usize,
     pub is_result: bool,
     pub hidden: bool,
-    /// Programa del grupo (p. ej. `agua_subterranea`), si se clasificó.
+    /// Program of the group (e.g. `agua_subterranea`), if it was classified.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
 }
@@ -98,10 +98,11 @@ pub struct ExtractResult {
     pub settings: ExtractionSettings,
     pub documents: Vec<DocumentInfo>,
     pub groups: Vec<GroupInfo>,
-    /// Todas las fuentes del proyecto, incluidas las que no aportan tablas.
+    /// All the sources of the project, including those that contribute no
+    /// tables.
     pub sources: Vec<SourceInfo>,
-    /// Lo que está desmarcado (ids de tabla y de grupo) y las filas ocultas
-    /// por id: el estado que la interfaz debe mostrar.
+    /// What is unchecked (table and group ids) and the hidden rows by id: the
+    /// state the interface must show.
     pub hidden_tables: Vec<String>,
     pub hidden_groups: Vec<String>,
     pub hidden_rows: HashMap<String, Vec<usize>>,
@@ -111,60 +112,61 @@ pub struct ExtractResult {
 pub struct RowsResult {
     pub id: String,
     pub columns: Vec<String>,
-    /// Cuántas columnas iniciales son procedencia/metadatos (no datos).
+    /// How many leading columns are provenance/metadata (not data).
     pub data_start: usize,
     pub rows: Vec<Vec<serde_json::Value>>,
-    /// Identificador estable de cada fila de `rows` para ocultarla (en un
-    /// grupo, su posición entre todas las entradas). Vacío = usar el índice.
+    /// Stable identifier of each `rows` row for hiding it (in a group, its
+    /// position among all the entries). Empty = use the index.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub row_ids: Vec<usize>,
     pub row_count: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// Bloques del perfil de consolidación. Sólo se llena en `get_group`;
-    /// para el perfil `default` es un único bloque equivalente a la tabla larga.
+    /// Blocks of the consolidation profile. It is only filled in `get_group`;
+    /// for the `default` profile it is a single block equivalent to the long
+    /// table.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub blocks: Vec<BlockRows>,
-    /// El cálculo del índice (perfiles `bc_wqi` y `ccme_wqi`).
+    /// The index calculation (`bc_wqi` and `ccme_wqi` profiles).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub wqi: Option<WqiSummary>,
-    /// Límites del decreto que aplican a esta tabla (pivote con columna de
-    /// límite, o índices WQI), para el editor de normas.
+    /// Decree limits that apply to this table (pivot with a limit column, or
+    /// WQI indices), for the standard editor.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub limits: Vec<LimitStatus>,
-    /// Valores escritos a mano en este proyecto para esta tabla.
+    /// Hand-written values in this project for this table.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub manual: BTreeMap<String, ManualEntry>,
 }
 
-/// Un bloque de la hoja consolidada tal como lo verá la vista previa.
+/// A block of the consolidated sheet as the preview will see it.
 #[derive(Serialize)]
 pub struct BlockRows {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title: Option<String>,
-    /// Filas de cabecera multinivel por encima de `columns`.
+    /// Multi-level header rows above `columns`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub header_rows: Vec<Vec<serde_json::Value>>,
     pub columns: Vec<String>,
     pub data_start: usize,
     pub rows: Vec<Vec<serde_json::Value>>,
     pub row_count: usize,
-    /// Celdas resaltadas (valores que no cumplen), con la forma de `rows`.
+    /// Highlighted cells (values that do not comply), with the shape of `rows`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub highlights: Vec<Vec<bool>>,
-    /// Columnas de límite (en amarillo).
+    /// Limit columns (in yellow).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub limit_columns: Vec<usize>,
-    /// Celdas escritas a mano, con la forma de `rows`.
+    /// Hand-written cells, with the shape of `rows`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub manual: Vec<Vec<bool>>,
-    /// Incumplimientos que son un "menor que" por encima del límite legal.
+    /// Violations that are a "less than" above the legal limit.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub below_detection: Vec<Vec<bool>>,
-    /// Columnas de muestras que van en otro color (reference samples).
+    /// Sample columns shown in another colour (reference samples).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tinted_columns: Vec<usize>,
-    /// Filas con color de acento (p. ej. el valor del índice).
+    /// Rows with the accent colour (e.g. the index value).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub accent_rows: Vec<usize>,
 }
@@ -196,7 +198,7 @@ fn block_rows(block: ProfileBlock, settings: &ExtractionSettings) -> BlockRows {
 }
 
 // ---------------------------------------------------------------------------
-// Visibilidad (ocultar tablas / columnas, de forma global entre vistas)
+// Visibility (hiding tables / columns, globally across views)
 // ---------------------------------------------------------------------------
 
 fn signature_key(signature: &[String]) -> String {
@@ -256,7 +258,8 @@ fn source_of(entry: &GroupEntry) -> String {
     meta_get(&entry.metadata, "Archivo")
 }
 
-/// Entradas visibles del grupo junto con su posición entre todas las entradas.
+/// Visible entries of the group together with their position among all the
+/// entries.
 fn visible_indexed<'a>(
     group: &'a TableGroup,
     visibility: &Visibility,
@@ -281,9 +284,9 @@ fn visible_entries<'a>(group: &'a TableGroup, visibility: &Visibility) -> Vec<&'
         .collect()
 }
 
-/// El grupo tal como se consolida: solo entradas visibles y sin las filas
-/// ocultas. `hidden_rows` son posiciones entre **todas** las entradas, así que
-/// ocultar otra tabla no cambia a qué filas se refieren.
+/// The group as it is consolidated: only visible entries and without the hidden
+/// rows. `hidden_rows` are positions among **all** the entries, so hiding
+/// another table does not change which rows they refer to.
 fn group_for_output(
     group: &TableGroup,
     visibility: &Visibility,
@@ -302,9 +305,9 @@ fn group_for_output(
     }
 }
 
-/// Un grupo oculto no genera su propia hoja, pero sigue aportando mediciones
-/// suplementarias a otros perfiles. Sí se respetan los informes y filas que
-/// el usuario haya ocultado dentro de ese grupo.
+/// A hidden group does not generate its own sheet, but it still supplies
+/// supplementary measurements to other profiles. The reports and rows the user
+/// hid inside that group are respected.
 fn group_for_supplement(
     group: &TableGroup,
     visibility: &Visibility,
@@ -318,11 +321,11 @@ fn group_for_supplement(
 }
 
 // ---------------------------------------------------------------------------
-// Construcción de DTOs
+// DTO construction
 // ---------------------------------------------------------------------------
 
-/// Convierte a número solo las columnas de datos (`index >= data_start`); la
-/// procedencia y los identificadores se conservan como texto.
+/// Converts only the data columns to numbers (`index >= data_start`);
+/// provenance and identifiers stay as text.
 fn values(row: Vec<String>, parse_numbers: bool, data_start: usize) -> Vec<serde_json::Value> {
     row.into_iter()
         .enumerate()
@@ -335,7 +338,7 @@ fn values(row: Vec<String>, parse_numbers: bool, data_start: usize) -> Vec<serde
         .collect()
 }
 
-/// La vista del trabajo para la interfaz: documentos, grupos y lo desmarcado.
+/// The work view for the interface: documents, groups and what is unchecked.
 fn job_result(job_id: String, job: &Job) -> ExtractResult {
     let (settings, tables, groups) = (job.settings.clone(), &job.tables, &job.groups);
     let hidden_tables = &job.hidden_tables;
@@ -411,7 +414,7 @@ fn job_result(job_id: String, job: &Job) -> ExtractResult {
 }
 
 // ---------------------------------------------------------------------------
-// Configuración por firma (columnas + perfil)
+// Configuration per signature (columns + profile)
 // ---------------------------------------------------------------------------
 
 fn configs_map(value: Option<serde_json::Value>) -> TableConfigs {
@@ -426,7 +429,7 @@ fn sorted(ids: &HashSet<String>) -> Vec<String> {
     list
 }
 
-/// Clave de una tabla que no depende de su posición: archivo, página y tipo.
+/// Key of a table that does not depend on its position: file, page and type.
 fn table_key(table: &Table, settings: &ExtractionSettings) -> String {
     format!(
         "{}\u{1f}{}\u{1f}{}",
@@ -436,8 +439,8 @@ fn table_key(table: &Table, settings: &ExtractionSettings) -> String {
     )
 }
 
-/// Clave estable de cada grupo: su firma o, si no se combinan tablas (un grupo
-/// por tabla), la clave de su tabla.
+/// Stable key of each group: its signature or, if tables are not merged (one
+/// group per table), the key of its table.
 fn group_keys(job: &Job) -> Vec<String> {
     job.groups
         .iter()
@@ -455,8 +458,8 @@ fn group_keys(job: &Job) -> Vec<String> {
         .collect()
 }
 
-/// De qué tabla y fila sale cada entrada de cada grupo, en el mismo orden en
-/// que `consolidate` las apila.
+/// From which table and row each entry of each group comes, in the same order in
+/// which `consolidate` stacks them.
 fn group_origins(job: &Job) -> Vec<Vec<(String, usize)>> {
     let keys = group_keys(job);
     let mut origins: Vec<Vec<(String, usize)>> = vec![Vec::new(); job.groups.len()];
@@ -475,7 +478,7 @@ fn group_origins(job: &Job) -> Vec<Vec<(String, usize)>> {
     origins
 }
 
-/// Lo desmarcado, con claves que no dependen de la posición (para guardarlo).
+/// What is unchecked, with keys that do not depend on position (for saving).
 fn capture_selection(job: &Job) -> Selection {
     let table_keys: Vec<String> = job
         .tables
@@ -516,8 +519,8 @@ fn capture_selection(job: &Job) -> Selection {
     selection
 }
 
-/// Vuelve a aplicar lo que se había desmarcado a las tablas de ahora. Lo que
-/// ya no existe (un informe quitado) simplemente no se encuentra.
+/// Re-applies what was unchecked to the current tables. What no longer exists
+/// (a removed report) is simply not found.
 fn restore_selection(job: &mut Job, selection: &Selection) {
     let table_keys: Vec<String> = job
         .tables
@@ -559,9 +562,9 @@ fn restore_selection(job: &mut Job, selection: &Selection) {
     }
 }
 
-/// ¿El perfil arma una matriz parámetro × muestra (y admite valores a mano)?
-/// Son todos los perfiles salvo la lista de mediciones `default`: el pivote,
-/// los dos WQI y los índices de contaminación (ICOMO/ICOSUS/ICA).
+/// Does the profile build a parameter × sample matrix (and accept hand-written
+/// values)? All profiles except the `default` measurement list: the pivot, the
+/// two WQI and the pollution indices (ICOMO/ICOSUS/ICA).
 fn is_matrix_profile(profile: &str) -> bool {
     matches!(
         profile,
@@ -569,9 +572,9 @@ fn is_matrix_profile(profile: &str) -> bool {
     )
 }
 
-/// Las tablas extraídas tal como las usa el resto de la app: con los números
-/// en coma decimal (si el tipo de tabla los trae con punto) y con las
-/// correcciones hechas a mano, para que todas las hojas muestren lo mismo.
+/// The extracted tables as the rest of the app uses them: with the numbers in
+/// decimal comma (if the table type brings them with a dot) and with the
+/// hand-written corrections, so that all the sheets show the same.
 fn corrected_tables(job: &Job) -> Vec<Table> {
     job.base_tables
         .iter()
@@ -587,7 +590,7 @@ fn corrected_tables(job: &Job) -> Vec<Table> {
                 }
             }
             if let Some(entries) = job.manual.get(&signature) {
-                // Aplicar correcciones para cada salida de matriz.
+                // Apply corrections for each matrix output.
                 for output in &config.outputs {
                     if is_matrix_profile(&output.profile) {
                         correct_table(&mut table, output, entries);
@@ -599,7 +602,7 @@ fn corrected_tables(job: &Job) -> Vec<Table> {
         .collect()
 }
 
-/// Tipos de tabla marcados como "números con punto decimal".
+/// Table types marked as "numbers with a decimal dot".
 fn decimal_point_signatures(configs: &TableConfigs) -> HashSet<&String> {
     configs
         .iter()
@@ -608,15 +611,16 @@ fn decimal_point_signatures(configs: &TableConfigs) -> HashSet<&String> {
         .collect()
 }
 
-/// Recalcula las tablas corregidas y sus grupos (al abrir o al cambiar un
-/// valor a mano). No cambia cuántas tablas ni filas hay, solo valores.
+/// Recalculates the corrected tables and their groups (when opening or when a
+/// hand-written value changes). It does not change how many tables or rows there
+/// are, only values.
 fn refresh_tables(job: &mut Job) {
     job.tables = corrected_tables(job);
     job.groups = consolidate(&job.tables, &job.settings);
 }
 
-/// La configuración de una tabla con los valores a mano del proyecto. Solo
-/// los perfiles de matriz los usan.
+/// The configuration of a table with the project's hand-written values. Only
+/// the matrix profiles use them.
 fn with_manual(config: &TableConfig, signature: &str, manual: &ManualStore) -> TableConfig {
     let mut config = config.clone();
     for output in &mut config.outputs {
@@ -637,9 +641,10 @@ fn with_manual(config: &TableConfig, signature: &str, manual: &ManualStore) -> T
     config
 }
 
-/// Añade a la configuración de una matriz las mediciones de sus muestras que
-/// vienen en otros tipos de informe (`others`: los demás grupos, ya sin lo
-/// oculto). Así el molibdeno de otro laboratorio entra solo.
+/// Adds to the configuration of a matrix the measurements of its samples that
+/// come in other report types (`others`: the other groups, already without the
+/// hidden part). That way the molybdenum from another laboratory comes in by
+/// itself.
 fn with_supplement(
     mut config: TableConfig,
     group: &TableGroup,
@@ -690,7 +695,7 @@ fn drop_table_rows(table: &Table, hidden: &[usize]) -> Table {
 }
 
 // ---------------------------------------------------------------------------
-// Comandos
+// Commands
 // ---------------------------------------------------------------------------
 
 #[tauri::command]
@@ -704,13 +709,13 @@ pub fn settings_defaults(app: tauri::AppHandle) -> SettingsDefaults {
     }
 }
 
-/// Perfiles de consolidación disponibles (activos y archivados).
+/// Available consolidation profiles (active and archived).
 #[tauri::command]
 pub fn profiles() -> Vec<ProfileInfo> {
     list_profiles()
 }
 
-/// Normas de criterios de calidad por uso del agua (Decreto 1076).
+/// Standards of quality criteria by water use (Decreto 1076).
 #[tauri::command]
 pub fn norms() -> Vec<NormInfo> {
     list_norms()
@@ -756,13 +761,13 @@ pub async fn apply_settings(
     };
 
     if !processing_changed(&stored, &settings) {
-        // Las tablas no cambian: se conserva lo que el usuario había ocultado.
+        // The tables do not change: what the user had hidden is kept.
         let mut jobs = state.jobs.lock().unwrap();
         let job = jobs
             .get_mut(&job_id)
             .ok_or_else(|| "Trabajo no encontrado".to_string())?;
         job.settings = settings;
-        // Cambiar cómo se leen los números de un tipo de tabla cambia sus valores.
+        // Changing how the numbers of a table type are read changes its values.
         let reread = decimal_point_signatures(&configs) != decimal_point_signatures(&job.configs);
         job.configs = configs;
         if reread {
@@ -771,8 +776,8 @@ pub async fn apply_settings(
         return Ok(job_result(job_id, job));
     }
 
-    // Cambió cómo se leen las tablas: el proyecto se regenera desde sus
-    // copias de los PDF.
+    // How the tables are read changed: the project is rebuilt from its PDF
+    // copies.
     let settings_for_task = settings.clone();
     state
         .cancel
@@ -810,14 +815,14 @@ pub fn set_visibility(
     job.hidden_tables = hidden_tables.into_iter().collect();
     job.hidden_groups = hidden_groups.into_iter().collect();
     let configs = configs_map(configs);
-    // Cambiar cómo se leen los números de un tipo de tabla cambia sus valores.
+    // Changing how the numbers of a table type are read changes its values.
     let reread = decimal_point_signatures(&configs) != decimal_point_signatures(&job.configs);
     job.configs = configs;
     if reread {
         refresh_tables(job);
     }
     job.hidden_rows = hidden_rows_map(hidden_rows);
-    // Lo desmarcado se recuerda en el proyecto.
+    // What is unchecked is remembered in the project.
     crate::project::write_selection(&app, &job.project_id, &capture_selection(job))?;
     Ok(job_result(job_id, job))
 }
@@ -848,8 +853,8 @@ pub fn get_group(
     );
     let entries = visible_indexed(group, &visibility);
 
-    // Igual que en el Excel: sin "datos de la muestra" solo queda la
-    // procedencia básica (archivo y página).
+    // As in the Excel file: without "sample data" only the basic provenance
+    // (file and page) remains.
     let provenance: Vec<String> = group
         .metadata_keys
         .iter()
@@ -878,7 +883,7 @@ pub fn get_group(
         &job.manual,
     );
     let filtered = group_for_output(group, &visibility, job.hidden_rows.get(&group_id));
-    // Seleccionar la salida por id (si se pide) o la primera.
+    // Select the output by id (if requested) or the first one.
     let selected = output_id
         .as_ref()
         .and_then(|id| config.outputs.iter().find(|o| o.enabled && o.id == *id))
@@ -886,8 +891,8 @@ pub fn get_group(
         .cloned()
         .unwrap_or_else(|| OutputConfig::new("default", "default"));
 
-    // Mediciones de las mismas muestras en otros informes (otro laboratorio):
-    // llenan las celdas que el informe principal no trae.
+    // Measurements of the same samples in other reports (another laboratory):
+    // they fill the cells the main report does not carry.
     let others: Vec<TableGroup> = job
         .groups
         .iter()
@@ -921,8 +926,8 @@ pub fn get_group(
         enriched
     };
 
-    // Con `compose`, la vista previa muestra todas las salidas habilitadas
-    // apiladas, igual que la hoja compuesta del Excel.
+    // With `compose`, the preview shows all the enabled outputs stacked, just
+    // like the composite Excel sheet.
     let enabled: Vec<OutputConfig> = config
         .outputs
         .iter()
@@ -939,7 +944,7 @@ pub fn get_group(
     let mut blocks = Vec::new();
     for output in &outputs {
         for block in build_profile(&filtered, &config, &with_supplement(output), &job.settings) {
-            // La matriz la comparten varias salidas: se muestra una sola vez.
+            // The matrix is shared by several outputs: it is shown only once.
             if let Some(key) = &block.dedup_key {
                 if !seen.insert(key.clone()) {
                     continue;
@@ -1030,7 +1035,7 @@ pub fn get_table(
 }
 
 // ---------------------------------------------------------------------------
-// Proyectos acumulativos
+// Accumulative projects
 // ---------------------------------------------------------------------------
 
 #[derive(Serialize)]
@@ -1045,7 +1050,7 @@ fn parse_settings(value: Option<serde_json::Value>) -> ExtractionSettings {
         .unwrap_or_default()
 }
 
-/// Registra (o reemplaza) el trabajo del proyecto y devuelve su vista.
+/// Registers (or replaces) the project's job and returns its view.
 fn register_project_job(
     state: &tauri::State<'_, AppState>,
     opened: Opened,
@@ -1086,8 +1091,8 @@ fn register_project_job(
     }
 }
 
-/// Ejecuta `before` sobre el proyecto, lo abre en segundo plano
-/// (re-extrayendo lo nuevo si `refresh`) y lo deja como trabajo activo.
+/// Runs `before` on the project, opens it in the background (re-extracting the
+/// new part if `refresh`) and leaves it as the active job.
 async fn open_as_job(
     app: tauri::AppHandle,
     state: &tauri::State<'_, AppState>,
@@ -1129,7 +1134,7 @@ async fn open_as_job(
     Ok(register_project_job(state, opened, settings, configs))
 }
 
-/// Ajustes compartidos por todos los proyectos, guardados en la app.
+/// Settings shared by all projects, saved in the app.
 #[tauri::command]
 pub fn load_app_settings(app: tauri::AppHandle) -> Result<Option<serde_json::Value>, String> {
     crate::project::read_app_settings(&app)
@@ -1202,7 +1207,7 @@ pub async fn remove_source(
     .await
 }
 
-/// Guarda los valores escritos a mano de una tabla en el proyecto abierto.
+/// Saves the hand-written values of a table in the open project.
 #[tauri::command]
 pub fn set_manual(
     app: tauri::AppHandle,
@@ -1257,8 +1262,8 @@ pub async fn export_all(
         )
     };
 
-    // La salida es la del proyecto; si el cliente pide una ruta concreta
-    // (p. ej. al exportar en dos archivos), se respeta.
+    // The output is the project's; if the client asks for a specific path (e.g.
+    // when exporting into two files), it is respected.
     let target = if path.trim().is_empty() { output } else { path };
 
     let visibility =
@@ -1297,8 +1302,8 @@ pub async fn export_all(
         })
         .collect();
 
-    // Las matrices pueden usar grupos ocultos como fuente de mediciones aunque
-    // esos grupos no generen su propia hoja en el Excel.
+    // The matrices can use hidden groups as a source of measurements even if
+    // those groups do not generate their own sheet in the Excel file.
     let supplement_groups: Vec<TableGroup> = groups
         .iter()
         .enumerate()
@@ -1318,9 +1323,9 @@ pub async fn export_all(
     let target = PathBuf::from(target);
     tauri::async_runtime::spawn_blocking(move || {
         let mode = ExportMode::from_str(&mode);
-        // La salida de un proyecto se regenera completa. Se escribe a un
-        // temporal junto al destino y se reemplaza al final: si algo falla, el
-        // Excel anterior queda intacto.
+        // The output of a project is regenerated completely. It is written to a
+        // temporary file next to the destination and replaced at the end: if
+        // something fails, the previous Excel file stays intact.
         let stem = target
             .file_stem()
             .map(|s| s.to_string_lossy().to_string())
@@ -1337,15 +1342,15 @@ pub async fn export_all(
             let _ = std::fs::remove_file(&temp);
             return Err(error.to_string());
         }
-        // El destino quedó de solo lectura en el export anterior: hay que
-        // devolverle la escritura para poder reemplazarlo (en Windows).
+        // The destination was left read-only by the previous export: it has to
+        // be made writable again to replace it (on Windows).
         set_readonly(&target, false);
         let replaced = std::fs::rename(&temp, &target);
         if replaced.is_err() {
             let _ = std::fs::remove_file(&temp);
         }
-        // Queda de solo lectura: editar obliga a "Guardar como" una copia y no
-        // se pierde al regenerar.
+        // It is left read-only: editing forces a "Save as" copy and it is not
+        // lost on regeneration.
         set_readonly(&target, true);
         replaced.map_err(|e| {
             format!("No se pudo reemplazar el Excel (¿está abierto en otro programa?): {e}")
@@ -1355,7 +1360,7 @@ pub async fn export_all(
     .map_err(|e| e.to_string())?
 }
 
-/// Marca o desmarca un archivo como de solo lectura (atributo del sistema).
+/// Marks or unmarks a file as read-only (system attribute).
 fn set_readonly(path: &std::path::Path, readonly: bool) {
     if let Ok(metadata) = std::fs::metadata(path) {
         let mut permissions = metadata.permissions();
@@ -1379,9 +1384,9 @@ fn launch_path(path: &str) -> Result<(), String> {
     let spawned = std::process::Command::new("open").arg(path).spawn();
 
     #[cfg(all(unix, not(target_os = "macos")))]
-    // En NixOS `xdg.portal.xdgOpenUsePortal = true` hace que `xdg-open` pase
-    // por el portal, que a veces no lanza la app por defecto. La app no está
-    // en sandbox, así que abrimos directamente; si no hay `xdg-open`, `gio`.
+    // On NixOS `xdg.portal.xdgOpenUsePortal = true` makes `xdg-open` go through
+    // the portal, which sometimes does not launch the default app. The app is
+    // not sandboxed, so we open directly; if there is no `xdg-open`, `gio`.
     let spawned = std::process::Command::new("xdg-open")
         .arg(path)
         .env_remove("NIXOS_XDG_OPEN_USE_PORTAL")
@@ -1397,9 +1402,9 @@ fn launch_path(path: &str) -> Result<(), String> {
         .map_err(|e| format!("No se pudo abrir el archivo: {e}"))
 }
 
-/// Abre el PDF de origen por su nombre con la aplicación por defecto del
-/// sistema. El archivo es la copia guardada en el proyecto, así que el frontend
-/// no conoce la ruta; la resolvemos desde las fuentes del trabajo.
+/// Opens the source PDF by its name with the system default application. The
+/// file is the copy saved in the project, so the frontend does not know the
+/// path; we resolve it from the job's sources.
 #[tauri::command]
 pub fn open_source(
     state: tauri::State<'_, AppState>,
@@ -1517,11 +1522,11 @@ mod tests {
         ]);
         before.hidden_tables.insert("t-1".to_string());
         before.hidden_rows.insert("t-0".to_string(), vec![1]);
-        // En el consolidado: la fila "DQO" de b.pdf (posición 1 de 3).
+        // In the consolidated table: the "DQO" row of b.pdf (position 1 of 3).
         before.hidden_rows.insert("g-0".to_string(), vec![1]);
         let selection = capture_selection(&before);
 
-        // Llega a.pdf, que queda primero: todo se corre una posición.
+        // a.pdf arrives and comes first: everything shifts one position.
         let mut after = job(vec![
             table("a.pdf", &["pH", "DQO"]),
             table("b.pdf", &["pH", "DQO"]),
@@ -1536,11 +1541,11 @@ mod tests {
 
     #[test]
     fn manual_reaches_the_index_profiles_too() {
-        // El pivote, los dos WQI y los índices de contaminación comparten la
-        // matriz, así que todos admiten valores a mano (la interfaz los deja
-        // editar).
+        // The pivot, the two WQI and the pollution indices share the matrix, so
+        // all of them accept hand-written values (the interface lets you edit
+        // them).
         for profile in ["pivote", "bc_wqi", "ccme_wqi", "icomo", "icosus", "ica"] {
-            assert!(is_matrix_profile(profile), "{profile} debe ser editable");
+            assert!(is_matrix_profile(profile), "{profile} must be editable");
         }
         assert!(!is_matrix_profile("default"));
 
@@ -1566,7 +1571,7 @@ mod tests {
             let enriched = with_manual(&config, "sig", &manual);
             assert!(
                 !enriched.outputs[0].params.is_null(),
-                "{profile} debe recibir los valores a mano"
+                "{profile} must receive the hand-written values"
             );
         }
     }

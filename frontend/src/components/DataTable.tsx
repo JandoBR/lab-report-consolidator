@@ -22,10 +22,10 @@ export function DataTable({
   onRename?: (key: string, name: string) => void;
   onReorder?: (fromKey: string, toKey: string) => void;
 }) {
-  // Ref, no estado: cambiar de estado durante el drag reconstruye las columnas
-  // y cancela el arrastre.
+  // Ref, not state: changing state during the drag rebuilds the columns and
+  // cancels the drag.
   const dragRef = useRef<string | null>(null);
-  // Desplazamiento con las flechas (↑/↓/←/→).
+  // Scrolling with the arrow keys (↑/↓/←/→).
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useArrowScroll(scrollRef);
 

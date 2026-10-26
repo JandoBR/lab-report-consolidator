@@ -93,8 +93,8 @@ export default function App() {
   const busy = phase !== "idle";
   const [view, setView] = useState<View>("archivo");
   const [optionsOpen, setOptionsOpen] = useState(false);
-  // Navegación de la lista de la izquierda: búsqueda, archivos abiertos y
-  // secciones (por programa) contraídas.
+  // Navigation of the left list: search, open files and sections (by
+  // program) collapsed.
   const [query, setQuery] = useState("");
   const [openDocs, setOpenDocs] = useState<Set<string>>(new Set());
   const [collapsedSections, setCollapsedSections] = useState<Set<string>>(
@@ -160,7 +160,7 @@ export default function App() {
       .catch((err: Error) => setError(err.message));
   }, []);
 
-  // Al cambiar de tabla, el panel de opciones se cierra.
+  // When switching tables, the options panel closes.
   useEffect(() => {
     setOptionsOpen(false);
   }, [selection?.id]);
@@ -235,8 +235,8 @@ export default function App() {
     previewOutputIdsRef.current = previewOutputIds;
   }, [previewOutputIds]);
 
-  // Lo desmarcado se guarda en el proyecto; al abrirlo (o cambiar sus
-  // informes) la interfaz toma el estado que devuelve el backend.
+  // What is unchecked is saved in the project; when it is opened (or its
+  // reports change) the interface takes the state the backend returns.
   const adoptSelection = useCallback((data: ExtractResult) => {
     setHiddenTables(data.hidden_tables ?? []);
     setHiddenGroups(data.hidden_groups ?? []);
@@ -310,7 +310,7 @@ export default function App() {
   const analyze = useCallback(
     async (currentPaths = paths, currentValues = values) => {
       if (!currentProject || currentPaths.length === 0) return;
-      // No reanalizar informes que ya están en el proyecto.
+      // Do not re-analyse reports that are already in the project.
       const existing = new Set(
         (resultRef.current?.sources ?? []).map((source) => source.name),
       );
@@ -348,8 +348,8 @@ export default function App() {
           ),
         });
         setPaths([]);
-        // Los que no aportaron tablas (ilegibles, duplicados) se avisan: siguen
-        // en la lista del proyecto, con su motivo, y se pueden quitar.
+        // Those that contributed no tables (unreadable, duplicates) are flagged:
+        // they stay in the project list, with their reason, and can be removed.
         const added = new Set(fresh.map((path) => basename(path)));
         const skipped = (view.result.sources ?? []).filter(
           (source) => source.note && added.has(source.name),
@@ -498,7 +498,7 @@ export default function App() {
     [result, updateViewState],
   );
 
-  // El PDF es la copia guardada en el proyecto; el backend conoce su ruta.
+  // The PDF is the copy saved in the project; the backend knows its path.
   const openSource = useCallback((name?: string) => {
     const jobId = resultRef.current?.job_id;
     if (!name || !jobId) return;
@@ -515,7 +515,7 @@ export default function App() {
         exportMode === "por_archivo" || exportMode === "ambos";
       const byType = exportMode === "por_tipo" || exportMode === "ambos";
       if (perFile && byType && exportSeparate) {
-        // Ambos tipos, pero en dos archivos distintos.
+        // Both kinds, but in two separate files.
         const perFilePath = withSuffix(currentProject.output, "_por_informe");
         const consolidatedPath = withSuffix(
           currentProject.output,
@@ -547,9 +547,9 @@ export default function App() {
     [result, showAll],
   );
 
-  // Al aparecer grupos nuevos, se activan solos los perfiles que el motor
-  // declara para el programa de cada grupo (p. ej. biogás → perfil de biogás).
-  // Si el programa no tiene perfiles propios, el grupo queda con `default`.
+  // When new groups appear, the profiles the engine declares for each group's
+  // program activate by themselves (e.g. biogas → biogas profile). If the
+  // program has no profiles of its own, the group keeps `default`.
   useEffect(() => {
     const list = result?.groups ?? [];
     if (list.length === 0 || profiles.length === 0) return;
@@ -570,8 +570,8 @@ export default function App() {
           enabled: true,
           params: null,
         })),
-        // El libro modelo apila los índices de las aguas superficiales (y la
-        // escorrentía) en una sola hoja; los WQI de los pozos van separados.
+        // The model workbook stacks the surface water indices (and the runoff ones)
+        // on a single sheet; the WQI of the wells go separately.
         compose: program === "agua_superficial" || program === "agua_escorrentia",
       };
       changed = true;
@@ -581,10 +581,10 @@ export default function App() {
     setTableConfigs(next);
   }, [result, profiles]);
 
-  // Con la búsqueda activa, se muestran todos los archivos que coinciden
-  // abiertos; si no, manda el plegado manual.
+  // With search active, all matching files are shown open; otherwise the
+  // manual folding decides.
   const searching = query.trim() !== "";
-  // Al seleccionar una tabla, se abre el archivo que la contiene.
+  // Selecting a table opens the file that contains it.
   useEffect(() => {
     if (!selection || selection.kind !== "table") return;
     const doc = documents.find((entry) =>
@@ -596,7 +596,7 @@ export default function App() {
     );
   }, [selection, documents]);
 
-  // Los archivos y sus tablas, ya filtrados por la búsqueda.
+  // The files and their tables, already filtered by the search.
   const filteredDocs = useMemo(() => {
     const q = query.trim().toLowerCase();
     const out: { doc: DocumentInfo; tables: TableInfo[] }[] = [];
@@ -614,7 +614,7 @@ export default function App() {
     return out;
   }, [documents, showAll, query]);
 
-  // Archivos ya presentes en el proyecto: se avisan y no se vuelven a analizar.
+  // Files already in the project: they are flagged and not analysed again.
   const projectSources = useMemo(() => result?.sources ?? [], [result]);
   const existingNames = useMemo(
     () => new Set(projectSources.map((source) => source.name)),
@@ -632,8 +632,8 @@ export default function App() {
     [paths, existingNames],
   );
 
-  // Los grupos consolidados se muestran agrupados por programa, filtrados por
-  // la búsqueda.
+  // The consolidated groups are shown grouped by program, filtered by the
+  // search.
   const groupSections = useMemo(() => {
     const q = query.trim().toLowerCase();
     const map = new Map<string, GroupInfo[]>();
@@ -662,7 +662,7 @@ export default function App() {
   const toggleExportPerFile = useCallback((checked: boolean) => {
     setExportMode((current) => {
       const byType = current === "por_tipo" || current === "ambos";
-      if (!checked && !byType) return current; // no dejar ninguno activo
+      if (!checked && !byType) return current; // do not leave any active
       return modeFromFlags(checked, byType);
     });
   }, []);
@@ -710,8 +710,8 @@ export default function App() {
 
   const columnKeys = useMemo(() => {
     if (!preview) return [] as string[];
-    // Mismas claves que el motor (`column_keys`): procedencia con `@`, datos
-    // por nombre, y las repetidas numeradas por aparición (`resultado#2`).
+    // Same keys as the engine (`column_keys`): provenance with `@`, data by
+    // name, and repeated ones numbered by occurrence (`resultado#2`).
     const dataStart = preview.data_start;
     const unique = (bases: string[]) => {
       const seen = new Set<string>();
@@ -830,7 +830,7 @@ export default function App() {
     [updateConfig],
   );
 
-  // Vuelve a pedir la vista previa de lo seleccionado en la vista actual.
+  // Asks again for the preview of what is selected in the current view.
   const refreshPreview = useCallback(async () => {
     const active = resultRef.current;
     const target = viewRef.current;
@@ -854,8 +854,8 @@ export default function App() {
     }
   }, [updateViewState]);
 
-  // Los números de este tipo de tabla vienen con punto decimal (0.5): el
-  // backend los relee, así que hay que refrescar lo que se está viendo.
+  // The numbers of this table type come with a decimal dot (0.5): the
+  // backend re-reads them, so what is being shown has to be refreshed.
   const toggleDecimalPoint = useCallback(
     async (signature: string) => {
       const current = tableConfigs[signature] ?? EMPTY_CONFIG;
@@ -877,7 +877,7 @@ export default function App() {
     ],
   );
 
-  // Cambiar la salida cambia los bloques que se muestran en la vista previa.
+  // Changing the output changes the blocks shown in the preview.
   const refreshGroupPreview = useCallback(async (outputId?: string) => {
     const active = resultRef.current;
     const target = viewRef.current;
@@ -997,8 +997,8 @@ export default function App() {
     [tableConfigs, orderedColumns, updateConfig],
   );
 
-  // Cambia un parámetro en todas las salidas del grupo (título y renombres de
-  // fila valen para todos los bloques de la hoja compuesta).
+  // Changes a parameter in all the outputs of the group (title and row
+  // renames apply to all the blocks of the composite sheet).
   const patchAllOutputs = useCallback(
     async (
       signature: string,
@@ -1035,8 +1035,8 @@ export default function App() {
             .replace(/[\u0300-\u036f]/g, "")
             .trim()
             .toLowerCase();
-        // Si la etiqueta ya es el resultado de un renombre, se actualiza esa
-        // clave; si no, se crea una nueva con la etiqueta original.
+        // If the label is already the result of a rename, that key is updated;
+        // otherwise a new one is created from the original label.
         const key =
           Object.keys(renames).find(
             (from) => norm(renames[from]) === norm(label),
@@ -1063,15 +1063,15 @@ export default function App() {
     [hiddenTables, hiddenGroups, hiddenRows, applyVisibility, refreshGroupPreview],
   );
 
-  // Norma de criterios de calidad por uso (bc_wqi/ccme_wqi).
+  // Standard of quality criteria by use (bc_wqi/ccme_wqi).
   const setNorm = useCallback(
     (signature: string, norm: string) =>
       void setMatrixParams(signature, { norm }),
     [setMatrixParams],
   );
 
-  // Ajusta a mano una cota de un límite, **solo para esa norma**. Vaciar las dos
-  // cotas quita el ajuste y deja el valor del decreto.
+  // Adjusts one bound of a limit by hand, **for that standard only**.
+  // Clearing both bounds removes the adjustment and keeps the decree value.
   const editNormLimit = useCallback(
     (
       signature: string,
@@ -1111,7 +1111,7 @@ export default function App() {
 
   const toggleRow = useCallback(
     (itemId: string, index: number) => {
-      // `index` es el identificador estable de la fila (ver `row_ids`).
+      // `index` is the stable identifier of the row (see `row_ids`).
       const list = hiddenRows[itemId] ?? [];
       const nextList = list.includes(index)
         ? list.filter((item) => item !== index)
@@ -1139,14 +1139,14 @@ export default function App() {
   const selectedProfile = selectedOutput?.profile ?? "default";
   const matrixBlocks = preview?.blocks ?? [];
   const matrixMode = selectedProfile !== "default" && matrixBlocks.length > 0;
-  // Los dos índices (BC WQI y CCME WQI) comparten vista y avisos.
+  // Both indices (BC WQI and CCME WQI) share the view and the warnings.
   const isIndexProfile =
     selectedProfile === "bc_wqi" || selectedProfile === "ccme_wqi";
-  // El pivote también admite la columna «Límite» (Decreto 1076).
+  // The pivot also accepts the «Límite» column (Decreto 1076).
   const limitsProfile = isIndexProfile || selectedProfile === "pivote";
   const wqi = isIndexProfile ? preview?.wqi : undefined;
   const limits = limitsProfile ? (preview?.limits ?? []) : [];
-  // Las matrices (tabla comparativa e índices) admiten valores a mano.
+  // The matrices (comparative table and indices) accept hand-written values.
   const matrixEditable =
     matrixMode &&
     (selectedProfile === "pivote" ||
@@ -1164,7 +1164,7 @@ export default function App() {
       );
     })();
   const manualValues = preview?.manual ?? {};
-  // Muestras de una fila de la matriz que siguen sin dato.
+  // Samples of a matrix row that still have no data.
   const emptySamples = (row: SettingsValue[]) => {
     const columns = matrixBlocks[0]?.columns ?? [];
     return matrixSamples.filter((sample) => {
@@ -1172,21 +1172,21 @@ export default function App() {
       return index < 0 || String(row[index] ?? "").trim() === "";
     });
   };
-  // Filas llenadas a mano a las que les llegaron muestras después.
+  // Rows filled by hand that later received samples.
   const staleFills = (matrixBlocks[0]?.rows ?? []).filter((row) => {
     const entry = manualValues[String(row[0] ?? "")];
     return Boolean(entry?.all) && emptySamples(row).length > 0;
   }).length;
-  // Límites que no encontraron dato (solo en los índices; el pivote no avisa).
-  // Los que ni siquiera tienen fila en la matriz se añaden al final para
-  // poder llenarlos.
+  // Limits that found no data (only in the indices; the pivot does not warn).
+  // Those without even a row in the matrix are appended at the end so they
+  // can be filled in.
   const missingLimits = isIndexProfile
     ? limits.filter(
         (limit) =>
           (limit.min !== null || limit.max !== null) &&
           limit.measured === 0 &&
-          // Si lo único que hay son resultados «<» no concluyentes, no es un
-          // límite "sin dato": se muestra en su propia sección.
+          // If the only thing there is are inconclusive «<» results, it is not a
+          // "sin dato" limit: it is shown in its own section.
           limit.below_detection === 0,
       )
     : [];
@@ -1199,7 +1199,7 @@ export default function App() {
       ...(wqi?.samples ?? []).map(() => ""),
     ]);
 
-  // Etiquetas de cabecera disponibles para ordenar (p. ej. SITIO, FECHA).
+  // Header labels available for sorting (e.g. SITIO, FECHA).
   const matrixSortOptions = useMemo(() => {
     const block = matrixBlocks[0];
     if (!block?.header_rows?.length) return [] as string[];
@@ -1215,7 +1215,7 @@ export default function App() {
   const rawSort = Array.isArray(matrixParams.column_sort)
     ? (matrixParams.column_sort as unknown[]).map(String)
     : [];
-  // Dos ranuras posicionales: cambiar una no mueve la otra.
+  // Two positional slots: changing one does not move the other.
   const sortPrimary = rawSort[0] ?? "";
   const sortSecondary = rawSort[1] ?? "";
   const hasSort = sortPrimary.trim() !== "" || sortSecondary.trim() !== "";
@@ -1224,8 +1224,8 @@ export default function App() {
     (matrixParams.column_order as unknown[]).length > 0;
 
   const wqiParams = matrixParams as WqiParams;
-  // Columnas «Límite» del pivote: la lista explícita o, si no, la norma activa
-  // cuando el interruptor viejo (`show_limits`) está puesto.
+  // «Límite» columns of the pivot: the explicit list or, if there is none, the
+  // active standard when the old switch (`show_limits`) is on.
   const limitNorms = (
     Array.isArray(matrixParams.limit_norms)
       ? (matrixParams.limit_norms as unknown[])
@@ -1238,12 +1238,12 @@ export default function App() {
           ]
         : []
   ).map(String);
-  // Norma activa y límites ajustados a mano (solo para marcarlos en el editor).
+  // Active standard and hand-adjusted limits (only to mark them in the editor).
   const activeNorm =
     typeof matrixParams.norm === "string"
       ? matrixParams.norm
       : (limitNorms[0] ?? "agricola");
-  // Parámetros ajustados a mano, **por norma** (para marcarlos en el editor).
+  // Parameters adjusted by hand, **per standard** (to mark them in the editor).
   const normOverrides = new Map<string, Set<string>>(
     Object.entries(asObject(matrixParams.limits)).map(([norm, list]) => [
       norm,
@@ -1254,19 +1254,19 @@ export default function App() {
       ),
     ]),
   );
-  // Muestra u oculta la columna «Límite» de una norma en el pivote. El editor
-  // de normas edita, a la vez, todas las que estén activas.
+  // Shows or hides the «Límite» column of a standard in the pivot. The standard
+  // editor edits all the active ones at once.
   const toggleLimitNorm = (signature: string, norm: string) => {
     const active = limitNorms.includes(norm);
     const next = active
       ? limitNorms.filter((item) => item !== norm)
       : [...limitNorms, norm];
-    // Se apaga el interruptor viejo (`show_limits`), que si no volvería a
-    // mostrar la columna al vaciar la lista.
+    // The old switch (`show_limits`) is turned off, since otherwise it would
+    // show the column again when the list is emptied.
     void setMatrixParams(signature, { limit_norms: next, show_limits: false });
   };
-  // Los valores a mano son del proyecto abierto, no de la configuración
-  // compartida: se guardan en él y se vuelve a pedir la vista.
+  // The hand-written values belong to the open project, not to the shared
+  // configuration: they are saved in it and the view is requested again.
   const saveManual = async (
     signature: string,
     manual: Record<string, ManualEntry>,
@@ -1276,8 +1276,8 @@ export default function App() {
     try {
       await api.setManual(active.job_id, signature, manual);
       await refreshGroupPreview();
-      // La corrección también cambia la hoja del informe: se vuelve a pedir
-      // su vista previa para que no quede con el valor viejo.
+      // The correction also changes the report sheet: its preview is requested
+      // again so it does not keep the old value.
       const table = viewStatesRef.current.archivo.selection;
       if (table) {
         const rows = await api.getTableRows(active.job_id, table.id);
@@ -1288,8 +1288,8 @@ export default function App() {
     }
   };
 
-  // Corrige un valor de la matriz. Dejarlo vacío quita la corrección y vuelve
-  // el valor del informe.
+  // Corrects a value of the matrix. Leaving it empty removes the correction
+  // and restores the report value.
   const editMatrixCell = (
     signature: string,
     row: string,
@@ -1313,12 +1313,12 @@ export default function App() {
       const slots = [sortPrimary, sortSecondary];
       slots[level] = value;
       const other = level === 0 ? 1 : 0;
-      // La misma clave no puede estar en las dos ranuras.
+      // The same key cannot be in both slots.
       if (value && slots[other] === value) slots[other] = "";
-      // Se conservan las posiciones; sólo se recortan los vacíos finales.
+      // The positions are kept; only trailing empty ones are trimmed.
       while (slots.length > 0 && slots[slots.length - 1] === "") slots.pop();
       void setMatrixParams(signature, {
-        // Cambiar el orden automático descarta el orden manual previo.
+        // Changing the automatic order discards the previous manual order.
         column_sort: slots,
         column_order: [],
       });
@@ -1335,8 +1335,8 @@ export default function App() {
 
   const reorderMatrixColumns = useCallback(
     (signature: string, fromId: string, toId: string) => {
-      // La primera tabla-matriz tiene solo las columnas de muestra (sin las de
-      // Excesos/Máximo); el orden se calcula a partir de esa lista.
+      // The first matrix table has only the sample columns (without the
+      // Excesos/Máximo ones); the order is computed from that list.
       const base = matrixBlocks[0];
       if (!base) return;
       const ids = base.columns.slice(1);
@@ -1365,8 +1365,8 @@ export default function App() {
     };
   }, [preview, selection, tableConfigs, orderedColumns]);
 
-  // Las filas ocultas se guardan por identificador estable; la tabla las
-  // necesita como posiciones dentro de lo que se muestra.
+  // Hidden rows are saved by stable identifier; the table needs them as
+  // positions within what is displayed.
   const hiddenRowIndexes = useMemo(() => {
     if (!preview || !selection) return [] as number[];
     const hidden = new Set(hiddenRows[selection.id] ?? []);

@@ -1,11 +1,11 @@
-//! Proyectos que acumulan informes en el tiempo (ver
+//! Projects that accumulate reports over time (see
 //! `docs/decisiones/0001-proyectos-acumulativos.md`).
 //!
-//! Cada proyecto vive en `<app_data>/projects/<id>/`:
-//! - `project.json`: nombre, ruta del `.xlsx` de salida y fechas.
-//! - `sources/`: copia de los PDF.
-//! - `cache.json`: tablas extraídas acumuladas + huella de ajustes y de cada
-//!   fuente, para reutilizar lo que no cambió.
+//! Each project lives in `<app_data>/projects/<id>/`:
+//! - `project.json`: name, path of the output `.xlsx` and dates.
+//! - `sources/`: copy of the PDFs.
+//! - `cache.json`: accumulated extracted tables + fingerprint of the settings
+//!   and of each source, to reuse what did not change.
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fs;
@@ -31,34 +31,34 @@ pub struct ProjectMeta {
     pub updated: u64,
 }
 
-/// Valores escritos a mano en un proyecto: firma de la tabla → parámetro →
-/// valores. Vive en `manual.json`, dentro de la carpeta del proyecto.
+/// Hand-written values in a project: table signature → parameter → values. It
+/// lives in `manual.json`, inside the project folder.
 pub type ManualStore = HashMap<String, BTreeMap<String, ManualEntry>>;
 
-/// Lo que el usuario dejó fuera del Excel en un proyecto. Se guarda con claves
-/// que no dependen de la posición, para que sobreviva a añadir o quitar
-/// informes. Vive en `selection.json`.
+/// What the user left out of the Excel file in a project. It is stored with
+/// keys that do not depend on position, so it survives adding or removing
+/// reports. It lives in `selection.json`.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct Selection {
-    /// Tablas desmarcadas (clave de tabla: archivo, página y tipo).
+    /// Unchecked tables (table key: file, page and type).
     #[serde(default)]
     pub tables: Vec<String>,
-    /// Tipos de tabla (consolidados) desmarcados.
+    /// Unchecked table types (consolidated).
     #[serde(default)]
     pub groups: Vec<String>,
-    /// Filas desmarcadas de una tabla: clave de tabla → índices de fila.
+    /// Unchecked rows of a table: table key → row indices.
     #[serde(default)]
     pub table_rows: BTreeMap<String, Vec<usize>>,
-    /// Filas desmarcadas de un consolidado: tipo → (clave de tabla, fila).
+    /// Unchecked rows of a consolidated table: type → (table key, row).
     #[serde(default)]
     pub group_rows: BTreeMap<String, Vec<(String, usize)>>,
 }
 
-/// Todo lo que hace falta para trabajar con un proyecto abierto.
+/// Everything needed to work with an open project.
 pub struct Opened {
     pub meta: ProjectMeta,
     pub data: ProjectData,
-    /// Rutas de las copias de los PDF.
+    /// Paths of the PDF copies.
     pub paths: Vec<String>,
     pub manual: ManualStore,
     pub selection: Selection,
@@ -68,14 +68,14 @@ pub struct Opened {
 struct SourceEntry {
     name: String,
     hash: String,
-    /// Por qué no se pudo leer el PDF (si falló). Se recuerda para no
-    /// reintentar en cada apertura ni bloquear el proyecto.
+    /// Why the PDF could not be read (if it failed). It is remembered so it is
+    /// not retried on every open nor blocks the project.
     #[serde(default)]
     error: Option<String>,
 }
 
-/// Una fuente del proyecto tal como la lista la interfaz. `note` explica por
-/// qué no aporta tablas (ilegible, duplicada o sin tablas).
+/// A source of the project as the interface lists it. `note` explains why it
+/// contributes no tables (unreadable, duplicate or without tables).
 #[derive(Debug, Clone, Serialize)]
 pub struct SourceInfo {
     pub name: String,
@@ -83,17 +83,19 @@ pub struct SourceInfo {
     pub note: Option<String>,
 }
 
-/// Lo acumulado en un proyecto: las tablas ya deduplicadas y todas sus fuentes.
+/// What is accumulated in a project: the deduplicated tables and all their
+/// sources.
 pub struct ProjectData {
     pub tables: Vec<Table>,
     pub sources: Vec<SourceInfo>,
 }
 
-/// Sube cuando cambia el formato/semántica del cache: obliga a re-extraer, así
-/// los caches viejos (p. ej. de antes de un arreglo) se regeneran solos.
+/// Bumped when the format/semantics of the cache change: it forces a
+/// re-extraction, so old caches (e.g. from before a fix) regenerate by
+/// themselves.
 ///
-/// v5: las tablas incluyen las mediciones de campo (OD, conductividad, pH) que
-/// el informe trae en texto.
+/// v5: the tables include the field measurements (DO, conductivity, pH) that the
+/// report carries as text.
 const CACHE_VERSION: u32 = 6;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -157,8 +159,8 @@ pub fn app_program_labels(app: &tauri::AppHandle) -> BTreeMap<String, String> {
         .unwrap_or(bundled)
 }
 
-/// Ajustes compartidos por todos los proyectos (opciones, tamaño y la
-/// configuración por tipo de tabla). `None` si todavía no se guardó nada.
+/// Settings shared by all projects (options, size and the per-table-type
+/// configuration). `None` if nothing has been saved yet.
 pub fn read_app_settings(app: &tauri::AppHandle) -> Result<Option<serde_json::Value>, String> {
     let path = app_settings_path(app)?;
     if !path.is_file() {
@@ -174,8 +176,8 @@ pub fn write_app_settings(
 ) -> Result<(), String> {
     let path = app_settings_path(app)?;
     let text = serde_json::to_string_pretty(settings).map_err(|e| e.to_string())?;
-    // A un temporal y luego se reemplaza: un corte a mitad no deja el archivo
-    // a medias.
+    // To a temporary file and then replaced: an interruption halfway does not
+    // leave the file half written.
     let temp = path.with_extension("json.tmp");
     fs::write(&temp, text).map_err(|e| e.to_string())?;
     fs::rename(&temp, &path).map_err(|e| e.to_string())
@@ -192,7 +194,8 @@ pub fn root(app: &tauri::AppHandle) -> Result<PathBuf, String> {
 }
 
 fn dir_for(app: &tauri::AppHandle, id: &str) -> Result<PathBuf, String> {
-    // El id lo genera la app (uuid), pero nos protegemos de rutas maliciosas.
+    // The id is generated by the app (uuid), but we guard against malicious
+    // paths.
     if id.is_empty() || id.contains('/') || id.contains('\\') || id.contains("..") {
         return Err("Proyecto no válido".to_string());
     }
@@ -238,9 +241,9 @@ fn write_cache(dir: &Path, cache: &Cache) -> Result<(), String> {
     fs::write(cache_path(dir), text).map_err(|e| e.to_string())
 }
 
-/// Huella de los ajustes que cambian las tablas extraídas. Los que solo
-/// afectan a la vista o al Excel (números, metadatos, filtro de resultados,
-/// reglas de programa) no invalidan el cache.
+/// Fingerprint of the settings that change the extracted tables. Those that
+/// only affect the view or the Excel file (numbers, metadata, results filter,
+/// program rules) do not invalidate the cache.
 fn settings_fingerprint(settings: &ExtractionSettings) -> String {
     let defaults = ExtractionSettings::default();
     let relevant = ExtractionSettings {
@@ -343,7 +346,7 @@ pub fn delete(app: &tauri::AppHandle, id: &str) -> Result<(), String> {
     fs::remove_dir_all(dir).map_err(|e| e.to_string())
 }
 
-/// Nombres de las copias de PDF del proyecto (ordenados).
+/// Names of the project's PDF copies (sorted).
 fn source_names(dir: &Path) -> Result<Vec<String>, String> {
     let sources = sources_dir(dir);
     if !sources.is_dir() {
@@ -368,8 +371,8 @@ fn source_names(dir: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// ¿La lista de fuentes en disco coincide con la del cache? Si se agregó o
-/// quitó un PDF (aunque haya fallado una re-extracción), hay que regenerar.
+/// Does the list of sources on disk match the one in the cache? If a PDF was
+/// added or removed (even if a re-extraction failed), it has to be rebuilt.
 fn sources_match(dir: &Path, cache: &Cache) -> bool {
     let disk = match source_names(dir) {
         Ok(names) => names,
@@ -380,7 +383,7 @@ fn sources_match(dir: &Path, cache: &Cache) -> bool {
     disk == cached
 }
 
-/// Rutas de las copias de los PDF del proyecto (ordenadas).
+/// Paths of the project's PDF copies (sorted).
 pub fn source_paths(app: &tauri::AppHandle, id: &str) -> Result<Vec<String>, String> {
     let dir = dir_for(app, id)?;
     let sources = sources_dir(&dir);
@@ -390,7 +393,7 @@ pub fn source_paths(app: &tauri::AppHandle, id: &str) -> Result<Vec<String>, Str
         .collect())
 }
 
-/// Copia los PDF indicados a `sources/` (mismo nombre reemplaza).
+/// Copies the given PDFs into `sources/` (the same name replaces).
 pub fn copy_sources(
     app: &tauri::AppHandle,
     id: &str,
@@ -421,8 +424,8 @@ pub fn remove_source(app: &tauri::AppHandle, id: &str, name: &str) -> Result<(),
     Ok(())
 }
 
-/// Abre un proyecto: sus tablas (re-extrayendo lo nuevo si `refresh`) y sus
-/// valores escritos a mano.
+/// Opens a project: its tables (re-extracting the new ones if `refresh`) and
+/// its hand-written values.
 pub fn open(
     app: &tauri::AppHandle,
     id: &str,
@@ -456,23 +459,23 @@ fn sample_code(table: &Table) -> Option<String> {
         .filter(|value| !value.trim().is_empty())
 }
 
-/// Identidad de un informe para detectar duplicados: la muestra y el tipo de
-/// tabla que la trae. Dos informes de la misma muestra con tablas distintas
-/// (p. ej. el del laboratorio principal y el de molibdeno de otro
-/// laboratorio) no son duplicados: se complementan.
+/// Identity of a report for duplicate detection: the sample and the table type
+/// that carries it. Two reports of the same sample with different tables (e.g.
+/// the one from the main laboratory and the molybdenum one from another
+/// laboratory) are not duplicates: they complement each other.
 fn report_identity(table: &Table) -> Option<String> {
     let code = sample_code(table)?;
     let header = header_signature(&table.header, true).join("\u{1f}");
     Some(format!("{code}\u{1e}{header}"))
 }
 
-/// Quita informes duplicados: si dos archivos traen la misma muestra
-/// (`Código Muestra`) en el mismo tipo de tabla, gana el último. Los archivos
-/// sin código se conservan siempre (no se pueden identificar como duplicados),
-/// de modo que un informe con varias tablas no se colapsa. Devuelve también
-/// qué archivo reemplazó a cada uno de los descartados.
+/// Removes duplicate reports: if two files bring the same sample
+/// (`Código Muestra`) in the same table type, the last one wins. Files without
+/// a code are always kept (they cannot be identified as duplicates), so a
+/// report with several tables is not collapsed. It also returns which file
+/// replaced each of the discarded ones.
 fn dedup_samples(tables: Vec<Table>) -> (Vec<Table>, HashMap<String, String>) {
-    // Agrupa por archivo de origen, conservando el orden de aparición.
+    // Groups by source file, keeping the order of appearance.
     let mut order: Vec<String> = Vec::new();
     let mut by_source: HashMap<String, Vec<Table>> = HashMap::new();
     for table in tables {
@@ -485,7 +488,7 @@ fn dedup_samples(tables: Vec<Table>) -> (Vec<Table>, HashMap<String, String>) {
             .push(table);
     }
 
-    // Código de muestra por archivo (el primero no vacío de sus tablas).
+    // Sample code per file (the first non-empty one among its tables).
     let mut code_of: HashMap<String, String> = HashMap::new();
     for source in &order {
         if let Some(code) = by_source
@@ -496,7 +499,7 @@ fn dedup_samples(tables: Vec<Table>) -> (Vec<Table>, HashMap<String, String>) {
         }
     }
 
-    // Última aparición de cada código gana.
+    // The last occurrence of each code wins.
     let mut winner: HashMap<String, String> = HashMap::new();
     for source in &order {
         if let Some(code) = code_of.get(source) {
@@ -518,9 +521,9 @@ fn dedup_samples(tables: Vec<Table>) -> (Vec<Table>, HashMap<String, String>) {
     (result, replaced)
 }
 
-/// Deduplica las tablas del cache y describe cada fuente. El cache guarda las
-/// tablas de **todas** las fuentes: así, al quitar el informe que ganaba, el
-/// duplicado vuelve a aparecer sin re-extraer.
+/// Deduplicates the cache tables and describes each source. The cache keeps the
+/// tables of **all** the sources: that way, when the winning report is removed,
+/// the duplicate reappears without re-extracting.
 fn project_data(cache: Cache) -> ProjectData {
     let with_tables: HashSet<String> = cache
         .tables
@@ -550,7 +553,8 @@ fn project_data(cache: Cache) -> ProjectData {
     ProjectData { tables, sources }
 }
 
-/// Carga las tablas acumuladas; si la huella de ajustes no coincide, re-extrae.
+/// Loads the accumulated tables; if the settings fingerprint does not match, it
+/// re-extracts.
 pub fn load(
     app: &tauri::AppHandle,
     id: &str,
@@ -569,8 +573,8 @@ pub fn load(
     rebuild_dir(&dir, settings, cancel, &|_, _, _| {})
 }
 
-/// Extrae las tablas de un PDF. Un archivo ilegible (o que hace fallar al
-/// lector) devuelve `Ok(Err(motivo))` en vez de abortar todo el proyecto.
+/// Extracts the tables of a PDF. An unreadable file (or one that crashes the
+/// reader) returns `Ok(Err(reason))` instead of aborting the whole project.
 fn extract_source(
     path: &Path,
     settings: &ExtractionSettings,
@@ -592,8 +596,9 @@ fn extract_source(
     }
 }
 
-/// Re-extrae lo que cambió (o todo, si cambiaron los ajustes) y guarda el cache.
-/// `progress(actual, total, archivo)` se llama al terminar cada fuente.
+/// Re-extracts what changed (or everything, if the settings changed) and saves
+/// the cache. `progress(current, total, file)` is called when each source
+/// finishes.
 fn rebuild_dir(
     dir: &Path,
     settings: &ExtractionSettings,
@@ -658,8 +663,8 @@ fn rebuild_dir(
         progress(index + 1, files.len(), name);
     }
 
-    // Se guardan las tablas de todas las fuentes; la deduplicación se aplica al
-    // leer (ver `project_data`).
+    // The tables of all the sources are saved; deduplication is applied on
+    // read (see `project_data`).
     let cache = Cache {
         version: CACHE_VERSION,
         fingerprint,
@@ -696,8 +701,8 @@ mod tests {
         fs::create_dir_all(sources_dir(&dir)).unwrap();
 
         let pdf = muestras("lab-01.pdf");
-        // El mismo informe con dos nombres: mismo `Código Muestra` → se
-        // deduplica y queda una sola muestra.
+        // The same report under two names: same `Código Muestra` → it is
+        // deduplicated and a single sample remains.
         fs::copy(&pdf, sources_dir(&dir).join("a.pdf")).unwrap();
         fs::copy(&pdf, sources_dir(&dir).join("b.pdf")).unwrap();
 
@@ -706,12 +711,12 @@ mod tests {
         let tables = rebuild_dir(&dir, &settings, &cancel, &|_, _, _| {})
             .unwrap()
             .tables;
-        assert!(!tables.is_empty(), "debe extraer tablas");
+        assert!(!tables.is_empty(), "must extract tables");
         let codes: std::collections::HashSet<String> =
             tables.iter().filter_map(sample_code).collect();
-        assert_eq!(codes.len(), 1, "una sola muestra tras deduplicar");
+        assert_eq!(codes.len(), 1, "a single sample after deduplication");
 
-        // Segunda pasada con los mismos ajustes: mismo resultado (cache).
+        // A second pass with the same settings: the same result (cache).
         let again = rebuild_dir(&dir, &settings, &cancel, &|_, _, _| {})
             .unwrap()
             .tables;
@@ -722,8 +727,8 @@ mod tests {
 
     #[test]
     fn rebuild_keeps_all_tables_of_a_multi_table_report() {
-        // El informe de biogás no trae `Código Muestra` y tiene muchas tablas
-        // con el mismo archivo de origen: ninguna debe colapsarse.
+        // The biogas report carries no `Código Muestra` and has many tables
+        // with the same source file: none of them may be collapsed.
         let dir = std::env::temp_dir().join(format!("consucaribe-biogas-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(sources_dir(&dir)).unwrap();
@@ -740,7 +745,7 @@ mod tests {
             .tables;
         assert!(
             tables.len() > 1,
-            "un informe de varias tablas debe conservarlas todas (se obtuvieron {})",
+            "a multi-table report must keep them all (got {})",
             tables.len()
         );
 
@@ -765,7 +770,7 @@ mod tests {
         assert!(names_before.contains("pozo1.pdf"));
         assert!(names_before.contains("pozo2.pdf"));
 
-        // Quitar una fuente: sus tablas desaparecen del resultado.
+        // Removing a source: its tables disappear from the result.
         fs::remove_file(sources_dir(&dir).join("pozo2.pdf")).unwrap();
         let after = rebuild_dir(&dir, &settings, &cancel, &|_, _, _| {})
             .unwrap()
@@ -791,11 +796,11 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let data = rebuild_dir(&dir, &settings, &cancel, &|_, _, _| {}).unwrap();
         assert!(data.tables.iter().all(|t| t.source == "b.pdf"));
-        // El duplicado sigue listado, con su explicación.
+        // The duplicate is still listed, with its explanation.
         let loser = data.sources.iter().find(|s| s.name == "a.pdf").unwrap();
         assert!(loser.note.is_some());
 
-        // Al quitar el que ganaba, la muestra no desaparece.
+        // When the winning one is removed, the sample does not disappear.
         fs::remove_file(sources_dir(&dir).join("b.pdf")).unwrap();
         let data = rebuild_dir(&dir, &settings, &cancel, &|_, _, _| {}).unwrap();
         assert!(!data.tables.is_empty());
@@ -810,7 +815,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("consucaribe-two-labs-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(sources_dir(&dir)).unwrap();
-        // La misma muestra (441542): el informe principal y el de molibdeno.
+        // The same sample (441542): the main report and the molybdenum one.
         fs::copy(muestras("lab-01.pdf"), sources_dir(&dir).join("pozo1.pdf")).unwrap();
         fs::copy(
             muestras("lab-01-extra.pdf"),
@@ -822,7 +827,10 @@ mod tests {
         let cancel = AtomicBool::new(false);
         let data = rebuild_dir(&dir, &settings, &cancel, &|_, _, _| {}).unwrap();
         for name in ["pozo1.pdf", "molibdeno.pdf"] {
-            assert!(data.tables.iter().any(|t| t.source == name), "falta {name}");
+            assert!(
+                data.tables.iter().any(|t| t.source == name),
+                "missing {name}"
+            );
         }
         assert!(data.sources.iter().all(|s| s.note.is_none()));
 
@@ -844,7 +852,7 @@ mod tests {
         assert!(!data.tables.is_empty());
         let broken = data.sources.iter().find(|s| s.name == "roto.pdf").unwrap();
         assert!(broken.note.is_some());
-        // Queda en el cache: abrir de nuevo no obliga a regenerar.
+        // It stays in the cache: opening again does not force a rebuild.
         assert!(sources_match(&dir, &read_cache(&dir)));
 
         let _ = fs::remove_dir_all(&dir);
@@ -877,7 +885,7 @@ mod tests {
         let cache = read_cache(&dir);
         assert!(sources_match(&dir, &cache));
 
-        // Agregar un PDF fuera de la app invalida la coincidencia.
+        // Adding a PDF from outside the app invalidates the match.
         fs::copy(muestras("lab-02.pdf"), sources_dir(&dir).join("pozo2.pdf")).unwrap();
         assert!(!sources_match(&dir, &cache));
 

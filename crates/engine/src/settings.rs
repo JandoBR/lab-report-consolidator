@@ -3,16 +3,15 @@ use std::sync::OnceLock;
 
 use serde::{Deserialize, Serialize};
 
-/// Regla que asigna un **programa** (p. ej. `agua_subterranea`) a una muestra
-/// según una palabra clave presente en `Referencia Cliente` o en el nombre del
-/// archivo. Sirve para no mezclar en un mismo grupo tablas con el mismo
-/// encabezado que pertenecen a programas distintos (p. ej. agua superficial vs.
-/// agua subterránea).
+/// Rule that assigns a **program** (e.g. `agua_subterranea`) to a sample
+/// according to a keyword present in `Referencia Cliente` or in the file name.
+/// It keeps tables with the same header that belong to different programs
+/// (e.g. surface water vs. groundwater) out of the same group.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GroupRule {
-    /// Texto a buscar (sin distinguir mayúsculas ni tildes).
+    /// Text to look for (case- and accent-insensitive).
     pub contains: String,
-    /// Etiqueta del programa cuando coincide.
+    /// Program label when it matches.
     pub program: String,
 }
 
@@ -46,7 +45,7 @@ fn defaults() -> &'static Defaults {
 /// Defaults file bundled with the binary.
 const DEFAULT_RULES_JSON: &str = include_str!("../assets/rules.default.json");
 
-/// Parámetros que controlan la extracción y consolidación de tablas.
+/// Parameters that control table extraction and consolidation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(default)]
 pub struct ExtractionSettings {
@@ -62,7 +61,7 @@ pub struct ExtractionSettings {
     pub drop_empty_rows_cols: bool,
     pub table_strategy: String,
     pub only_result_tables: bool,
-    /// Reglas que separan grupos por programa aunque compartan encabezado.
+    /// Rules that split groups by program even when they share a header.
     #[serde(default = "default_group_rules")]
     pub group_rules: Vec<GroupRule>,
 }
@@ -95,7 +94,8 @@ pub struct SettingsField {
     pub label: String,
     pub help: String,
     pub advanced: bool,
-    /// true si cambiarlo obliga a reprocesar las tablas (no sólo a mostrarlas).
+    /// true if changing it forces the tables to be reprocessed (not just
+    /// redisplayed).
     pub processing: bool,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub choices: Vec<String>,
@@ -122,7 +122,7 @@ fn field(
 }
 
 impl ExtractionSettings {
-    /// Describe los campos para que el frontend construya el panel de ajustes.
+    /// Describes the fields so the frontend can build the settings panel.
     pub fn describe() -> Vec<SettingsField> {
         vec![
             field("only_result_tables", "bool", "Mostrar solo tablas de resultados", "Oculta tablas que no son de resultados (fases, historial, anexos).", false, false, &[]),

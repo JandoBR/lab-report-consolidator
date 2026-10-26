@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import type { LimitStatus, NormInfo } from "../lib/types";
 
-/// Convierte lo escrito en un campo a número (acepta coma o punto); vacío = sin
-/// cota.
+/// Converts what was typed in a field to a number (accepts comma or dot);
+/// empty = no bound.
 function toNumber(text: string): number | null {
   const clean = text.trim().replace(",", ".");
   if (clean === "") return null;
@@ -10,14 +10,14 @@ function toNumber(text: string): number | null {
   return Number.isFinite(value) ? value : null;
 }
 
-/// Cómo se muestra una cota en el campo (coma decimal, como el resto de la app).
+/// How a bound is shown in the field (decimal comma, like the rest of the app).
 function asText(value: number | null): string {
   return value === null ? "" : String(value).replace(".", ",");
 }
 
-/// Campo de una cota. Guarda lo escrito en un estado local y solo lo aplica al
-/// salir del campo (o con Enter): si se aplicara en cada tecla, el valor que
-/// devuelve el backend pisaría lo que se está escribiendo (p. ej. la coma).
+/// Field for one bound. It keeps what was typed in local state and only
+/// applies it on leaving the field (or with Enter): if it were applied on
+/// every keystroke, the value the backend returns would overwrite what is being typed (e.g. the comma).
 function LimitField({
   label,
   value,
@@ -32,8 +32,8 @@ function LimitField({
   const [draft, setDraft] = useState(() => asText(value));
   const previous = useRef(value);
 
-  // Solo se resincroniza cuando el valor del backend cambia de verdad (p. ej.
-  // tras aplicarlo o al cambiar de norma); así no pisa lo que se escribe.
+  // It only resynchronizes when the backend value really changes (e.g. after
+  // applying it or when switching standard); that way it does not overwrite what is typed.
   useEffect(() => {
     if (previous.current !== value) {
       previous.current = value;
@@ -65,9 +65,9 @@ function LimitField({
   );
 }
 
-/// Editor de las cotas de las normas **activas**: un bloque por norma, sin
-/// selector. Marcar una norma (arriba) la activa; aquí solo se ajustan sus
-/// mínimos y máximos. Vaciar las dos cotas devuelve el valor de la ley.
+/// Editor of the bounds of the **active** standards: one block per standard,
+/// without a selector. Marking a standard (above) activates it; here only its
+/// minimums and maximums are adjusted. Clearing both bounds restores the value of the law.
 export function NormLimits({
   norms,
   limits,
@@ -84,7 +84,7 @@ export function NormLimits({
     max: number | null,
   ) => void;
 }) {
-  // Agrupa por norma; los límites ya vienen ordenados por norma.
+  // Groups by standard; the limits already come ordered by standard.
   const groups: { id: string; limits: LimitStatus[] }[] = [];
   for (const limit of limits) {
     const id = limit.norm ?? "";

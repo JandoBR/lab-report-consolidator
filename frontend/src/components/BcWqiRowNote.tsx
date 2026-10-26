@@ -2,7 +2,7 @@ import { useState } from "react";
 import type { ReactNode } from "react";
 import type { WqiParams, WqiSummary, ManualEntry } from "../lib/types";
 
-/// Quita de `manual` las entradas que quedaron vacías.
+/// Removes from `manual` the entries that were left empty.
 export function cleanManual(
   manual: Record<string, ManualEntry>,
 ): Record<string, ManualEntry> {
@@ -43,9 +43,9 @@ function Action({
   );
 }
 
-/// Nota bajo el nombre de un parámetro en una matriz: lo que se escribió a
-/// mano y, en el índice BC WQI (`summary`), lo que falta (sin dato, nombre
-/// parecido), con su acción al lado. Devuelve `null` si no hay nada que decir.
+/// Note below the name of a parameter in a matrix: what was written by hand
+/// and, in the BC WQI index (`summary`), what is missing (no data, similar
+/// name), with its action next to it. Returns `null` if there is nothing to say.
 export function BcWqiRowNote({
   label,
   summary,
@@ -56,11 +56,11 @@ export function BcWqiRowNote({
   onManual,
 }: {
   label: string;
-  /// Muestras de esta fila que siguen sin dato.
+  /// Samples of this row that still have no data.
   empty: string[];
   summary?: WqiSummary;
   params: WqiParams;
-  /// Valores a mano de este proyecto.
+  /// Hand-written values of this project.
   manual: Record<string, ManualEntry>;
   onChange: (patch: Partial<WqiParams>) => void;
   onManual: (manual: Record<string, ManualEntry>) => void;
@@ -80,8 +80,8 @@ export function BcWqiRowNote({
   const filled = manual[label]?.all ?? "";
   const takenAs = aliases[label];
 
-  // El valor vale para las muestras que hay ahora sin dato; las que lleguen
-  // después quedan vacías hasta que se revisen.
+  // The value applies to the samples that exist now without data; those that
+  // arrive later stay empty until they are reviewed.
   const setAll = (all: string) => {
     onManual(
       cleanManual({
@@ -90,7 +90,7 @@ export function BcWqiRowNote({
       }),
     );
   };
-  // Muestras que llegaron después de llenar la fila.
+  // Samples that arrived after the row was filled.
   const pending = filled !== "" ? empty : [];
   const extendFill = () => {
     onManual(

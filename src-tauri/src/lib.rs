@@ -8,9 +8,9 @@ fn ensure_gschemas() {
     use std::env;
     use std::path::Path;
 
-    // GTK/GLib necesitan un directorio de esquemas GSettings. En NixOS el
-    // entorno no siempre los expone, así que llevamos una copia compilada
-    // dentro del binario y la materializamos en un directorio temporal.
+    // GTK/GLib need a GSettings schema directory. On NixOS the environment does
+    // not always expose them, so we carry a compiled copy inside the binary and
+    // materialize it into a temporary directory.
     static GSCHEMAS: &[u8] = include_bytes!("../resources/schemas/gschemas.compiled");
 
     let is_valid = |dir: &Path| dir.join("gschemas.compiled").is_file();
@@ -34,14 +34,14 @@ fn ensure_gschemas() {
 fn apply_linux_graphics_workarounds() {
     use std::env;
 
-    // WebKitGTK (GTK3) calcula su zoom como gdk_screen_get_resolution() / 96.
-    // En Wayland GDK puede devolver -1 (DPI desconocido), lo que produce
-    // devicePixelRatio = -1/96 y colapsa la interfaz. Si hay XWayland
-    // disponible, preferimos el backend X11 salvo que el usuario lo fije.
+    // WebKitGTK (GTK3) calculates its zoom as gdk_screen_get_resolution() / 96.
+    // On Wayland GDK may return -1 (unknown DPI), which produces
+    // devicePixelRatio = -1/96 and collapses the interface. If XWayland is
+    // available, we prefer the X11 backend unless the user sets it.
     //
-    // Nota: forzar X11 no es la causa del `EGL_BAD_PARAMETER`; ese fallo venía
-    // de un desajuste entre el `nixpkgs` del flake y el del sistema (Mesa/
-    // WebKit). Mantén el flake actualizado junto con el sistema.
+    // Note: forcing X11 is not the cause of the `EGL_BAD_PARAMETER`; that failure
+    // came from a mismatch between the flake's `nixpkgs` and the system one
+    // (Mesa/WebKit). Keep the flake up to date together with the system.
     if env::var_os("GDK_BACKEND").is_none()
         && env::var_os("WAYLAND_DISPLAY").is_some()
         && env::var_os("DISPLAY").is_some()
@@ -49,7 +49,7 @@ fn apply_linux_graphics_workarounds() {
         env::set_var("GDK_BACKEND", "x11");
     }
 
-    // Evita ventanas en blanco por el renderizador DMA-BUF en algunos drivers.
+    // Prevents blank windows caused by the DMA-BUF renderer on some drivers.
     if env::var_os("WEBKIT_DISABLE_DMABUF_RENDERER").is_none() {
         env::set_var("WEBKIT_DISABLE_DMABUF_RENDERER", "1");
     }
@@ -88,5 +88,5 @@ pub fn run() {
             api::set_manual,
         ])
         .run(tauri::generate_context!())
-        .expect("error al ejecutar la aplicación");
+        .expect("failed to run the application");
 }

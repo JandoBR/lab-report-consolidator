@@ -4,8 +4,8 @@ import App from "./App";
 import { loadStored } from "./lib/persist";
 import "./index.css";
 
-// Los ajustes guardados se leen antes de montar la interfaz, para que arranque
-// ya con ellos.
+// The saved settings are read before mounting the interface, so it starts
+// up with them already applied.
 void loadStored().finally(() => {
   createRoot(document.getElementById("root")!).render(
     <StrictMode>

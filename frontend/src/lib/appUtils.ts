@@ -1,6 +1,6 @@
 import type { ExportMode, OutputConfig, ProfileInfo, TableConfig } from "./types";
 
-/// Los `params` de un perfil son JSON libre; los tratamos como objeto plano.
+/// A profile's `params` are free-form JSON; we treat them as a plain object.
 export function asObject(value: unknown): Record<string, unknown> {
   return value && typeof value === "object" && !Array.isArray(value)
     ? (value as Record<string, unknown>)
@@ -21,9 +21,9 @@ export function enabledOutputs(config?: TableConfig): OutputConfig[] {
   return (config?.outputs ?? []).filter((output) => output.enabled);
 }
 
-/// Perfiles que el motor declara para un programa: se activan solos al ver un
-/// grupo nuevo (p. ej. biogás → perfil de biogás). Si no hay ninguno, el grupo
-/// queda con el perfil por defecto.
+/// Profiles the engine declares for a program: they activate by themselves
+/// when a new group appears (e.g. biogas → biogas profile). If there are none,
+/// the group keeps the default profile.
 export function profilesForProgram(
   program: string,
   profiles: ProfileInfo[],
@@ -53,7 +53,7 @@ export function modeFromFlags(perFile: boolean, consolidated: boolean): ExportMo
   return "por_tipo";
 }
 
-/// Inserta un sufijo antes de la extensión: `x/Consolidado.xlsx` →
+/// Inserts a suffix before the extension: `x/Consolidado.xlsx` →
 /// `x/Consolidado_por_informe.xlsx`.
 export function withSuffix(path: string, suffix: string): string {
   const slash = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));

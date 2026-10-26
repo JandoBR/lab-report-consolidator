@@ -1,11 +1,11 @@
 import { invoke } from "@tauri-apps/api/core";
 import type { ExportMode, SettingsValues, TableConfig } from "./types";
 
-// Los ajustes compartidos por todos los proyectos (opciones, tamaño y la
-// configuración por tipo de tabla) se guardan en un archivo de la app, no en
-// el almacenamiento del navegador: así no se pierden si este se limpia.
-// Los datos de cada proyecto (informes, valores a mano, lo desmarcado) no van
-// aquí: viven en la carpeta del proyecto.
+// The settings shared by all projects (options, size and the per-table-type
+// configuration) are saved in an app file, not in browser storage: that way
+// they are not lost if it is cleared. Each project's data (reports,
+// hand-written values, what is unchecked) does not go here: it lives in the
+// project folder.
 
 const OLD_SETTINGS_KEY = "consucaribe.settings.v1";
 const OLD_TABLES_KEY = "consucaribe.tables.v2";
@@ -31,7 +31,7 @@ function schedule(): void {
   pending = window.setTimeout(() => {
     pending = undefined;
     void invoke("save_app_settings", { settings: stored }).catch(() => {
-      // No poder guardar un ajuste no debe romper la app.
+      // Failing to save a setting must not break the app.
     });
   }, 300);
 }
@@ -45,8 +45,8 @@ function readOld<T>(key: string): T | undefined {
   }
 }
 
-/// Lee los ajustes guardados. Hay que esperarlo antes de montar la interfaz.
-/// La primera vez trae lo que hubiera en el almacenamiento del navegador.
+/// Reads the saved settings. It must be awaited before mounting the interface.
+/// The first time it brings whatever was in browser storage.
 export async function loadStored(): Promise<void> {
   try {
     const saved = await invoke<Stored | null>("load_app_settings");
@@ -78,9 +78,9 @@ export function saveSettings(
   schedule();
 }
 
-/// Normaliza una config guardada (incluidas las viejas, con menos campos).
+/// Normalizes a saved config (including old ones, with fewer fields).
 function normalize(config: Partial<TableConfig> & { profile?: string; params?: unknown }): TableConfig {
-  // Migración: si tiene profile/params pero no outputs, convertir a outputs.
+  // Migration: if it has profile/params but no outputs, convert to outputs.
   if (!config.outputs && config.profile) {
     return {
       hidden: config.hidden ?? [],
@@ -107,8 +107,8 @@ function normalize(config: Partial<TableConfig> & { profile?: string; params?: u
   };
 }
 
-/// La configuración se guarda por firma de cabecera, así que se reaplica sola
-/// a informes futuros del mismo tipo.
+/// The configuration is saved by header signature, so it re-applies by itself
+/// to future reports of the same type.
 export function loadTableConfigs(): Record<string, TableConfig> {
   const configs: Record<string, TableConfig> = {};
   for (const [key, value] of Object.entries(stored.tables ?? {})) {

@@ -1,4 +1,4 @@
-//! Perfil `pivote`: matriz variable × muestra, y sus utilidades.
+//! `pivote` profile: variable × sample matrix, and its utilities.
 
 use std::collections::HashMap;
 
@@ -12,8 +12,8 @@ use super::*;
 use crate::models::{normalize_text, GroupEntry, TableGroup};
 use crate::settings::ExtractionSettings;
 
-/// Muestras que, dentro de una misma matriz, van en otro color: las que
-/// llevan alguno de estos textos en `Referencia Cliente` o en el archivo.
+/// Samples that are shown in another colour within the same matrix: the ones
+/// that carry any of these texts in `Referencia Cliente` or in the file name.
 pub(crate) const TINTED_SAMPLES: &[&str] = &["reference"];
 
 pub(crate) fn is_tinted_sample(entry: &GroupEntry) -> bool {
@@ -28,16 +28,16 @@ pub(crate) fn is_tinted_sample(entry: &GroupEntry) -> bool {
     TINTED_SAMPLES.iter().any(|mark| text.contains(mark))
 }
 
-/// Orden alfabético de los parámetros, como en el libro modelo: sin contar
-/// marcas de nota (`**pH`), tildes ni mayúsculas.
+/// Alphabetical order of the parameters, as in the model workbook: ignoring
+/// note marks (`**pH`), accents and capitals.
 pub(crate) fn row_sort_key(label: &str) -> String {
     normalize_text(label, true)
         .trim_start_matches(|c: char| !c.is_alphanumeric())
         .to_string()
 }
 
-/// Mapa de renombres de fila con las claves normalizadas (sin tildes ni
-/// mayúsculas), para comparar contra las etiquetas tal como vienen.
+/// Map of row renames with the keys normalized (without accents or capitals),
+/// to compare against the labels as they come.
 pub(crate) fn normalized_renames(renames: &HashMap<String, String>) -> HashMap<String, String> {
     renames
         .iter()
@@ -45,7 +45,7 @@ pub(crate) fn normalized_renames(renames: &HashMap<String, String>) -> HashMap<S
         .collect()
 }
 
-/// La etiqueta a usar: la renombrada si `renames` la cambia, o la original.
+/// The label to use: the renamed one if `renames` changes it, or the original.
 pub(crate) fn renamed_label<'a>(label: &'a str, renames: &'a HashMap<String, String>) -> &'a str {
     if renames.is_empty() {
         return label;
@@ -56,7 +56,7 @@ pub(crate) fn renamed_label<'a>(label: &'a str, renames: &'a HashMap<String, Str
         .unwrap_or(label)
 }
 
-/// Aplica los renombres de fila a las etiquetas (primera celda) de los bloques.
+/// Applies the row renames to the labels (first cell) of the blocks.
 pub(crate) fn apply_row_renames(blocks: &mut [ProfileBlock], renames: &HashMap<String, String>) {
     if renames.is_empty() {
         return;
@@ -72,8 +72,8 @@ pub(crate) fn apply_row_renames(blocks: &mut [ProfileBlock], renames: &HashMap<S
     }
 }
 
-/// Ordena alfabéticamente las filas de una matriz (y sus marcas por celda),
-/// usando la etiqueta renombrada si la hay, como en el libro modelo.
+/// Sorts the rows of a matrix alphabetically (and their per-cell marks), using
+/// the renamed label if there is one, as in the model workbook.
 pub(crate) fn sort_matrix_rows(block: &mut ProfileBlock, renames: &HashMap<String, String>) {
     let mut order: Vec<usize> = (0..block.rows.len()).collect();
     order.sort_by_key(|&index| {
@@ -105,8 +105,8 @@ pub(crate) fn sort_matrix_rows(block: &mut ProfileBlock, renames: &HashMap<Strin
 pub(crate) const ROW_KEY_HINTS: &[&str] = &["variable", "parametro", "descripcion"];
 pub(crate) const VALUE_HINTS: &[&str] = &["resultado", "valor"];
 
-/// La primera columna cuyo nombre contiene alguna de las pistas, sin
-/// distinguir tildes ni mayúsculas (`DESCRIPCIÓN`, `Parámetro`).
+/// The first column whose name contains any of the hints, ignoring accents and
+/// capitals (`DESCRIPCIÓN`, `Parámetro`).
 pub(crate) fn hinted_column(header: &[String], hints: &[&str]) -> Option<String> {
     header
         .iter()
@@ -132,8 +132,8 @@ pub(crate) fn guess_value(header: &[String]) -> Option<String> {
     })
 }
 
-/// Cabecera por defecto: la fecha del nombre del archivo (si la hay) y cada
-/// metadato de la muestra salvo `Archivo`, `Pagina` y notas.
+/// Default header: the date from the file name (if there is one) and every
+/// sample metadata except `Archivo`, `Pagina` and notes.
 pub(crate) fn auto_header_levels(group: &TableGroup) -> Vec<HeaderLevel> {
     let mut levels = Vec::new();
     let has_date = group
@@ -225,8 +225,8 @@ pub(crate) fn aggregate(values: &[String], mode: DuplicateMode) -> String {
     }
 }
 
-/// Campos que identifican una columna (una muestra): los de `params` o, por
-/// defecto, el `Código Muestra` (o el archivo si no lo hay).
+/// Fields that identify a column (one sample): those of `params` or, by
+/// default, the `Código Muestra` (or the file name if there is none).
 pub(crate) fn pivot_column_key(params: &PivotParams, group: &TableGroup) -> Vec<FieldSource> {
     if !params.column_key.is_empty() {
         return params.column_key.clone();
@@ -253,7 +253,7 @@ pub(crate) fn pivot_column_id(
         .join("\u{1f}")
 }
 
-/// Un valor escrito a mano, con coma decimal aunque se haya tecleado con punto.
+/// A hand-written value, with a decimal comma even if it was typed with a dot.
 pub(crate) fn manual_value(value: &str) -> String {
     let text = value.trim();
     if !text.contains(',') && text.matches('.').count() == 1 {
@@ -263,10 +263,10 @@ pub(crate) fn manual_value(value: &str) -> String {
     }
 }
 
-/// Aplica a una matriz (parámetro × muestra) los valores escritos a mano y
-/// marca esas celdas en `block.manual`. Si el parámetro no tiene fila, la
-/// crea. `same_row` deja al perfil reconocer una fila con otro nombre.
-/// Devuelve los parámetros que se aplicaron.
+/// Applies the hand-written values to a matrix (parameter × sample) and marks
+/// those cells in `block.manual`. If the parameter has no row, it creates one.
+/// `same_row` lets the profile recognize a row under another name. Returns the
+/// parameters that were applied.
 pub(crate) fn apply_manual(
     block: &mut ProfileBlock,
     manual: &ManualParams,
@@ -292,7 +292,7 @@ pub(crate) fn apply_manual(
                     .filter(|value| !value.is_empty());
                 match specific {
                     Some(value) => Some((column, Some(value))),
-                    // `None`: llenar con `all` si la celda está vacía.
+                    // `None`: fill with `all` if the cell is empty.
                     None => (all.is_some() && entry.filled.contains(id)).then_some((column, None)),
                 }
             })
@@ -328,9 +328,9 @@ pub(crate) fn apply_manual(
     }
     written
 }
-/// Completa una matriz (parámetro × muestra) con las mediciones de otros
-/// informes. Solo llena celdas vacías: nunca reemplaza un valor del informe
-/// principal. Si el parámetro no tiene fila, la crea.
+/// Completes a matrix (parameter × sample) with the measurements from other
+/// reports. It only fills empty cells: it never replaces a value from the main
+/// report. If the parameter has no row, it creates one.
 pub(crate) fn apply_supplement(
     block: &mut ProfileBlock,
     supplement: &SupplementParams,
@@ -367,7 +367,7 @@ pub(crate) fn apply_supplement(
     }
 }
 
-/// Parámetros de la matriz de un perfil (el índice los lleva en `pivot`).
+/// Matrix parameters of a profile (the index keeps them in `pivot`).
 pub(crate) fn matrix_params(output: &OutputConfig) -> PivotParams {
     if WqiKind::of(&output.profile).is_some() {
         serde_json::from_value::<WqiParams>(output.params.clone())
@@ -378,10 +378,10 @@ pub(crate) fn matrix_params(output: &OutputConfig) -> PivotParams {
     }
 }
 
-/// Busca en `others` (los demás tipos de tabla) mediciones de las muestras de
-/// `group`: filas con el mismo identificador de muestra (`Código Muestra`) en
-/// una tabla que tenga columna de parámetro y de resultado. Sirve para traer a
-/// la matriz lo que mide otro laboratorio en un informe aparte.
+/// Looks in `others` (the other table types) for measurements of the samples
+/// in `group`: rows with the same sample identifier (`Código Muestra`) in a
+/// table that has a parameter and a result column. Used to bring into the
+/// matrix what another laboratory measures in a separate report.
 pub fn supplement_values(
     group: &TableGroup,
     output: &OutputConfig,
@@ -389,8 +389,8 @@ pub fn supplement_values(
 ) -> BTreeMap<String, BTreeMap<String, String>> {
     let mut found: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
     let column_key = pivot_column_key(&matrix_params(output), group);
-    // Solo identificadores que no dependen de las columnas de la tabla: en
-    // otro tipo de informe esas columnas son otras.
+    // Only identifiers that do not depend on the table columns: in another
+    // report type those columns are different.
     let portable = column_key
         .iter()
         .all(|source| matches!(source, FieldSource::Meta { key } if key != "Archivo"));
@@ -432,10 +432,10 @@ pub fn supplement_values(
     found
 }
 
-/// Lleva a una tabla de un informe las correcciones hechas en la matriz (un
-/// valor concreto de una muestra), para que la hoja del informe y la lista de
-/// mediciones muestren lo mismo que la matriz. Los valores "para todas las
-/// muestras" no se aplican aquí: no están en el informe.
+/// Carries the corrections made in the matrix (one specific value of one
+/// sample) back to a table of a report, so that the report sheet and the
+/// measurement list show the same as the matrix. The "for all samples" values
+/// are not applied here: they are not in the report.
 pub fn correct_table(
     table: &mut crate::models::Table,
     output: &OutputConfig,
@@ -505,8 +505,8 @@ pub fn correct_table(
     }
 }
 
-/// Construye la matriz: filas = valores de `row_key`, columnas = muestras
-/// identificadas por `column_key`, celdas = `value`.
+/// Builds the matrix: rows = values of `row_key`, columns = samples identified
+/// by `column_key`, cells = `value`.
 pub(crate) fn pivot_profile(
     group: &TableGroup,
     config: &TableConfig,
@@ -582,11 +582,11 @@ pub(crate) fn pivot_profile(
     }
 
     let mut order: Vec<usize> = (0..columns.len()).collect();
-    // Por defecto, en el orden natural de los archivos: `Pozo 2` antes que
-    // `Pozo 11`, como en el libro modelo.
+    // By default, in the natural order of the files: `Pozo 2` before
+    // `Pozo 11`, as in the model workbook.
     order.sort_by(|&a, &b| natural_cmp(&columns[a].source, &columns[b].source));
-    // Las muestras que van en otro color quedan juntas al final (los pozos
-    // Reference después de los del relleno).
+    // The samples shown in another colour stay together at the end (the
+    // Reference wells after the landfill ones).
     order.sort_by_key(|&index| columns[index].tinted);
     if !params.column_sort.is_empty() {
         let sort_indices: Vec<usize> = params
@@ -691,8 +691,8 @@ pub(crate) fn pivot_profile(
     apply_supplement(&mut block, &supplement, &|_, _| false);
     let manual: ManualParams = serde_json::from_value(output.params.clone()).unwrap_or_default();
     apply_manual(&mut block, &manual, &|_, _| false);
-    // Columnas "Límite" (una por norma): la lista de `limit_norms` o, si está
-    // vacía, la norma activa cuando `show_limits` está puesto.
+    // "Límite" columns (one per standard): the `limit_norms` list or, if it is
+    // empty, the active standard when `show_limits` is on.
     let norm_ids: Vec<String> = if !params.limit_norms.is_empty() {
         params.limit_norms.clone()
     } else if params.show_limits {
@@ -711,8 +711,8 @@ pub(crate) fn pivot_profile(
             .collect();
         apply_limit_columns(&mut block, &norms, &params.limits);
     }
-    // Las variables van en orden alfabético, como el libro modelo (por la
-    // etiqueta renombrada si la hay).
+    // The variables go in alphabetical order, like the model workbook (by the
+    // renamed label if there is one).
     let renames = normalized_renames(&params.row_renames);
     sort_matrix_rows(&mut block, &renames);
     vec![block]

@@ -1,6 +1,6 @@
 use crate::models::Table;
 
-/// Agrupa las tablas por archivo de origen, conservando el orden de aparición.
+/// Groups the tables by source file, keeping the order of appearance.
 pub fn tables_by_document(tables: &[Table]) -> Vec<(String, Vec<&Table>)> {
     let mut documents: Vec<(String, Vec<&Table>)> = Vec::new();
     for table in tables {

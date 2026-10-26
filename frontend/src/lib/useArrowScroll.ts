@@ -1,10 +1,10 @@
 import { useEffect } from "react";
 import type { RefObject } from "react";
 
-/// Paso del desplazamiento con cada flecha, en píxeles.
+/// Step of the scroll for each arrow key, in pixels.
 const STEP = 90;
 
-/// Busca hacia arriba el contenedor con scroll en el eje pedido.
+/// Looks upwards for the container with scroll on the requested axis.
 function findScrollable(start: Element | null, axis: "x" | "y"): HTMLElement | null {
   let element: Element | null = start;
   while (element) {
@@ -23,9 +23,9 @@ function findScrollable(start: Element | null, axis: "x" | "y"): HTMLElement | n
   return null;
 }
 
-/// Desplaza con las flechas de forma suave. Usa el elemento bajo el cursor
-/// para elegir qué contenedor mover; si no lo hay, `fallback`. No hace nada
-/// mientras se escribe en un campo.
+/// Scrolls with the arrow keys smoothly. It uses the element under the cursor
+/// to choose which container to move; if there is none, `fallback`. It does
+/// nothing while typing in a field.
 export function useArrowScroll(fallback: RefObject<HTMLElement | null>): void {
   useEffect(() => {
     let pointerX = 0;

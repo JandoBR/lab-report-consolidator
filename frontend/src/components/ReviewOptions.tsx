@@ -10,10 +10,10 @@ import { NormLimits } from "./NormLimits";
 import { OutputChoices } from "./OutputChoices";
 import { PanelSection } from "./PanelSection";
 
-/// Panel deslizante de opciones del paso Revisar: hojas, vista, normas y
-/// formato de la tabla o el tipo de tabla seleccionado. Las secciones se
-/// pliegan, pero su cabecera se ve siempre, para que el panel no dé saltos a
-/// medida que crece.
+/// Sliding panel with the options of the Review step: sheets, view,
+/// standards and format of the selected table or table type. The sections
+/// collapse, but their header is always visible, so the panel does not jump
+/// as it grows.
 export function ReviewOptions({
   selection,
   onClose,
@@ -93,8 +93,8 @@ export function ReviewOptions({
     profiles.find((item) => item.id === selectedProfile)?.name ?? selectedProfile;
   const currentNormName =
     norms.find((item) => item.id === activeNorm)?.name ?? activeNorm;
-  // Normas activas: las columnas «Límite» del pivote o, en los índices, la
-  // única norma elegida.
+  // Active standards: the «Límite» columns of the pivot or, in the indices, the
+  // single standard chosen.
   const activeNorms =
     selectedProfile === "pivote" ? limitNorms : [activeNorm];
   const normSummary =

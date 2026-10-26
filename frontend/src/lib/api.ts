@@ -119,7 +119,7 @@ export async function exportAll(
 }
 
 // ---------------------------------------------------------------------------
-// Proyectos acumulativos
+// Accumulative projects
 // ---------------------------------------------------------------------------
 
 export async function listProjects(): Promise<ProjectMeta[]> {

@@ -1,396 +1,403 @@
-# Diseño — Consucaribe
+# Design — Consucaribe
 
-Documento de diseño/arquitectura. El detalle cronológico de lo implementado
-está en [implementation-log.md](./implementation-log.md); lo pendiente, en
-[backlog.md](./backlog.md); y las decisiones de arquitectura, en
+Design/architecture document. The chronological detail of what has been
+implemented is in [implementation-log.md](./implementation-log.md); pending work
+in [backlog.md](./backlog.md); and the architecture decisions in
 [decisiones/](./decisiones/).
 
-## 1. Visión
+## 1. Vision
 
-Aplicación de escritorio que **extrae las tablas de resultados** de informes PDF
-(laboratorio y monitoreo ambiental) y las **consolida por tipo de tabla** para
-exportarlas a Excel. El usuario final es una persona no técnica de una empresa
-pequeña; la app debe ser directa y recordar la configuración.
+Desktop application that **extracts the results tables** from PDF reports
+(laboratory and environmental monitoring) and **consolidates them by table type**
+to export them to Excel. The end user is a non-technical person at a small
+company; the app must be straightforward and remember the configuration.
 
-Objetivo principal de la plataforma: **Windows** (instalador NSIS). Linux se usa
-para desarrollo (flake Nix).
+Main platform target: **Windows** (NSIS installer). Linux is used
+for development (Nix flake).
 
-## 2. Principios de diseño
+## 2. Design principles
 
-- **Determinista**: nada de modelos/IA. La misma entrada produce la misma salida.
-- **General**: las reglas no se ajustan a los PDF de muestra; deben servir para
-  informes futuros y tipos nuevos.
-- **Sin pérdida**: lo que no se usa se **oculta**, no se borra.
-- **Perfiles predefinidos**: el motor trae los perfiles; el usuario solo los
-  asigna por tipo de tabla.
-- **Acumulativo**: los informes llegan en el tiempo; un *proyecto* los acumula.
+- **Deterministic**: no models/AI. The same input produces the same output.
+- **General**: the rules are not tailored to the sample PDFs; they must work for
+  future reports and new types.
+- **Lossless**: what is not used is **hidden**, not deleted.
+- **Predefined profiles**: the engine ships the profiles; the user only assigns
+  them per table type.
+- **Cumulative**: reports arrive over time; a *project* accumulates them.
 
-## 3. Arquitectura
+## 3. Architecture
 
-Tres capas, en un workspace de Cargo + frontend:
+Three layers, in a Cargo workspace + frontend:
 
-| Componente | Tecnología | Rol |
+| Component | Technology | Role |
 |---|---|---|
-| `crates/engine` | Rust (librería) | Extracción, consolidación, perfiles, Excel. Sin Tauri. |
-| `src-tauri` | Rust + Tauri v2 | Comandos, estado, proyectos, sistema de archivos. |
-| `frontend` | React + TypeScript + Tailwind | Interfaz. |
+| `crates/engine` | Rust (library) | Extraction, consolidation, profiles, Excel. No Tauri. |
+| `src-tauri` | Rust + Tauri v2 | Commands, state, projects, filesystem. |
+| `frontend` | React + TypeScript + Tailwind | Interface. |
 
-Flujo: `frontend` → (IPC / `invoke`) → comandos Tauri → `engine`.
+Flow: `frontend` → (IPC / `invoke`) → Tauri commands → `engine`.
 
-En el frontend, `App.tsx` orquesta los pasos; los paneles y piezas de la
-interfaz van en `frontend/src/components/` (p. ej. `ReviewOptions`,
-`MatrixTable`, `NormLimits`) y los helpers y el estado auxiliar, en
+In the frontend, `App.tsx` orchestrates the steps; the panels and interface
+pieces live in `frontend/src/components/` (e.g. `ReviewOptions`,
+`MatrixTable`, `NormLimits`) and the helpers and auxiliary state in
 `frontend/src/lib/`.
 
-El motor se mantiene testeable sin interfaz (`cargo test -p consucaribe-engine`),
-con un corpus de PDF reales en `muestras/Muestras/`.
+The engine stays testable without an interface (`cargo test -p consucaribe-engine`),
+with a corpus of real PDFs in `muestras/Muestras/`.
 
-## 4. Modelo de datos (motor)
+## 4. Data model (engine)
 
-- **`Table`**: una tabla extraída. `source` (nombre del archivo), `page`,
-  `pages_end`, `header`, `rows`, `metadata` (pares clave/valor), `is_result`,
+- **`Table`**: an extracted table. `source` (file name), `page`,
+  `pages_end`, `header`, `rows`, `metadata` (key/value pairs), `is_result`,
   `title`.
-- **`TableGroup`**: tablas del mismo tipo apiladas. `signature` (clave =
-  encabezado normalizado **+ programa**), `header`, `metadata_keys`,
+- **`TableGroup`**: tables of the same type stacked. `signature` (key =
+  normalised header **+ program**), `header`, `metadata_keys`,
   `is_result`, `entries` (`metadata` + `row`).
-- **`TableConfig` / `TableConfigs`**: configuración por firma. `hidden`,
-  `order`, `renames`, `outputs` (una o más salidas con `profile`, `params` y
-  `enabled`), `decimal_point` (los informes de ese tipo traen `0.5` en vez de
-  `0,5`) y `compose` (apila todas las salidas habilitadas en **una sola hoja**).
-  Las salidas reusan el mismo `TableGroup`; cada una crea su hoja y mantiene sus
-  bloques apilados, salvo con `compose`, que las junta en una hoja.
-- **`PivotParams`** (perfil de matriz): además de las claves de fila/columna y
-  los niveles de cabecera, `row_renames` (renombra los **parámetros**, no las
-  columnas). Las filas van **siempre** en orden alfabético (por la etiqueta
-  renombrada), como el libro modelo.
-- **`ProfileBlock`**: un bloque de la hoja consolidada. `title`, `columns`,
-  `data_start`, `rows`, `extra_header_rows` (cabecera multinivel), `highlights`
-  (rejilla de celdas resaltadas), `limit_columns` (columnas en amarillo),
-  `tinted_columns` (muestras en verde), `accent_rows` (filas en dorado, p. ej.
-  el valor del índice) y `manual` (celdas escritas a mano; solo para la vista
-  previa).
-- **`ManualEntry`**: valores escritos a mano para un parámetro. `samples`
-  corrige una muestra concreta; `all` + `filled` llena las muestras que no
-  traían dato cuando se escribió.
-- **`ExtractionSettings`**: ajustes de extracción/consolidación, incluidas las
-  `group_rules` (reglas de programa).
+- **`TableConfig` / `TableConfigs`**: configuration per signature. `hidden`,
+  `order`, `renames`, `outputs` (one or more outputs with `profile`, `params` and
+  `enabled`), `decimal_point` (the reports of that type carry `0.5` instead of
+  `0,5`) and `compose` (stacks all enabled outputs in **a single sheet**).
+  Outputs reuse the same `TableGroup`; each one creates its sheet and keeps its
+  blocks stacked, except with `compose`, which joins them in one sheet.
+- **`PivotParams`** (matrix profile): besides the row/column keys and the
+  header levels, `row_renames` (renames the **parameters**, not the
+  columns). Rows always go in alphabetical order (by the renamed label), like
+  the reference workbook.
+- **`ProfileBlock`**: a block of the consolidated sheet. `title`, `columns`,
+  `data_start`, `rows`, `extra_header_rows` (multi-level header), `highlights`
+  (grid of highlighted cells), `limit_columns` (columns in yellow),
+  `tinted_columns` (samples in green), `accent_rows` (rows in gold, e.g.
+  the index value) and `manual` (hand-written cells; preview
+  only).
+- **`ManualEntry`**: hand-written values for a parameter. `samples`
+  corrects a specific sample; `all` + `filled` fills the samples that had no
+  data when it was written.
+- **`ExtractionSettings`**: extraction/consolidation settings, including the
+  `group_rules` (program rules).
 
-## 5. Extracción y agrupación
+## 5. Extraction and grouping
 
-1. `pdfsink-rs` lee las tablas de cada página (`extract_raw`).
-2. `process_raw` aplica los ajustes (mínimos, encabezados repetidos, etc.).
-3. `merge_by_signature` fusiona, dentro de un documento, las tablas que comparten
-   firma (**encabezado + programa**; p. ej. una tabla partida en varias páginas,
-   sin fundir dos programas distintos).
-4. `consolidate` agrupa todas las tablas por **firma**.
+1. `pdfsink-rs` reads the tables of each page (`extract_raw`).
+2. `process_raw` applies the settings (minimums, repeated headers, etc.).
+3. `merge_by_signature` merges, within a document, the tables that share a
+   signature (**header + program**; e.g. a table split across several pages,
+   without merging two different programs).
+4. `consolidate` groups all the tables by **signature**.
 
-**Programa**: `program_for(source, metadata, group_rules)` clasifica la muestra
-(por `Referencia Cliente` y nombre de archivo) p. ej. `agua_subterranea`,
-`agua_superficial`, `agua_escorrentia`, `agua_lixiviado` (salida de la planta de
-osmosis), `agua_colector` o `biogas` (informes de biogás de las chimeneas). La
-firma del grupo es **encabezado + programa**, de modo que
-dos tablas con el mismo encabezado pero de programas distintos **no se mezclan**
-(y la configuración de columnas/perfil es por programa).
+**Program**: `program_for(source, metadata, group_rules)` classifies the sample
+(by `Referencia Cliente` and file name) e.g. `agua_subterranea`,
+`agua_superficial`, `agua_escorrentia`, `agua_lixiviado` (output of the osmosis
+plant), `agua_colector` or `biogas` (biogas reports from the stacks). The group
+signature is **header + program**, so two tables with the same header but from
+different programs **are not mixed** (and the column/profile configuration is per
+program).
 
-## 6. Perfiles de consolidación
+## 6. Consolidation profiles
 
-Registro en `engine::profiles`, dividido en módulos por responsabilidad:
+Registry in `engine::profiles`, split into modules by responsibility:
 
-- `mod.rs`: tipos compartidos (config, `ProfileBlock`, `LimitEntry`…), el
-  registro y `build_profile`.
-- `pivot.rs`: el perfil `pivote` y sus utilidades (armado de la matriz).
-- `limits.rs`: normas de calidad y la maquinaria de límites.
-- `wqi.rs`: los índices BC WQI y CCME WQI.
-- `indices.rs`: los índices ICOMO, ICOSUS e ICA.
+- `mod.rs`: shared types (config, `ProfileBlock`, `LimitEntry`…), the
+  registry and `build_profile`.
+- `pivot.rs`: the `pivote` profile and its utilities (matrix assembly).
+- `limits.rs`: quality standards and the limit machinery.
+- `wqi.rs`: the BC WQI and CCME WQI indices.
+- `indices.rs`: the ICOMO, ICOSUS and ICA indices.
 
-- `ProfileInfo` + `ProfileStatus` (activo/archivado).
-- Cada perfil es una función nativa en Rust (`ProfileDef.imp: NativeFn`).
-- `build_profile(group, config, settings)` construye los bloques; si el `id` no
-  existe, cae al perfil por defecto.
+- `ProfileInfo` + `ProfileStatus` (active/archived).
+- Each profile is a native Rust function (`ProfileDef.imp: NativeFn`).
+- `build_profile(group, config, settings)` builds the blocks; if the `id` does
+  not exist, it falls back to the default profile.
 
-Perfiles actuales:
+Current profiles:
 
-| id | Nombre | Qué genera |
+| id | Name | What it generates |
 |---|---|---|
-| `default` | Lista de mediciones | Formato largo: una fila por medición con procedencia. |
-| `pivote` | Tabla comparativa | Matriz variable × muestra, cabecera multinivel; orden por claves o manual. Base de `bc_wqi` y de los índices; en aguas superficiales es la matriz de parámetros. Con `show_limits` añade la columna «Límite» del Decreto 1076 y resalta lo que no cumple. |
-| `bc_wqi` | Índice BC WQI | Informe: matrices (todos/restricción/incumplimiento) + resumen + cálculo del índice. |
-| `ccme_wqi` | Índice CCME WQI | Informe: matrices (todos/restricción) + excursiones + cálculo del índice (fórmula estándar). |
-| `icomo` | Índice ICOMO | Informe autocontenido: la matriz + contaminación por materia orgánica (Ramírez & Viña): subíndices de DBO5, coliformes totales y oxígeno disuelto, el índice y su clasificación. Un valor por muestra. |
-| `icosus` | Índice ICOSUS | Informe autocontenido: la matriz + contaminación por sólidos suspendidos (Ramírez & Viña): SST, el índice y su clasificación. Un valor por muestra. |
-| `ica` | Índice ICA (IDEAM) | Informe autocontenido: la matriz + calidad del agua en corrientes superficiales (IDEAM): subíndices de OD, SST, DQO, CE y pH, el índice y su clasificación. Un valor por muestra. |
-| `biogas` | Biogás: matriz y emisiones GEI | Informe de biogás: la tabla por punto de monitoreo (chimenea) en las filas y, si trae las concentraciones en masa (mg/m³), el cálculo de emisiones GEI (`CARGA = gas × caudal / 1e6` en Kg/h → Kg/d → Ton/año; `GEI = CO2(Ton/año) + 28 × CH4(Ton/año)`), con fila TOTAL. La tabla en % solo escribe la matriz. |
+| `default` | Lista de mediciones | Long format: one row per measurement with provenance. |
+| `pivote` | Tabla comparativa | Variable × sample matrix, multi-level header; ordered by keys or manually. Basis of `bc_wqi` and of the indices; in surface waters it is the parameter matrix. With `show_limits` it adds the «Límite» column of Decreto 1076 and highlights what does not comply. |
+| `bc_wqi` | Índice BC WQI | Report: matrices (all/restriction/non-compliance) + summary + index calculation. |
+| `ccme_wqi` | Índice CCME WQI | Report: matrices (all/restriction) + excursions + index calculation (standard formula). |
+| `icomo` | Índice ICOMO | Self-contained report: the matrix + organic matter pollution (Ramírez & Viña): BOD5, total coliforms and dissolved oxygen sub-indices, the index and its classification. One value per sample. |
+| `icosus` | Índice ICOSUS | Self-contained report: the matrix + suspended solids pollution (Ramírez & Viña): TSS, the index and its classification. One value per sample. |
+| `ica` | Índice ICA (IDEAM) | Self-contained report: the matrix + water quality in surface streams (IDEAM): DO, TSS, COD, EC and pH sub-indices, the index and its classification. One value per sample. |
+| `biogas` | Biogás: matriz y emisiones GEI | Biogas report: the table by monitoring point (stack) in the rows and, when it carries mass concentrations (mg/m³), the GHG emissions calculation (`CARGA = gas × caudal / 1e6` in Kg/h → Kg/d → Ton/year; `GEI = CO2(Ton/year) + 28 × CH4(Ton/year)`), with a TOTAL row. The table in % only writes the matrix. |
 
-Todos los informes (`bc_wqi`, `ccme_wqi`, `icomo`, `icosus`, `ica`) son
-**autocontenidos**: traen delante la matriz de parámetros. Al **componer** varias
-salidas en una hoja, el bloque-matriz (marcado con `dedup_key = "matriz"`) se
-escribe **una sola vez**, así que marcar ICOMO e ICOSUS da matriz + ICOMO + ICOSUS
-sin repetirla, como el libro modelo.
+All the reports (`bc_wqi`, `ccme_wqi`, `icomo`, `icosus`, `ica`) are
+**self-contained**: they carry the parameter matrix up front. When **composing**
+several outputs into one sheet, the matrix block (marked with
+`dedup_key = "matriz"`) is written **only once**, so checking ICOMO and ICOSUS
+gives matrix + ICOMO + ICOSUS without repeating it, like the reference workbook.
 
-Cada perfil declara los **programas** (`ProfileInfo.programs`) en los que se
-**activa solo** al ver un grupo nuevo (p. ej. `biogas` → `biogas`, `bc_wqi` →
-`agua_subterranea`); la interfaz marca esos perfiles sin que haya que elegirlos.
-Si el programa no tiene perfiles propios, el grupo queda con `default`.
+Each profile declares the **programs** (`ProfileInfo.programs`) in which it
+**activates by itself** when it sees a new group (e.g. `biogas` → `biogas`,
+`bc_wqi` → `agua_subterranea`); the interface marks those profiles without the
+user having to choose them. If the program has no profiles of its own, the group
+stays on `default`.
 
-`params` sobrescribe el comportamiento; si faltan, hay **detección automática**
-(fila = `VARIABLE/PARÁMETRO`, valor = `RESULTADO`, columnas por `Código Muestra`,
-cabecera = fecha del nombre + metadatos).
+`params` overrides the behaviour; if missing, there is **automatic detection**
+(row = `VARIABLE/PARÁMETRO`, value = `RESULTADO`, columns by `Código Muestra`,
+header = date from the file name + metadata).
 
-### Límites legales (`pivote`, `bc_wqi` y `ccme_wqi`)
+### Legal limits (`pivote`, `bc_wqi` and `ccme_wqi`)
 
-La norma y sus ajustes viven en **`LimitParams`**, configuración compartida: la
-usan igual el pivote y los índices WQI.
+The standard and its overrides live in **`LimitParams`**, shared configuration:
+the pivot and the WQI indices use it the same way.
 
-Los límites vienen de dos clases de normas. El registro (`list_norms`) tiene:
+Limits come from two kinds of standards. The registry (`list_norms`) has:
 
-- **Uso del agua** (Decreto 1076): **agrícola/riego** (art. 2.2.3.3.9.5, pág.
-  241; es la del libro modelo y la que está en el código como `default_limits`)
-  y **pecuario** (art. 2.2.3.3.9.6, pág. 242).
-- **Lixiviado**: **vertimiento a cuerpo de agua — relleno sanitario** (Res. 631
-  de 2015, art. 14, columna «Tratamiento y disposición de residuos»),
-  **vertimiento a cuerpo de agua — otras actividades** (Res. 631, art. 15,
-  categoría «Otros») y **reúso en riego agrícola** (Decreto 1076 art. 2.2.3.3.9.5
-  + los criterios adicionales de la Res. 1256 de 2021, art. 5).
+- **Water use** (Decreto 1076): **agricultural/irrigation** (art. 2.2.3.3.9.5,
+  pág. 241; it is the one in the reference workbook and the one in the code as
+  `default_limits`) and **livestock** (art. 2.2.3.3.9.6, pág. 242).
+- **Leachate**: **discharge to a water body — sanitary landfill** (Res. 631
+  de 2015, art. 14, column «Tratamiento y disposición de residuos»),
+  **discharge to a water body — other activities** (Res. 631, art. 15,
+  «Otros» category) and **reuse in agricultural irrigation** (Decreto 1076 art.
+  2.2.3.3.9.5 + the additional criteria of Res. 1256 de 2021, art. 5).
 
-La norma se elige por salida (`params.norm`). El pivote puede mostrar **varias
-columnas «Límite»** a la vez (`params.limit_norms`, una por norma, p. ej.
-vertimiento y reúso). El CCME WQI añade a la norma agrícola coliformes fecales y
-totales, consumo de permanganato y nitrato, como el libro modelo.
+The standard is chosen per output (`params.norm`). The pivot can show **several
+«Límite» columns** at once (`params.limit_norms`, one per standard, e.g.
+discharge and reuse). The CCME WQI adds faecal and total coliforms, permanganate
+consumption and nitrate to the agricultural standard, like the reference
+workbook.
 
-Cada norma se puede **ajustar a mano** (`params.limits`, un mapa **por norma**):
-un cambio solo afecta a esa norma y a esa tabla; vaciar las dos cotas devuelve
-el valor del decreto. Cambiar de norma no mezcla los ajustes. Cada fila de la
-matriz se empareja con su límite así:
+Each standard can be **adjusted by hand** (`params.limits`, a map **per
+standard**): a change only affects that standard and that table; clearing both
+bounds brings back the decree value. Changing standard does not mix the
+overrides. Each row of the matrix is matched with its limit like this:
 
-- **Sin importar lo que no cambia el significado**: tildes, mayúsculas, marcas
-  de nota (`**pH`), texto entre paréntesis, puntuación y orden de las palabras.
-- **Nombres alternativos** por límite (`ALUMINIO` por `ALUMINIO TOTAL`, etc.).
-- **Parecidos, solo sugeridos**: si un límite no tiene dato y hay un nombre a
-  una letra de distancia, la app pregunta "¿Es «X»?". Nunca empareja sola:
-  NITRATO y NITRITO están a una letra. La respuesta se recuerda (`aliases` /
-  `rejected` en `params`).
+- **Regardless of what does not change the meaning**: accents, upper case,
+  footnote marks (`**pH`), text in parentheses, punctuation and word order.
+- **Alternative names** per limit (`ALUMINIO` for `ALUMINIO TOTAL`, etc.).
+- **Similar, only suggested**: if a limit has no data and there is a name one
+  letter apart, the app asks "¿Es «X»?". It never matches on its own:
+  NITRATE and NITRITE are one letter apart. The answer is remembered (`aliases` /
+  `rejected` in `params`).
 
-En la norma agrícola el boro incumple solo por encima de 4,0 (el decreto da un
-rango de máximos, 0,3 a 4,0). Por debajo de un mínimo (pH), el incumplimiento es
-`1 − valor/mínimo`.
+In the agricultural standard boron fails only above 4.0 (the decree gives a
+range of maximums, 0.3 to 4.0). Below a minimum (pH), the exceedance is
+`1 − value/minimum`.
 
 ### CCME WQI
 
-Fórmula estándar: `F1 = parámetros que fallan / medidos × 100` (alcance),
-`F2 = ensayos que fallan / realizados × 100` (frecuencia), excursión de cada
-ensayo que falla `= valor/máximo − 1` (o `mínimo/valor − 1`),
-`NSE = Σ excursiones / ensayos realizados`, `F3 = NSE / (0,01·NSE + 0,01)`
-(amplitud) e `índice = 100 − √(F1² + F2² + F3²) / 1,732`. Clasificación:
-≥95 excelente, ≥80 bueno, ≥65 regular, ≥45 en el límite, menos: pobre.
+Standard formula: `F1 = failing parameters / measured × 100` (scope),
+`F2 = failing tests / performed × 100` (frequency), excursion of each
+failing test `= value/maximum − 1` (or `minimum/value − 1`),
+`NSE = Σ excursions / tests performed`, `F3 = NSE / (0.01·NSE + 0.01)`
+(amplitude) and `index = 100 − √(F1² + F2² + F3²) / 1.732`. Classification:
+≥95 excellent, ≥80 good, ≥65 fair, ≥45 borderline, lower: poor.
 
-El libro modelo (`SUBT_2026_1`) se aparta de la fórmula en dos puntos, que la
-app **no** reproduce: en el cálculo final usa F2 sin multiplicar por 100, y en
-F3 suma los *promedios* de excursión de cada parámetro en vez de todas las
-excursiones. Con sus datos da 71,49; la fórmula estándar da 45,96.
+The reference workbook (`SUBT_2026_1`) departs from the formula in two points,
+which the app does **not** reproduce: in the final calculation it uses F2 without
+multiplying by 100, and in F3 it adds the *averages* of the excursion of each
+parameter instead of all the excursions. With its data it gives 71.49; the
+standard formula gives 45.96.
 
-### ICOMO e ICOSUS (Ramírez & Viña, 1998)
+### ICOMO and ICOSUS (Ramírez & Viña, 1998)
 
-Índices de contaminación acuática para **aguas superficiales**, con **un valor
-por muestra** (no uno por período como los WQI). Reutilizan la matriz del pivote
-y toman de ella las variables necesarias:
+Aquatic pollution indices for **surface waters**, with **one value per sample**
+(not one per period like the WQIs). They reuse the pivot's matrix
+and take the variables they need from it:
 
-- **ICOMO** (materia orgánica) `= (IDBO + ICT + IOx) / 3`, con
-  `IDBO = −0,05 + 0,7·log10(DBO5)`,
-  `ICT = 0 si CT<500; 1 si CT>20000; si no −1,44 + 0,56·log10(CT)` (coliformes
-  totales) e
-  `IOx = 1 − 0,01·OD%` (si `OD%>100`, `0,01·OD% − 1`), con
-  `OD% = OD·100/8` (saturación con Cp = 8 mg/L, como el libro modelo).
-- **ICOSUS** (sólidos suspendidos) `= −0,02 + 0,003·SST`.
-- Todos los índices y subíndices se **recortan a 0–1** (la escala del índice):
-  si el valor crudo se sale, se muestra el extremo y se añade «(recortado)».
-  Dentro de rango se reproduce el libro tal cual (p. ej. ICOSUS 0,265 con
-  SST 95).
-- **Clasificación** (más alto = peor): 0–0,2 muy buena, 0,2–0,4 buena,
-  0,4–0,6 regular, 0,6–0,8 mala, 0,8–1 pésima.
+- **ICOMO** (organic matter) `= (IDBO + ICT + IOx) / 3`, with
+  `IDBO = −0.05 + 0.7·log10(DBO5)`,
+  `ICT = 0 if CT<500; 1 if CT>20000; otherwise −1.44 + 0.56·log10(CT)` (total
+  coliforms) and
+  `IOx = 1 − 0.01·OD%` (if `OD%>100`, `0.01·OD% − 1`), with
+  `OD% = OD·100/8` (saturation with Cp = 8 mg/L, as in the reference workbook).
+- **ICOSUS** (suspended solids) `= −0.02 + 0.003·SST`.
+- All indices and sub-indices are **clamped to 0–1** (the index scale):
+  if the raw value falls outside, the extreme is shown and «(recortado)» is
+  added. Within range the workbook is reproduced as is (e.g. ICOSUS 0.265 with
+  TSS 95).
+- **Classification** (higher = worse): 0–0.2 very good, 0.2–0.4 good,
+  0.4–0.6 fair, 0.6–0.8 poor, 0.8–1 very poor.
 
-Validado contra la hoja `9.1.A_MaLUNA_3` del libro modelo (The surface-water point The surface-water point).
-El libro recorta el ICOSUS a 0–1 en la hoja de escorrentía pero no en la de
-The surface-water point; la app recorta siempre (ver arriba).
+Validated against the `9.1.A_…_3` surface-water sheet of the reference workbook.
+The workbook clamps ICOSUS to 0–1 in the runoff sheet but not in the
+surface-water one; the app always clamps (see above).
 
 ### ICA (IDEAM)
 
-Índice de calidad del agua en **corrientes superficiales** (aguas de escorrentía
-del relleno), con **un valor por muestra**. Cinco variables, peso 0,20 cada una,
-`ICA = 0,20·(IOD + ISST + IDQO + ICE + IpH)`:
+Water quality index for **surface streams** (runoff water from the landfill),
+with **one value per sample**. Five variables, weight 0.20 each,
+`ICA = 0.20·(IOD + ISST + IDQO + ICE + IpH)`:
 
-- **IOD** `= 0,01·PSOD` (si `PSOD ≤ 100`; si no `2 − 0,01·PSOD`), con
+- **IOD** `= 0.01·PSOD` (if `PSOD ≤ 100`; otherwise `2 − 0.01·PSOD`), with
   `PSOD = OD·100/Cp`.
-- **ISST** `= 1 − (−0,02 + 0,003·SST)`; `SST ≤ 4,5 → 1`; `SST ≥ 320 → 0`.
-- **IDQO**: ≤20 → 0,91; ≤25 → 0,71; ≤40 → 0,51; ≤80 → 0,26; >80 → 0,125.
-- **ICE** `= 1 − 10^(−3,26 + 1,34·log10(CE))`.
-- **IpH**: <4 → 0,1; 4–7 → `0,02628419·e^(0,520025·pH)`; 7–8 → 1;
-  8–11 → `e^((pH−8)·(−0,5187742))`; >11 → 0,1.
-- **Clasificación** (más alto = mejor): 0,91–1 bueno, 0,71–0,90 aceptable,
-  0,51–0,70 regular, 0,26–0,50 malo, 0–0,25 muy malo.
+- **ISST** `= 1 − (−0.02 + 0.003·SST)`; `SST ≤ 4.5 → 1`; `SST ≥ 320 → 0`.
+- **IDQO**: ≤20 → 0.91; ≤25 → 0.71; ≤40 → 0.51; ≤80 → 0.26; >80 → 0.125.
+- **ICE** `= 1 − 10^(−3.26 + 1.34·log10(CE))`.
+- **IpH**: <4 → 0.1; 4–7 → `0.02628419·e^(0.520025·pH)`; 7–8 → 1;
+  8–11 → `e^((pH−8)·(−0.5187742))`; >11 → 0.1.
+- **Classification** (higher = better): 0.91–1 good, 0.71–0.90 acceptable,
+  0.51–0.70 fair, 0.26–0.50 bad, 0–0.25 very bad.
 
-Fórmulas de la **hoja metodológica oficial del IDEAM** (ICA v1.4); el Anexo 4
-las traía mal en pH y en la conductividad (−3,24 en vez de −3,26). El **Cp**
-(oxígeno de saturación) no lo define el IDEAM; de momento se usa la constante
-**8 mg/L**, como el ICOMO. Los subíndices también se recortan a 0–1 con la marca
-«(recortado)».
+Formulas from the **official IDEAM methodology sheet** (ICA v1.4); Annex 4 had
+them wrong for pH and for conductivity (−3.24 instead of −3.26). The **Cp**
+(saturation oxygen) is not defined by IDEAM; for now the constant **8 mg/L** is
+used, as in ICOMO. The sub-indices are also clamped to 0–1 with the
+«(recortado)» mark.
 
-En los informes de escorrentía el **oxígeno disuelto, la conductividad y el pH
-vienen como "información de campo"** en el texto, no como filas de la tabla. El
-extractor (`field_measurements`) los lee de esa línea y los añade como filas si
-no están ya como variable, para que el ICA (y cualquier perfil) los vea.
+In runoff reports, **dissolved oxygen, conductivity and pH come as "field
+information"** in the text, not as table rows. The extractor
+(`field_measurements`) reads them from that line and adds them as rows if they
+are not already a variable, so that ICA (and any profile) sees them.
 
-### Como el libro modelo: un solo grupo, orden y color
+### Like the reference workbook: one group, order and colour
 
-- **Variantes de encabezado**: el laboratorio entrega el mismo tipo de tabla
-  con dos juegos de nombres (`VARIABLE`/`MÉTODO`/`TECNICA` y
-  `DESCRIPCIÓN`/`MÉTODO REFERENCIA`/`MÉTODO ANALÍTICO`, este último en los
-  pozos The reference sample). `canonical_header` los trata como el mismo tipo, así que los
-  pozos del relleno y los The reference sample van en **una sola matriz y un solo índice**,
-  como en las hojas `BC_WQI` y `CCME WQI` del libro. Solo vale el encabezado
-  completo; la hoja de cada informe conserva sus nombres originales.
-- **Parámetros en orden alfabético** en las matrices de los índices (sin
-  contar `**`, tildes ni mayúsculas).
-- **Pozos The reference sample en verde claro** y, por defecto, después de los demás. Se
-  reconocen por el texto `The reference sample` en `Referencia Cliente` o en el nombre del
-  archivo (`TINTED_SAMPLES`).
+- **Header variants**: the laboratory delivers the same table type
+  with two sets of names (`VARIABLE`/`MÉTODO`/`TECNICA` and
+  `DESCRIPCIÓN`/`MÉTODO REFERENCIA`/`MÉTODO ANALÍTICO`, the latter in the second
+  well set). `canonical_header` treats them as the same type, so the landfill
+  wells and the second well set go into **a single matrix and a single index**,
+  as in the `BC_WQI` and `CCME WQI` sheets of the workbook. Only the full header
+  counts; each report's sheet keeps its original names.
+- **Parameters in alphabetical order** in the index matrices (not counting
+  `**`, accents or upper case).
+- **Second well set in light green** and, by default, after the others. They are
+  recognised by a marker text in `Referencia Cliente` or in the file name
+  (`TINTED_SAMPLES`).
 
-### Resultados «menor que» por encima del límite
+### "Less than" results above the limit
 
-Un `<0,50` frente a un límite de 0,2 no dice si el agua cumple: el laboratorio
-no mide tan bajo. Es **no concluyente**: **no entra en el cálculo del índice**
-(ni como ensayo realizado ni como incumplimiento) y **se señala**: la celda va
-en naranja en la app y en el Excel, con una nota al pie de la tabla. Además, el
-índice añade un bloque **«Resultados no concluyentes (no cuentan en el
-índice)»** con el parámetro, el límite de detección reportado, el límite legal,
-cuántas mediciones son y en qué muestras. El título y la nota al pie explican el
-criterio. Un `<X` con `X` **por debajo** del límite legal sí es concluyente
-(cumple) y cuenta como un ensayo normal.
+A `<0,50` against a limit of 0.2 does not say whether the water complies: the
+laboratory does not measure that low. It is **inconclusive**: it **does not enter
+the index calculation** (neither as a test performed nor as non-compliance) and
+**it is flagged**: the cell is orange in the app and in Excel, with a footnote
+below the table. In addition, the index adds a block **«Resultados no
+concluyentes (no cuentan en el índice)»** with the parameter, the reported
+detection limit, the legal limit, how many measurements there are and in which
+samples. The title and the footnote explain the criterion. An `<X` with `X`
+**below** the legal limit is conclusive (it complies) and counts as a normal
+test.
 
-### Mediciones de otro informe para la misma muestra
+### Measurements from another report for the same sample
 
-Algunos parámetros los mide otro laboratorio en un informe aparte (el
-molibdeno). Ese informe titula la columna del resultado con la muestra
-(`…Pozo 1/Código: 441542`): al extraerlo, la columna queda como `Resultado` y
-la muestra pasa a los metadatos (`Referencia Cliente`, `Código Muestra`), de
-modo que todos esos informes forman un solo tipo de tabla.
+Some parameters are measured by another laboratory in a separate report
+(molybdenum). That report titles the result column with the sample
+(`…Pozo 1/Código: 441542`): when extracted, the column becomes `Resultado` and
+the sample moves to the metadata (`Referencia Cliente`, `Código Muestra`), so
+that all those reports form a single table type.
 
-Al armar una matriz, `supplement_values` busca en los demás tipos de tabla
-filas con el mismo `Código Muestra` y la app las pasa al perfil
-(`params.supplement`). Solo **llenan celdas vacías**: nunca reemplazan un valor
-del informe principal, y un valor corregido a mano gana sobre ellas. Ocultar el
-grupo de molibdeno solo evita generar su propia hoja; sus mediciones siguen
-disponibles para los índices. Sí se respetan los informes y filas que se oculten
-individualmente como datos de entrada.
+When building a matrix, `supplement_values` looks in the other table types for
+rows with the same `Código Muestra` and the app passes them to the profile
+(`params.supplement`). They only **fill empty cells**: they never replace a value
+from the main report, and a hand-corrected value wins over them. Hiding the
+molybdenum group only prevents its own sheet from being generated; its
+measurements remain available for the indices. Reports and rows hidden
+individually as input data are respected.
 
-### Valores escritos a mano
+### Hand-written values
 
-Los perfiles de matriz (el `pivote`, los dos WQI y los índices ICOMO, ICOSUS e
-ICA) admiten valores que no salen del PDF. Se guardan **en el proyecto** y son de
-dos clases:
+The matrix profiles (the `pivote`, the two WQIs and the ICOMO, ICOSUS and
+ICA indices) accept values that do not come from the PDF. They are stored **in
+the project** and are of two kinds:
 
-- **Corrección de una celda** (doble clic): arregla un valor mal leído. Se
-  aplica a las tablas del informe al abrir el proyecto, así que la hoja del
-  informe, la lista, la matriz y el índice muestran el mismo número.
-- **Llenar una fila** sin dato (p. ej. Molibdeno, que mide otro laboratorio):
-  vale para las muestras que había al escribirlo. Las que llegan después quedan
-  vacías y la app lo avisa. No va a la hoja del informe: no está en ese PDF.
+- **Correction of a cell** (double click): fixes a badly read value. It is
+  applied to the report tables when the project is opened, so the report sheet,
+  the list, the matrix and the index show the same number.
+- **Filling a row** with no data (e.g. Molybdenum, measured by another
+  laboratory): it applies to the samples that existed when it was written. Those
+  that arrive later stay empty and the app warns about it. It does not go to the
+  report sheet: it is not in that PDF.
 
-Los límites sin dato se listan al final de la primera tabla **solo en la
-app**; en el Excel no se distingue lo escrito a mano.
+Limits without data are listed at the end of the first table **in the app
+only**; in Excel hand-written values are not distinguished.
 
-## 7. Proyectos (acumulación en el tiempo)
+## 7. Projects (accumulation over time)
 
-Cada proyecto vive en `<app_data>/projects/<id>/`:
+Each project lives in `<app_data>/projects/<id>/`:
 
-- `project.json`: id, nombre, ruta del `.xlsx` de salida, fechas.
-- `sources/`: **copia** de los PDF (no se depende de los originales).
-- `cache.json`: `version` + huella de ajustes + hash por fuente + tablas de
-  **todas** las fuentes. La deduplicación se aplica al leer, y una fuente que
-  no se pudo leer queda anotada con su motivo en vez de bloquear el proyecto.
-- `manual.json`: valores escritos a mano, por tipo de tabla.
-- `selection.json`: lo que se desmarcó (tablas, consolidados y filas), con
-  claves que no dependen de la posición.
+- `project.json`: id, name, path of the output `.xlsx`, dates.
+- `sources/`: **copy** of the PDFs (the originals are not relied on).
+- `cache.json`: `version` + settings fingerprint + hash per source + tables of
+  **all** the sources. Deduplication is applied on read, and a source that could
+  not be read is recorded with its reason instead of blocking the project.
+- `manual.json`: hand-written values, per table type.
+- `selection.json`: what was unchecked (tables, consolidated groups and rows),
+  with keys that do not depend on position.
 
-Operaciones:
+Operations:
 
-- **Añadir lote**: copia los PDF, re-extrae solo lo nuevo o cambiado, deduplica
-  por `Código Muestra` **y tipo de tabla** (gana el último; el informe de otro
-  laboratorio para la misma muestra no es un duplicado) y guarda el cache. Los que no aportan
-  tablas (ilegibles, duplicados, sin tablas) quedan en la lista con su motivo.
-- **Quitar informe**: borra la copia y reconstruye el cache.
-- **Borrar proyecto**: elimina toda la carpeta; el `.xlsx` no se toca.
-- **Export**: regenera el libro completo desde lo acumulado (a un temporal que
-  reemplaza al anterior) y deja el `.xlsx` de **solo lectura** (editar obliga a
-  guardar como copia).
+- **Añadir lote**: copies the PDFs, re-extracts only what is new or changed,
+  deduplicates by `Código Muestra` **and table type** (the last one wins; the
+  report from another laboratory for the same sample is not a duplicate) and
+  saves the cache. Those that contribute no tables (unreadable, duplicates, no
+  tables) stay in the list with their reason.
+- **Quitar informe**: deletes the copy and rebuilds the cache.
+- **Borrar proyecto**: removes the whole folder; the `.xlsx` is not touched.
+- **Export**: regenerates the whole workbook from the accumulated data (into a
+  temporary file that replaces the previous one) and leaves the `.xlsx`
+  **read-only** (editing forces saving a copy).
 
-La huella del cache solo incluye los ajustes que cambian las tablas extraídas;
-los de vista (números, metadatos, filtro de resultados) no obligan a re-extraer.
+The cache fingerprint only includes the settings that change the extracted
+tables; the view ones (numbers, metadata, results filter) do not force a
+re-extraction.
 
-La configuración (columnas, perfiles, ajustes) es **global**, compartida entre
-proyectos; ver §10. Hoy cada informe (p. ej. un trimestre) es un proyecto; el
-informe anual está pendiente (ver backlog).
+The configuration (columns, profiles, settings) is **global**, shared between
+projects; see §10. Today each report (e.g. a quarter) is a project; the annual
+report is pending (see backlog).
 
-## 8. Exportación a Excel
+## 8. Export to Excel
 
-- Modos: **una hoja por informe** y/o **hojas consolidadas** (o un archivo con
-  ambas, o **dos archivos separados**).
-- Un grupo consolidado puede producir varias hojas (p. ej. BC WQI y CCME WQI).
-  El usuario elige cuáles incluir y puede previsualizar cada salida.
-- Con **una sola hoja** (`compose`), las salidas del grupo se apilan en una
-  misma hoja (matriz + índices), como el libro modelo; en la interfaz es la
-  casilla «Una sola hoja (matriz + índices)». El bloque-matriz que comparten las
-  salidas se escribe **una sola vez** (`dedup_key`).
-- Hoja `Indice` con la lista de hojas.
-- Tres filas en blanco entre una tabla y la siguiente dentro de una hoja.
-- Formato de las hojas de bloques: margen superior/izquierdo, cabeceras en
-  negrita con fondo, primera columna (etiquetas) en negrita, **amarillo** para
-  la columna de límite, **rojo** para los valores que superan el límite y
-  **naranja** para los «menor que» no concluyentes (fuera del cálculo) y
-  **verde claro** para las columnas de los pozos The reference sample.
+- Modes: **one sheet per report** and/or **consolidated sheets** (or a file with
+  both, or **two separate files**).
+- A consolidated group can produce several sheets (e.g. BC WQI and CCME WQI).
+  The user chooses which ones to include and can preview each output.
+- With **a single sheet** (`compose`), the group's outputs are stacked in the
+  same sheet (matrix + indices), like the reference workbook; in the interface
+  it is the «Una sola hoja (matriz + índices)» checkbox. The matrix block shared
+  by the outputs is written **only once** (`dedup_key`).
+- `Indice` sheet with the list of sheets.
+- Three blank rows between one table and the next within a sheet.
+- Format of the block sheets: top/left margin, headers in
+  bold with a background, first column (labels) in bold, **yellow** for
+  the limit column, **red** for values above the limit and
+  **orange** for the inconclusive "less than" (outside the calculation) and
+  **light green** for the columns of the second well set.
 
-## 9. Interfaz
+## 9. Interface
 
-- **Proyectos**: lista, crear (nombre + ruta `.xlsx`), abrir, eliminar.
-- **Añadir lote**: elegir/arrastrar PDF; avisa de los que ya estaban (no se
-  reanalizan).
-- **Revisión**: dos vistas —*Por archivo* y *Consolidado*— con estado de
-  selección independiente. La lista de consolidados se agrupa por **programa**.
-- **Vista previa**: tabla larga (perfil `default`) o matriz/informe
-  (`MatrixTable`) con orden por claves y arrastre. En las matrices, doble clic
-  en un valor lo corrige; las celdas escritas a mano llevan un borde azul y la
-  nota bajo el nombre del parámetro dice qué se escribió, con su "Quitar".
-- **Números con punto decimal**: casilla por tipo de tabla para los informes
-  que escriben `0.5`; se convierten a coma al leerlos.
-- Selector de **Tamaño** para agrandar la interfaz.
+- **Proyectos**: list, create (name + `.xlsx` path), open, delete.
+- **Añadir lote**: choose/drag PDFs; it warns about the ones that were already
+  there (they are not re-analysed).
+- **Revisión**: two views —*Por archivo* and *Consolidado*— with independent
+  selection state. The consolidated list is grouped by **program**.
+- **Vista previa**: long table (`default` profile) or matrix/report
+  (`MatrixTable`) with key ordering and dragging. In matrices, double click
+  on a value corrects it; hand-written cells carry a blue border and the
+  note under the parameter name says what was written, with its "Quitar".
+- **Numbers with decimal point**: checkbox per table type for the reports
+  that write `0.5`; they are converted to a comma when read.
+- **Tamaño** selector to enlarge the interface.
 
-## 10. Persistencia
+## 10. Persistence
 
-- `<app_data>/settings.json`: lo compartido por todos los proyectos (ajustes de
-  extracción, escala, modo de exportación y configuración por firma). La
-  primera vez se migra lo que hubiera en `localStorage`.
-- `<app_data>/projects/<id>/`: lo propio de cada proyecto (fuentes, cache,
-  metadata, valores a mano y lo desmarcado).
+- `<app_data>/settings.json`: what is shared by all projects (extraction
+  settings, scale, export mode and configuration per signature). The
+  first time, whatever was in `localStorage` is migrated.
+- `<app_data>/projects/<id>/`: what belongs to each project (sources, cache,
+  metadata, hand-written values and what was unchecked).
 
-Regla: en `settings.json` solo van **ajustes**; los datos van al proyecto.
+Rule: `settings.json` only holds **settings**; data goes to the project.
 
-## 11. Extensiones y roadmap
+## 11. Extensions and roadmap
 
-- **Informe anual** que reúna los proyectos trimestrales (por definir).
-- Otros cálculos derivados (sumas/medias, umbrales, conteos).
-- **Composición lado a lado** de varios **grupos** distintos en una hoja
-  (`9.2_AGUA SUBT_3`, `9.3A`); la composición de las salidas de un mismo grupo ya
-  existe (`compose`).
-- Hojas **catálogo/cronograma** (`X_1`/`X_2`) desde el Decreto 1076.
-- **Editor de `params`** y de **reglas de programa**.
-- Más perfiles por programa a medida que lleguen informes de muestra.
+- **Annual report** that gathers the quarterly projects (to be defined).
+- Other derived calculations (sums/averages, thresholds, counts).
+- **Side-by-side composition** of several different **groups** in one sheet
+  (`9.2_AGUA SUBT_3`, `9.3A`); the composition of outputs of the same group
+  already exists (`compose`).
+- **Catalogue/schedule** sheets (`X_1`/`X_2`) from Decreto 1076.
+- **Editor of `params`** and of **program rules**.
+- More profiles per program as sample reports arrive.
 
-## 12. Decisiones
+## 12. Decisions
 
-- [ADR 0001 — Proyectos acumulativos](./decisiones/0001-proyectos-acumulativos.md).
+- [ADR 0001 — Cumulative projects](./decisiones/0001-proyectos-acumulativos.md).
 
-## Glosario
+## Glossary
 
-- **Firma**: clave de un tipo de tabla = encabezado normalizado + programa.
-- **Programa**: clasificación de la muestra (agua subterránea, superficial…).
-- **Bloque**: una tabla dentro de una hoja consolidada.
-- **Perfil**: cómo se construye la hoja consolidada de un tipo de tabla.
+- **Signature**: key of a table type = normalised header + program.
+- **Program**: classification of the sample (groundwater, surface water…).
+- **Block**: a table inside a consolidated sheet.
+- **Profile**: how the consolidated sheet of a table type is built.

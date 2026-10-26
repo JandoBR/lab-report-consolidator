@@ -1,19 +1,19 @@
-//! Índices de contaminación de aguas superficiales (ICOMO, ICOSUS e ICA).
+//! Surface water pollution indices (ICOMO, ICOSUS and ICA).
 
 use super::limits::{fmt4, limit_key, parse_measurement};
 use super::*;
 
-/// Nombres con los que el laboratorio puede reportar cada variable.
+/// Names under which the laboratory may report each variable.
 pub(crate) const DBO5_NAMES: &[&str] = &["DBO5", "DEMANDA BIOQUIMICA DE OXIGENO"];
 pub(crate) const COLIFORMES_TOTALES_NAMES: &[&str] = &["COLIFORMES TOTALES", "COLI TOTALES"];
 pub(crate) const OXIGENO_DISUELTO_NAMES: &[&str] = &["OXIGENO DISUELTO"];
 pub(crate) const SST_NAMES: &[&str] = &["SOLIDOS SUSPENDIDOS TOTALES", "SST"];
 
-/// Oxígeno de saturación (mg/L) que usa el libro modelo para el % de
-/// saturación del ICOMO.
+/// Saturation oxygen (mg/L) that the model workbook uses for the ICOMO
+/// saturation percentage.
 pub(crate) const RV_OXYGEN_SATURATION: f64 = 8.0;
 
-/// Clasificación de los índices de Ramírez & Viña (más alto = peor).
+/// Classification of the Ramírez & Viña indices (higher = worse).
 pub(crate) fn rv_rating(index: f64) -> &'static str {
     if index >= 0.8 {
         "PÉSIMA"
@@ -28,7 +28,7 @@ pub(crate) fn rv_rating(index: f64) -> &'static str {
     }
 }
 
-/// La fila de la matriz cuyo parámetro coincide con alguno de `names`.
+/// The matrix row whose parameter matches one of `names`.
 pub(crate) fn matrix_row<'a>(block: &'a ProfileBlock, names: &[&str]) -> Option<&'a Vec<String>> {
     block.rows.iter().find(|row| {
         let key = limit_key(row.first().map(String::as_str).unwrap_or(""));
@@ -36,12 +36,12 @@ pub(crate) fn matrix_row<'a>(block: &'a ProfileBlock, names: &[&str]) -> Option<
     })
 }
 
-/// El valor de una fila de la matriz en una columna (una muestra).
+/// The value of a matrix row in one column (one sample).
 pub(crate) fn matrix_cell(row: Option<&Vec<String>>, column: usize) -> Option<f64> {
     parse_measurement(row?.get(column)?)
 }
 
-/// Una fila de la matriz a partir de valores calculados (columna 0 = rótulo).
+/// A matrix row built from calculated values (column 0 = label).
 pub(crate) fn number_row(label: &str, values: &[Option<f64>]) -> Vec<String> {
     let mut row = vec![label.to_string()];
     row.extend(
@@ -53,15 +53,15 @@ pub(crate) fn number_row(label: &str, values: &[Option<f64>]) -> Vec<String> {
     row
 }
 
-/// Una fila de la matriz a partir de textos (p. ej. la clasificación).
+/// A matrix row built from texts (e.g. the classification).
 pub(crate) fn rating_row(label: &str, values: &[String]) -> Vec<String> {
     let mut row = vec![label.to_string()];
     row.extend(values.iter().skip(1).cloned());
     row
 }
 
-/// Recorta un índice de contaminación al rango 0–1. Devuelve el valor y si
-/// hubo que recortarlo.
+/// Clamps a pollution index to the 0–1 range. Returns the value and whether it
+/// had to be clamped.
 pub(crate) fn clamp_unit(value: f64) -> (f64, bool) {
     if value < 0.0 {
         (0.0, true)
@@ -72,7 +72,7 @@ pub(crate) fn clamp_unit(value: f64) -> (f64, bool) {
     }
 }
 
-/// Una fila de índices (recortados a 0–1), marcando los que se recortaron.
+/// An index row (clamped to 0–1), marking the ones that were clamped.
 pub(crate) fn index_row(label: &str, values: &[Option<(f64, bool)>]) -> Vec<String> {
     let mut row = vec![label.to_string()];
     row.extend(values.iter().skip(1).map(|value| match value {
@@ -175,12 +175,12 @@ pub(crate) fn icomo_profile(
         accent_rows: Vec::new(),
         dedup_key: None,
     };
-    // El valor del índice se destaca en dorado, como el libro modelo.
+    // The index value is highlighted in gold, as in the model workbook.
     if let Some(row) = index_block.rows.iter().position(|r| r[0] == "Indice ICOMO") {
         index_block.accent_rows = vec![row];
     }
-    // El informe del índice trae delante la matriz completa (como BC WQI); al
-    // componer varias salidas, esa matriz se escribe una sola vez.
+    // The index report carries the full matrix up front (like BC WQI); when
+    // composing several outputs, that matrix is written only once.
     vec![matrix, index_block]
 }
 
@@ -244,8 +244,8 @@ pub(crate) fn icosus_profile(
 }
 
 // ---------------------------------------------------------------------------
-// Perfil `ica`: Índice de Calidad del Agua en corrientes superficiales (IDEAM).
-// Un valor por muestra, sobre cinco variables (peso 0,20 cada una).
+// `ica` profile: Water Quality Index for surface streams (IDEAM).
+// One value per sample, over five variables (weight 0.20 each).
 // ---------------------------------------------------------------------------
 
 pub(crate) const OD_NAMES: &[&str] = &["OXIGENO DISUELTO"];
@@ -253,11 +253,11 @@ pub(crate) const DQO_NAMES: &[&str] = &["DQO", "DEMANDA QUIMICA DE OXIGENO"];
 pub(crate) const CE_NAMES: &[&str] = &["CONDUCTIVIDAD", "CONDUCTIVIDAD ELECTRICA"];
 pub(crate) const PH_NAMES: &[&str] = &["pH", "POTENCIAL DE HIDROGENO"];
 
-/// Concentración de oxígeno de saturación (mg/L). El IDEAM la define por
-/// temperatura y presión, pero no da la fórmula; de momento, constante 8.
+/// Saturation oxygen concentration (mg/L). IDEAM defines it by temperature and
+/// pressure but does not give the formula; for now, the constant 8.
 pub(crate) const ICA_OXYGEN_SATURATION: f64 = 8.0;
 
-/// Clasificación del ICA (más alto = mejor).
+/// ICA classification (higher = better).
 pub(crate) fn ica_rating(index: f64) -> &'static str {
     if index >= 0.91 {
         "BUENO"
@@ -272,7 +272,7 @@ pub(crate) fn ica_rating(index: f64) -> &'static str {
     }
 }
 
-/// Subíndice de oxígeno disuelto (IDEAM).
+/// Dissolved oxygen subindex (IDEAM).
 pub(crate) fn ica_iod(od: f64) -> (f64, bool) {
     let psod = od * 100.0 / ICA_OXYGEN_SATURATION;
     clamp_unit(if psod > 100.0 {
@@ -282,7 +282,7 @@ pub(crate) fn ica_iod(od: f64) -> (f64, bool) {
     })
 }
 
-/// Subíndice de sólidos suspendidos totales (IDEAM).
+/// Total suspended solids subindex (IDEAM).
 pub(crate) fn ica_isst(sst: f64) -> (f64, bool) {
     if sst <= 4.5 {
         return (1.0, false);
@@ -293,7 +293,7 @@ pub(crate) fn ica_isst(sst: f64) -> (f64, bool) {
     clamp_unit(1.0 - (-0.02 + 0.003 * sst))
 }
 
-/// Subíndice de demanda química de oxígeno (IDEAM).
+/// Chemical oxygen demand subindex (IDEAM).
 pub(crate) fn ica_idqo(dqo: f64) -> (f64, bool) {
     let value = if dqo <= 20.0 {
         0.91
@@ -309,7 +309,8 @@ pub(crate) fn ica_idqo(dqo: f64) -> (f64, bool) {
     clamp_unit(value)
 }
 
-/// Subíndice de conductividad eléctrica (IDEAM). `None` si no hay dato válido.
+/// Electrical conductivity subindex (IDEAM). `None` if there is no valid data
+/// point.
 pub(crate) fn ica_ice(ce: f64) -> Option<(f64, bool)> {
     if ce <= 0.0 {
         return None;
@@ -318,10 +319,10 @@ pub(crate) fn ica_ice(ce: f64) -> Option<(f64, bool)> {
     Some(clamp_unit(value))
 }
 
-/// Subíndice de pH (IDEAM).
+/// pH subindex (IDEAM).
 pub(crate) fn ica_iph(ph: f64) -> (f64, bool) {
-    // El tramo de 4 a 7 es abierto por arriba: con pH exactamente 7 el valor es
-    // 1 (no 1,0016, que se marcaría «recortado»).
+    // The 4 to 7 range is open at the top: with pH exactly 7 the value is 1
+    // (not 1,0016, which would be flagged as «clamped»).
     let value = if ph < 4.0 {
         0.1
     } else if ph < 7.0 {

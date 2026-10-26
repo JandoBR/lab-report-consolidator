@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-/// Botón de las pestañas de vista (consolidado / por archivo).
+/// Button of the view tabs (consolidated / per file).
 export function ViewButton({
   active,
   onClick,

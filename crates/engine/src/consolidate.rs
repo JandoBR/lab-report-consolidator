@@ -3,12 +3,12 @@ use std::collections::HashMap;
 use crate::models::{header_signature, normalize_text, GroupEntry, Table, TableGroup};
 use crate::settings::{ExtractionSettings, GroupRule};
 
-/// Marca que separa, dentro de la firma de grupo, el programa asignado.
+/// Marker that separates the assigned program inside the group signature.
 pub const PROGRAM_SEPARATOR: &str = "#prog:";
 
-/// Encabezados distintos con que un laboratorio entrega el **mismo** tipo de
-/// tabla (variante → nombre habitual). Solo vale el encabezado completo: una
-/// columna `DESCRIPCIÓN` suelta en otra tabla no se toca.
+/// Different headers under which a laboratory delivers the **same** kind of
+/// table (variant → usual name). Only the full header counts: a lone
+/// `DESCRIPCIÓN` column in another table is left alone.
 const HEADER_VARIANTS: &[(&[&str], &[&str])] = &[(
     &[
         "ACREDITACIÓN",
@@ -28,8 +28,8 @@ const HEADER_VARIANTS: &[(&[&str], &[&str])] = &[(
     ],
 )];
 
-/// Si `header` es una variante conocida de otro encabezado, devuelve el
-/// habitual (mismas columnas, en el mismo orden, con otros nombres).
+/// If `header` is a known variant of another header, returns the usual one
+/// (same columns, in the same order, with other names).
 pub fn canonical_header(header: &[String]) -> Option<Vec<String>> {
     let signature = header_signature(header, true);
     HEADER_VARIANTS.iter().find_map(|(variant, usual)| {
@@ -39,9 +39,9 @@ pub fn canonical_header(header: &[String]) -> Option<Vec<String>> {
     })
 }
 
-/// Etiqueta de programa de una muestra, según las reglas de `rules`. Se busca en
-/// `Referencia Cliente` y en el nombre del archivo. Devuelve `""` si ninguna
-/// regla coincide (en cuyo caso el grupo no se separa por programa).
+/// Program label of a sample, according to the `rules`. It is looked up in
+/// `Referencia Cliente` and in the file name. Returns `""` if no rule matches
+/// (in which case the group is not split by program).
 pub fn program_for(source: &str, metadata: &[(String, String)], rules: &[GroupRule]) -> String {
     if rules.is_empty() {
         return String::new();
@@ -61,8 +61,8 @@ pub fn program_for(source: &str, metadata: &[(String, String)], rules: &[GroupRu
     String::new()
 }
 
-/// Programa asignado a una firma de grupo (el token `#prog:<programa>`), si lo
-/// hay. Sirve para agrupar/etiquetar en la interfaz.
+/// Program assigned to a group signature (the `#prog:<program>` token), if
+/// there is one. Used to group/label in the interface.
 pub fn program_of_signature(signature: &[String]) -> Option<String> {
     signature.iter().find_map(|part| {
         part.strip_prefix(PROGRAM_SEPARATOR)
@@ -71,9 +71,9 @@ pub fn program_of_signature(signature: &[String]) -> Option<String> {
     })
 }
 
-/// Firma de grupo: el encabezado normalizado (el habitual, si llegó una
-/// variante) más el programa, si lo hay. Así dos tablas con el mismo encabezado
-/// pero de programas distintos no se fusionan.
+/// Group signature: the normalized header (the usual one, if a variant
+/// arrived) plus the program, if there is one. That way two tables with the
+/// same header but from different programs are not merged.
 pub fn group_signature(
     header: &[String],
     program: &str,
@@ -104,8 +104,8 @@ pub fn consolidate(tables: &[Table], settings: &ExtractionSettings) -> Vec<Table
             None => {
                 groups.push(TableGroup {
                     signature: key.clone(),
-                    // Con el encabezado habitual, la hoja y la configuración
-                    // no dependen de qué informe llegó primero.
+                    // With the usual header, the sheet and the configuration
+                    // do not depend on which report arrived first.
                     header: canonical_header(&table.header).unwrap_or_else(|| table.header.clone()),
                     metadata_keys: Vec::new(),
                     is_result: table.is_result,
@@ -143,10 +143,10 @@ pub fn consolidate(tables: &[Table], settings: &ExtractionSettings) -> Vec<Table
     groups
 }
 
-/// Combina, dentro de un mismo documento, las tablas que comparten encabezado
-/// (por ejemplo, una tabla que se parte en varias páginas). La firma incluye el
-/// programa: dos tablas con el mismo encabezado pero de programas distintos
-/// (otra `Referencia Cliente`) no se funden.
+/// Merges, within the same document, the tables that share a header (for
+/// example, a table that is split across several pages). The signature includes
+/// the program: two tables with the same header but from different programs
+/// (another `Referencia Cliente`) are not merged.
 pub fn merge_by_signature(tables: &[Table], settings: &ExtractionSettings) -> Vec<Table> {
     if !settings.merge_same_headers {
         return tables.to_vec();
@@ -223,7 +223,7 @@ mod tests {
         let tables = vec![
             table("a.pdf", &variant, "Pozo 1 Reference"),
             table("b.pdf", &usual, "Pozo 1"),
-            // Una columna suelta con el mismo nombre no cambia de tipo.
+            // A lone column with the same name does not change the type.
             table("c.pdf", &["Serial", "Descripción"], "Pozo 1"),
         ];
         let groups = consolidate(&tables, &settings);

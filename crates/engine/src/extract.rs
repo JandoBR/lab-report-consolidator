@@ -10,21 +10,21 @@ use crate::settings::ExtractionSettings;
 
 const RUNNING_HEADER_MIN_PAGES: usize = 3;
 
-/// Una tabla tal como sale del PDF, antes de aplicar los ajustes de proceso.
+/// A table as it comes out of the PDF, before the processing settings are applied.
 #[derive(Debug, Clone)]
 pub struct RawTable {
     pub page: usize,
     pub rows: Vec<Vec<String>>,
 }
 
-/// Todas las tablas crudas de un documento.
+/// All the raw tables of a document.
 #[derive(Debug, Clone)]
 pub struct RawDocument {
     pub source: String,
     pub page_count: usize,
     pub tables: Vec<RawTable>,
-    /// Texto de todas las páginas: sirve para leer lo que el informe trae
-    /// fuera de las tablas (p. ej. la "información de campo").
+    /// Text of all pages: used to read what the report carries outside the
+    /// tables (e.g. the "información de campo").
     pub text: String,
 }
 
@@ -38,18 +38,18 @@ fn digit_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"\d+").unwrap())
 }
 
-/// Encabezado de columna que en realidad identifica la muestra
+/// Column header that actually identifies the sample
 /// (`Sample 1/Código: 441542`).
 fn sample_header_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"(?i)^(.*?)[\s/,;:\-]*c[oó]digo\s*:?\s*(\d{3,})$").unwrap())
 }
 
-/// Algunos laboratorios titulan la columna del resultado con la muestra en vez
-/// de "Resultado". Se deja como `Resultado` y la muestra pasa a los metadatos
-/// (`Referencia Cliente` y `Código Muestra`), como en los demás informes: así
-/// los informes de varias muestras caen en un mismo tipo de tabla y se pueden
-/// emparejar por código.
+/// Some laboratories title the result column with the sample instead of
+/// "Resultado". It is left as `Resultado` and the sample goes to the metadata
+/// (`Referencia Cliente` and `Código Muestra`), as in the other reports: that
+/// way multi-sample reports land in the same table type and can be matched by
+/// code.
 fn lift_sample_header(header: &mut [String], metadata: &mut Vec<(String, String)>) {
     if metadata.iter().any(|(key, _)| key == "Código Muestra") {
         return;
@@ -62,8 +62,8 @@ fn lift_sample_header(header: &mut [String], metadata: &mut Vec<(String, String)
             captures[2].to_string(),
         ))
     });
-    // Con varias columnas de muestra (un informe de varias muestras) no hay
-    // una sola a la que atribuir la tabla: se deja como está.
+    // With several sample columns (a multi-sample report) there is no single
+    // one to attribute the table to: it is left as it is.
     let (Some((index, reference, code)), None) = (found.next(), found.next()) else {
         return;
     };
@@ -116,9 +116,9 @@ fn trim_only(value: &str) -> String {
     value.trim().to_string()
 }
 
-/// ¿La fila es de unidades (p. ej. `mg/m3`, `(m/s)`, `%`) y no de datos? La fila
-/// de unidades que sigue a un encabezado de varias líneas no es un dato; se
-/// descarta para que las columnas combinadas se puedan colapsar.
+/// Is the row a units row (e.g. `mg/m3`, `(m/s)`, `%`) rather than data? The
+/// units row that follows a multi-line header is not data; it is dropped so the
+/// merged columns can collapse.
 fn is_units_row(row: &[String]) -> bool {
     let mut units = 0usize;
     for cell in row {
@@ -126,7 +126,7 @@ fn is_units_row(row: &[String]) -> bool {
         if text.is_empty() {
             continue;
         }
-        // Una unidad es corta y trae un símbolo de unidad; un dato no.
+        // A unit is short and carries a unit symbol; a data cell does not.
         let unit_like =
             text.chars().count() <= 8 && (text == "%" || text.contains(['/', '°', '(', ')']));
         if !unit_like {
@@ -137,9 +137,9 @@ fn is_units_row(row: &[String]) -> bool {
     units > 0
 }
 
-/// Combina columnas que provienen de una celda combinada del PDF: la cabecera
-/// está en una columna y el dato en la anterior (con una columna vacía de por
-/// medio). Deja una sola columna, con la cabecera y el dato juntos.
+/// Merges columns that come from a merged cell in the PDF: the header sits in
+/// one column and the data in the previous one (with an empty column in
+/// between). Leaves a single column, with header and data together.
 fn collapse_merged_columns(
     header: Vec<String>,
     rows: Vec<Vec<String>>,
@@ -314,14 +314,14 @@ fn strategy_for(value: &str) -> TableStrategy {
     }
 }
 
-/// Lee todas las tablas crudas de un PDF (sin aplicar ajustes de proceso).
+/// Reads all the raw tables of a PDF (without applying processing settings).
 pub fn extract_raw(path: &Path, table_strategy: &str) -> Result<RawDocument, EngineError> {
     let never = std::sync::atomic::AtomicBool::new(false);
     extract_raw_cancellable(path, table_strategy, &never)
 }
 
-/// Igual que [`extract_raw`] pero revisa `cancel` en cada página para poder
-/// detenerse a mitad de un documento grande.
+/// Same as [`extract_raw`] but checks `cancel` on every page so it can stop
+/// halfway through a large document.
 pub fn extract_raw_cancellable(
     path: &Path,
     table_strategy: &str,
@@ -371,8 +371,8 @@ pub fn extract_raw_cancellable(
     })
 }
 
-/// Devuelve el texto si la fila tiene una única celda con texto (no numérica)
-/// en una tabla de tres o más columnas: fila de título o de sección.
+/// Returns the text if the row has a single cell with text (non-numeric) in a
+/// table of three or more columns: a title or section row.
 fn single_label(row: &[String]) -> Option<String> {
     if row.len() < 3 {
         return None;
@@ -394,16 +394,16 @@ fn field_re() -> &'static Regex {
     })
 }
 
-/// Mediciones que el informe trae como texto fuera de las tablas, en la
+/// Measurements the report carries as text outside the tables, in the
 /// "información de campo" (`pH 8,16, Conductividad 667 µs/cm, Oxigeno Disuelto
-/// 7,36 mg/L, Temperatura 31,0 °C`). Devuelve `(nombre, valor)`.
+/// 7,36 mg/L, Temperatura 31,0 °C`). Returns `(name, value)`.
 fn field_measurements(text: &str) -> Vec<(String, String)> {
     let lower = collapse(text).to_lowercase();
     let Some(position) = lower.find("de campo:") else {
         return Vec::new();
     };
-    // Se corta el mismo texto en que se buscó: `to_lowercase` puede cambiar la
-    // longitud en bytes y un índice sobre otra cadena podría no ser válido.
+    // The same text that was searched is sliced: `to_lowercase` can change the
+    // length in bytes and an index into a different string might not be valid.
     let segment: String = lower[position + "de campo:".len()..]
         .chars()
         .take(400)
@@ -430,7 +430,7 @@ fn field_measurements(text: &str) -> Vec<(String, String)> {
     found
 }
 
-/// Clave de un nombre de variable sin puntuación ni espacios.
+/// Key of a variable name without punctuation or spaces.
 fn variable_key(name: &str) -> String {
     normalize_text(name, true)
         .chars()
@@ -438,9 +438,9 @@ fn variable_key(name: &str) -> String {
         .collect()
 }
 
-/// Añade al primer cuadro de resultados las mediciones de campo que aún no
-/// estén como variable. Así entran a los perfiles (p. ej. el ICA, que usa
-/// oxígeno disuelto, conductividad y pH medidos en campo).
+/// Adds the field measurements that are not yet present as a variable to the
+/// first results table. That way they reach the profiles (e.g. the ICA, which
+/// uses dissolved oxygen, conductivity and pH measured in the field).
 fn add_field_measurements(tables: &mut [Table], text: &str) {
     let fields = field_measurements(text);
     if fields.is_empty() {
@@ -455,9 +455,9 @@ fn add_field_measurements(tables: &mut [Table], text: &str) {
             needles.iter().any(|needle| key.contains(needle))
         })
     };
-    // Igual que el pivote: la variable es la primera columna con nombre y el
-    // resultado, la última (algunos informes titulan esa columna con la
-    // muestra en vez de "Resultado").
+    // Same as the pivot: the variable is the first named column and the
+    // result is the last one (some reports title that column with the sample
+    // instead of "Resultado").
     let variable_col = column(&["variable", "parametro", "descripcion"])
         .or_else(|| table.header.iter().position(|cell| !cell.trim().is_empty()));
     let result_col = column(&["resultado", "valor"]).or_else(|| {
@@ -479,9 +479,9 @@ fn add_field_measurements(tables: &mut [Table], text: &str) {
         .collect();
     for (name, value) in fields {
         let key = variable_key(&name);
-        // Un nombre corto (`pH`) solo coincide exacto: así `pH` no se confunde
-        // con una variable que empiece igual (`PHOSPHORO`). Los nombres largos
-        // sí admiten variantes (`CONDUCTIVIDAD` frente a `CONDUCTIVIDAD
+        // A short name (`pH`) only matches exactly: that way `pH` is not
+        // confused with a variable that starts the same way (`PHOSPHORO`).
+        // Long names do allow variants (`CONDUCTIVIDAD` vs `CONDUCTIVIDAD
         // ELECTRICA`).
         let already = existing
             .iter()
@@ -496,7 +496,7 @@ fn add_field_measurements(tables: &mut [Table], text: &str) {
     }
 }
 
-/// Aplica los ajustes de proceso a las tablas crudas de un documento.
+/// Applies the processing settings to the raw tables of a document.
 pub fn process_raw(document: &RawDocument, settings: &ExtractionSettings) -> Vec<Table> {
     let mut kept: Vec<(usize, Vec<Vec<String>>)> = Vec::new();
     for table in &document.tables {
@@ -526,14 +526,14 @@ pub fn process_raw(document: &RawDocument, settings: &ExtractionSettings) -> Vec
         let mut header: Vec<String> = rows[header_idx].iter().map(|c| collapse(c)).collect();
         let width = header.len();
 
-        // Cabecera de varias filas: la fila inmediatamente superior sólo se usa
-        // para nombrar columnas que quedaron vacías. Si no nombra ninguna, es
-        // metadato (como en los informes de laboratorio).
+        // Multi-row header: the row immediately above is only used to name
+        // columns that ended up empty. If it names none, it is metadata (as in
+        // laboratory reports).
         let mut metadata_end = header_idx;
         if header_idx > 0 {
             let previous = &rows[header_idx - 1];
-            // Si la fila superior contiene un número, es metadato (clave/valor),
-            // no una cabecera.
+            // If the upper row contains a number, it is metadata (key/value),
+            // not a header.
             let previous_has_number = previous.iter().any(|cell| {
                 let text = collapse(cell);
                 !text.is_empty() && is_numeric(&text)
@@ -558,9 +558,9 @@ pub fn process_raw(document: &RawDocument, settings: &ExtractionSettings) -> Vec
         let mut metadata = split_metadata(&rows[..metadata_end]);
 
         let mut data: Vec<Vec<String>> = Vec::new();
-        // La fila de unidades que sigue a un encabezado de varias líneas (p. ej.
-        // `mg/m3` bajo `CH4`) no es un dato: se descarta para que las columnas
-        // combinadas se puedan colapsar y el encabezado quede alineado.
+        // The units row that follows a multi-line header (e.g. `mg/m3` under
+        // `CH4`) is not data: it is dropped so the merged columns can collapse
+        // and the header stays aligned.
         let data_start = if rows
             .get(header_idx + 1)
             .map(|row| is_units_row(row))
@@ -589,8 +589,8 @@ pub fn process_raw(document: &RawDocument, settings: &ExtractionSettings) -> Vec
         lift_sample_header(&mut header, &mut metadata);
         let header_norm: Vec<String> = header.iter().map(|c| normalize_text(c, true)).collect();
 
-        // Sección inicial: última fila de una sola etiqueta antes del encabezado
-        // (p. ej. el título que precede a la primera sección).
+        // Initial section: last single-label row before the header (e.g. the
+        // title that precedes the first section).
         let initial_section = rows[..metadata_end]
             .iter()
             .filter_map(|row| single_label(row))
@@ -603,14 +603,14 @@ pub fn process_raw(document: &RawDocument, settings: &ExtractionSettings) -> Vec
         for row in data {
             let row_norm: Vec<String> = row.iter().map(|c| normalize_text(c, true)).collect();
             if row_norm == header_norm {
-                continue; // cabecera repetida entre secciones
+                continue; // header repeated between sections
             }
             if let Some(label) = single_label(&row) {
                 if seen_data {
                     section = label;
                     switches += 1;
                 }
-                continue; // fila de sección o subcabecera
+                continue; // section or subheader row
             }
             seen_data = true;
             section_rows.push((section.clone(), row));
@@ -677,7 +677,7 @@ mod tests {
             .map(|s| s.to_string())
             .collect();
         assert!(is_units_row(&units));
-        // Una fila de datos (números, nombres largos) no es de unidades.
+        // A data row (numbers, long names) is not a units row.
         let data: Vec<String> = ["CH1", "28,1", "0,0", "130.596,9"]
             .iter()
             .map(|s| s.to_string())
@@ -687,29 +687,22 @@ mod tests {
 
     #[test]
     fn sample_named_result_column_becomes_metadata() {
-        let mut header: Vec<String> = [
-            "Parámetro",
-            "Unidad",
-            "Pozo 2/ Código: 441543",
-        ]
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
+        let mut header: Vec<String> = ["Parámetro", "Unidad", "Pozo 2/ Código: 441543"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
         let mut metadata = Vec::new();
         lift_sample_header(&mut header, &mut metadata);
         assert_eq!(header, vec!["Parámetro", "Unidad", "Resultado"]);
         assert_eq!(
             metadata,
             vec![
-                (
-                    "Referencia Cliente".to_string(),
-                    "Pozo 2".to_string()
-                ),
+                ("Referencia Cliente".to_string(), "Pozo 2".to_string()),
                 ("Código Muestra".to_string(), "441543".to_string()),
             ]
         );
 
-        // Una tabla con una columna por muestra no es de una sola muestra.
+        // A table with one column per sample is not a single-sample one.
         let mut header = vec![
             "Parámetro".to_string(),
             "Pozo 1/Código: 441542".to_string(),
@@ -720,7 +713,7 @@ mod tests {
         assert_eq!(header[1], "Pozo 1/Código: 441542");
         assert!(metadata.is_empty());
 
-        // Un informe que ya trae el código no se toca.
+        // A report that already carries the code is left untouched.
         let mut header = vec!["Código: 123456".to_string()];
         let mut metadata = vec![("Código Muestra".to_string(), "9".to_string())];
         lift_sample_header(&mut header, &mut metadata);
@@ -764,8 +757,8 @@ mod tests {
 
     #[test]
     fn field_measurements_do_not_keep_the_separating_comma() {
-        // Campos separados por comas: el valor no debe arrastrar el separador
-        // (si no, `8,16,` no se lee como número).
+        // Comma-separated fields: the value must not drag the separator along
+        // (otherwise `8,16,` is not read as a number).
         let text = "informacion de campo: pH 8,16, Conductividad 667, \
                     Oxigeno Disuelto 7,36, Temperatura 31,0";
         assert_eq!(
@@ -807,7 +800,7 @@ mod tests {
                     "mg/L".into(),
                     "79,0".into(),
                 ],
-                // Ya trae la conductividad (con otro nombre): no se duplica.
+                // Already carries conductivity (under another name): not duplicated.
                 vec![
                     "IDEAM".into(),
                     "m".into(),
@@ -816,7 +809,7 @@ mod tests {
                     "µS/cm".into(),
                     "667".into(),
                 ],
-                // Una variable que empieza por «PH» no debe impedir el pH.
+                // A variable starting with «PH» must not prevent pH.
                 vec![
                     "IDEAM".into(),
                     "m".into(),
@@ -849,8 +842,8 @@ mod tests {
     #[test]
     fn field_measurements_fall_back_to_the_last_column() {
         use crate::models::Table;
-        // La columna del resultado lleva el nombre de la muestra, no
-        // "Resultado": se usa la última columna, como hace el pivote.
+        // The result column carries the sample name, not "Resultado": the last
+        // column is used, as the pivot does.
         let header: Vec<String> = ["Item", "Parámetro", "Unidad", "Sample / 443723"]
             .iter()
             .map(|s| s.to_string())

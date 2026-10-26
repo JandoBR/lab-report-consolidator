@@ -1,15 +1,15 @@
-//! Perfiles de consolidación.
+//! Consolidation profiles.
 //!
-//! Un perfil determina cómo se construye la hoja consolidada de un tipo de
-//! tabla (una sola hoja, que puede contener varios bloques apilados). Los
-//! perfiles son **predefinidos** en el motor; la app sólo los asigna por firma
-//! de encabezado.
+//! A profile determines how the consolidated sheet of a table type is built
+//! (a single sheet, which may contain several stacked blocks). Profiles are
+//! **predefined** in the engine; the app only assigns them by header
+//! signature.
 //!
-//! Cada perfil es una función nativa en Rust ([`NativeFn`]) que arma los
-//! bloques de su hoja.
+//! Each profile is a native Rust function ([`NativeFn`]) that assembles the
+//! blocks of its sheet.
 //!
-//! Los perfiles tienen un estado ([`ProfileStatus`]) para poder conservar los
-//! viejos como archivados cuando aparece una variación nueva.
+//! Profiles have a status ([`ProfileStatus`]) so that old ones can be kept as
+//! archived when a new variation appears.
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::OnceLock;
@@ -40,26 +40,26 @@ use biogas::biogas_profile;
 
 pub const DEFAULT_PROFILE: &str = "default";
 
-/// Clave del bloque-matriz: los índices y los WQI lo comparten, así que al
-/// componer una hoja compuesta se escribe **una sola vez**.
+/// Key of the matrix block: the indices and the WQI share it, so when composing
+/// a composite sheet it is written **only once**.
 pub const MATRIX_DEDUP_KEY: &str = "matriz";
 
 pub fn default_profile_id() -> String {
     DEFAULT_PROFILE.to_string()
 }
 
-/// Una salida de consolidación: qué perfil usar y con qué parámetros.
-/// Un tipo de tabla puede tener varias salidas (p. ej. BC WQI y CCME WQI).
+/// A consolidation output: which profile to use and with which parameters.
+/// A table type can have several outputs (e.g. BC WQI and CCME WQI).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OutputConfig {
-    /// Identificador estable (p. ej. "bc_wqi", "ccme_wqi").
+    /// Stable identifier (e.g. "bc_wqi", "ccme_wqi").
     pub id: String,
-    /// Perfil de consolidación (ver `registry()`).
+    /// Consolidation profile (see `registry()`).
     pub profile: String,
-    /// Si se incluye esta salida en la vista/exportación.
+    /// Whether this output is included in the view/export.
     #[serde(default = "output_enabled_by_default")]
     pub enabled: bool,
-    /// Parámetros del perfil (JSON libre).
+    /// Profile parameters (free-form JSON).
     #[serde(default)]
     pub params: serde_json::Value,
 }
@@ -79,8 +79,7 @@ impl OutputConfig {
     }
 }
 
-/// Formato previo a multi-salida, usado solo para la migración de
-/// deserialización.
+/// Pre-multi-output format, used only for the deserialization migration.
 #[derive(Deserialize)]
 struct LegacyTableConfig {
     #[serde(default)]
@@ -101,8 +100,8 @@ struct LegacyTableConfig {
     outputs: Option<Vec<OutputConfig>>,
 }
 
-/// Configuración de un tipo de tabla: columnas y una o más salidas de
-/// consolidación (cada una con su perfil y parámetros).
+/// Configuration of a table type: columns and one or more consolidation
+/// outputs (each with its own profile and parameters).
 #[derive(Debug, Clone, Serialize)]
 pub struct TableConfig {
     #[serde(default)]
@@ -112,13 +111,13 @@ pub struct TableConfig {
     #[serde(default)]
     pub renames: HashMap<String, String>,
     pub outputs: Vec<OutputConfig>,
-    /// Los informes de este tipo escriben los números con punto decimal
-    /// (`0.5`) en vez de coma: se convierten al leerlos.
+    /// The reports of this type write numbers with a decimal dot (`0.5`)
+    /// instead of a comma: they are converted when read.
     #[serde(default)]
     pub decimal_point: bool,
-    /// Apila **todas** las salidas habilitadas del grupo en **una sola hoja**
-    /// (p. ej. la matriz y sus índices, como el libro modelo), en vez de una
-    /// hoja por salida.
+    /// Stacks **all** the enabled outputs of the group on **a single sheet**
+    /// (e.g. the matrix and its indices, like the model workbook), instead of
+    /// one sheet per output.
     #[serde(default)]
     pub compose: bool,
 }
@@ -161,7 +160,7 @@ impl Default for TableConfig {
     }
 }
 
-/// Configuración por firma de tabla.
+/// Configuration per table signature.
 pub type TableConfigs = HashMap<String, TableConfig>;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -177,53 +176,53 @@ pub struct ProfileInfo {
     pub name: String,
     pub description: String,
     pub status: ProfileStatus,
-    /// Programas (ver `program_for`) en los que este perfil se **activa solo**
-    /// al ver un grupo nuevo. Vacío = no se activa solo.
+    /// Programs (see `program_for`) in which this profile **activates itself**
+    /// when a new group appears. Empty = it does not activate itself.
     #[serde(default)]
     pub programs: Vec<String>,
 }
 
-/// Un bloque dentro de la hoja consolidada: una tabla con su cabecera.
+/// A block inside the consolidated sheet: a table with its header.
 #[derive(Debug, Clone, Serialize)]
 pub struct ProfileBlock {
-    /// Título opcional que se escribe encima del bloque.
+    /// Optional title written above the block.
     pub title: Option<String>,
     pub columns: Vec<String>,
-    /// Cuántas columnas iniciales son procedencia/identificadores (no datos).
+    /// How many leading columns are provenance/identifiers (not data).
     pub data_start: usize,
     pub rows: Vec<Vec<String>>,
-    /// Filas de cabecera multinivel, escritas por encima de `columns`. Cada
-    /// fila trae su etiqueta en la primera celda y un valor por columna
-    /// (p. ej. `["FECHA", "2026-04-13", ...]`). Vacío en el perfil `default`.
+    /// Multi-level header rows, written above `columns`. Each row carries its
+    /// label in the first cell and one value per column (e.g.
+    /// `["FECHA", "2026-04-13", ...]`). Empty in the `default` profile.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub extra_header_rows: Vec<Vec<String>>,
-    /// Resaltado por celda (misma forma que `rows`): `true` pinta la celda
-    /// (p. ej. valores que superan un límite). Vacío = sin resaltado.
+    /// Per-cell highlighting (same shape as `rows`): `true` paints the cell
+    /// (e.g. values that exceed a limit). Empty = no highlighting.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub highlights: Vec<Vec<bool>>,
-    /// Índices de columnas que se pintan en amarillo (p. ej. el límite legal).
+    /// Indices of the columns painted yellow (e.g. the legal limit).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub limit_columns: Vec<usize>,
-    /// Celdas escritas a mano (misma forma que `rows`). Solo para la vista
-    /// previa: en el Excel no se distinguen.
+    /// Hand-written cells (same shape as `rows`). For the preview only: in the
+    /// Excel file they are not distinguished.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub manual: Vec<Vec<bool>>,
-    /// Celdas que cuentan como incumplimiento solo porque el laboratorio no
-    /// mide por debajo del límite legal (`<0,50` con un límite de 0,2). Misma
-    /// forma que `rows`.
+    /// Cells that count as a violation only because the laboratory does not
+    /// measure below the legal limit (`<0,50` with a limit of 0.2). Same shape
+    /// as `rows`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub below_detection: Vec<Vec<bool>>,
-    /// Columnas de muestras que se distinguen con un color suave (p. ej. los
-    /// reference samples junto a los del relleno), como en el libro modelo.
+    /// Columns of samples that are distinguished with a soft colour (e.g. the
+    /// reference samples next to the landfill ones), as in the model workbook.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub tinted_columns: Vec<usize>,
-    /// Filas que se pintan con un color de acento (dorado), p. ej. el valor del
-    /// índice (ICOMO/ICOSUS/ICA), como en el libro modelo.
+    /// Rows painted with an accent colour (gold), e.g. the index value
+    /// (ICOMO/ICOSUS/ICA), as in the model workbook.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub accent_rows: Vec<usize>,
-    /// Marca de bloque repetible: al apilar salidas en una hoja compuesta, dos
-    /// bloques con la misma clave se escriben **una sola vez** (p. ej. la
-    /// matriz, que comparten los índices y los WQI). `None` = siempre se escribe.
+    /// Repeatable-block mark: when stacking outputs on a composite sheet, two
+    /// blocks with the same key are written **only once** (e.g. the matrix,
+    /// which the indices and the WQI share). `None` = always written.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dedup_key: Option<String>,
 }
@@ -234,26 +233,26 @@ impl ProfileBlock {
     }
 }
 
-/// De dónde tomar el valor de una celda de cabecera o de la identidad de una
-/// columna (una muestra).
+/// Where to take the value of a header cell or of the identity of a column
+/// (one sample).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "from", rename_all = "snake_case")]
 pub enum FieldSource {
-    /// Una clave de metadatos de la muestra (p. ej. `Código Muestra`).
+    /// A sample metadata key (e.g. `Código Muestra`).
     Meta { key: String },
-    /// Una columna de datos de la fila (p. ej. `UNIDADES`).
+    /// A data column of the row (e.g. `UNIDADES`).
     Column { name: String },
-    /// La fecha `YYYY-MM-DD` tomada del nombre del archivo.
+    /// The `YYYY-MM-DD` date taken from the file name.
     FilenameDate,
-    /// El n-ésimo token alfanumérico del nombre del archivo (0-based).
+    /// The n-th alphanumeric token of the file name (0-based).
     FilenamePart { index: usize },
-    /// Un valor constante.
+    /// A constant value.
     Const { value: String },
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HeaderLevel {
-    /// Etiqueta de la fila (p. ej. `FECHA`).
+    /// Label of the row (e.g. `FECHA`).
     pub label: String,
     pub source: FieldSource,
 }
@@ -274,82 +273,85 @@ impl Default for DuplicateMode {
     }
 }
 
-/// Norma de criterios de calidad por uso del agua y sus ajustes a mano.
-/// Es configuración **compartida**: la usan igual el pivote (columna "Límite")
-/// y los índices WQI (BC y CCME), para no atar la lógica de límites a un solo
-/// perfil.
+/// Standard of quality criteria by water use and its manual adjustments.
+/// It is **shared** configuration: the pivot (column "Límite") and the WQI
+/// indices (BC and CCME) use it alike, so the limit logic is not tied to a
+/// single profile.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct LimitParams {
-    /// Norma de criterios de calidad por uso (`list_norms`). Si falta o no
-    /// existe, se usa la agrícola.
+    /// Standard of quality criteria by use (`list_norms`). If missing or
+    /// unknown, the agricultural one is used.
     #[serde(default)]
     pub norm: Option<String>,
-    /// Límites sobrescritos a mano, **por norma**: `{"agricola": [...]}`. Solo
-    /// afectan a la norma con esa clave; cambiar de norma no los mezcla.
+    /// Limits overridden by hand, **per standard**: `{"agricola": [...]}`.
+    /// They only affect the standard with that key; switching standards does
+    /// not mix them.
     #[serde(default, deserialize_with = "deserialize_norm_limits")]
     pub limits: BTreeMap<String, Vec<LimitEntry>>,
-    /// Nombres confirmados por el usuario: nombre en el informe → parámetro
-    /// del límite.
+    /// Names confirmed by the user: name in the report → limit parameter.
     #[serde(default)]
     pub aliases: BTreeMap<String, String>,
-    /// Sugerencias descartadas: parámetro del límite → nombres del informe que
-    /// **no** son ese parámetro.
+    /// Discarded suggestions: limit parameter → names in the report that are
+    /// **not** that parameter.
     #[serde(default)]
     pub rejected: BTreeMap<String, Vec<String>>,
 }
 
-/// Parámetros del perfil `pivote`. Todos son opcionales: si faltan, el perfil
-/// los deduce de los encabezados y metadatos del grupo. Así, elegir el perfil
-/// funciona sin configurar nada, y `params` sólo se usa para afinar.
+/// Parameters of the `pivote` profile. All of them are optional: if missing,
+/// the profile deduces them from the group headers and metadata. That way,
+/// choosing the profile works without configuring anything, and `params` is
+/// only used to fine-tune.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PivotParams {
-    /// Columna de datos cuyos valores serán las filas (p. ej. `VARIABLE`).
+    /// Data column whose values will be the rows (e.g. `VARIABLE`).
     #[serde(default)]
     pub row_key: Option<String>,
-    /// Columna de datos cuyo valor irá en cada celda (p. ej. `RESULTADO`).
+    /// Data column whose value goes into each cell (e.g. `RESULTADO`).
     #[serde(default)]
     pub value: Option<String>,
-    /// Campos que identifican una columna (una muestra).
+    /// Fields that identify a column (one sample).
     #[serde(default)]
     pub column_key: Vec<FieldSource>,
-    /// Filas de cabecera situadas por encima de la matriz.
+    /// Header rows placed above the matrix.
     #[serde(default)]
     pub header_levels: Vec<HeaderLevel>,
-    /// Etiqueta de la esquina superior izquierda (p. ej. `PARÁMETROS`).
+    /// Label of the top-left corner (e.g. `PARÁMETROS`).
     #[serde(default)]
     pub row_header_label: Option<String>,
-    /// Renombra las **filas** (los parámetros): `{"ALUMINIO TOTAL": "Aluminio"}`.
-    /// La clave se compara sin tildes ni mayúsculas. A diferencia de
-    /// `TableConfig.renames` (que renombra columnas del informe), esto cambia
-    /// las etiquetas de la matriz y de los bloques de índice.
+    /// Renames the **rows** (the parameters): `{"ALUMINIO TOTAL": "Aluminio"}`.
+    /// The key is compared without accents or capitals. Unlike
+    /// `TableConfig.renames` (which renames report columns), this changes the
+    /// labels of the matrix and of the index blocks.
     #[serde(default)]
     pub row_renames: HashMap<String, String>,
-    /// Qué hacer si hay más de un valor para la misma fila y columna.
+    /// What to do when there is more than one value for the same row and
+    /// column.
     #[serde(default)]
     pub on_duplicate: DuplicateMode,
-    /// Claves para ordenar las columnas (etiquetas de `header_levels`, p. ej.
-    /// `["SITIO", "FECHA"]`), con comparación natural. Vacío = orden natural de los archivos.
+    /// Keys to sort the columns (`header_levels` labels, e.g.
+    /// `["SITIO", "FECHA"]`), with natural comparison. Empty = natural order of
+    /// the files.
     #[serde(default)]
     pub column_sort: Vec<String>,
-    /// Orden manual explícito por id de columna; gana sobre `column_sort`.
+    /// Explicit manual order by column id; it wins over `column_sort`.
     #[serde(default)]
     pub column_order: Vec<String>,
-    /// Muestra la columna "Límite" (Decreto 1076) y resalta los valores que no
-    /// cumplen, con la norma elegida en `limits`.
+    /// Shows the "Límite" column (Decreto 1076) and highlights the values that
+    /// do not comply, with the standard chosen in `limits`.
     #[serde(default)]
     pub show_limits: bool,
-    /// Una columna "Límite" por cada norma de esta lista (p. ej. vertimiento y
-    /// reúso), en orden, tras la columna de la etiqueta. Si está vacía, se usa
-    /// `show_limits` con la norma activa.
+    /// One "Límite" column per standard in this list (e.g. discharge and
+    /// reuse), in order, after the label column. If empty, `show_limits` is
+    /// used with the active standard.
     #[serde(default)]
     pub limit_norms: Vec<String>,
-    /// Norma y ajustes de límites a mano (compartidos con los índices WQI).
+    /// Standard and manual limit adjustments (shared with the WQI indices).
     #[serde(flatten)]
     pub limits: LimitParams,
 }
 
-/// Escribe un número calculado con coma decimal, como los valores de los
-/// informes: así la hoja usa una sola convención y `maybe_number` lo reconoce.
+/// Writes a calculated number with a decimal comma, like the report values:
+/// that way the sheet uses a single convention and `maybe_number` recognizes it.
 fn format_number(value: f64) -> String {
     if value.fract().abs() < f64::EPSILON {
         format!("{}", value as i64)
@@ -358,8 +360,8 @@ fn format_number(value: f64) -> String {
     }
 }
 
-/// Comparación "natural": los tramos numéricos se comparan como números, de modo
-/// que `P2` queda antes que `P11`.
+/// "Natural" comparison: numeric runs are compared as numbers, so that `P2`
+/// comes before `P11`.
 fn natural_cmp(a: &str, b: &str) -> Ordering {
     let a = a.as_bytes();
     let b = b.as_bytes();
@@ -388,8 +390,8 @@ fn natural_cmp(a: &str, b: &str) -> Ordering {
     (a.len() - i).cmp(&(b.len() - j))
 }
 
-/// Quita las tildes (y la ñ) para ordenar alfabéticamente como se espera en
-/// español: «ÁCIDO» va antes que «ALCALINIDAD».
+/// Strips the accents (and the ñ) to sort alphabetically as expected in
+/// Spanish: «ÁCIDO» comes before «ALCALINIDAD».
 fn fold_accents(text: &str) -> String {
     text.chars()
         .flat_map(|c| c.to_lowercase())
@@ -406,8 +408,8 @@ fn fold_accents(text: &str) -> String {
         .collect()
 }
 
-/// Orden alfabético para nombres de parámetros: sin tildes, sin distinguir
-/// mayúsculas y con los tramos numéricos como números.
+/// Alphabetical order for parameter names: without accents, ignoring capitals
+/// and with numeric runs compared as numbers.
 fn alpha_cmp(a: &str, b: &str) -> Ordering {
     natural_cmp(&fold_accents(a), &fold_accents(b))
 }
@@ -436,16 +438,17 @@ fn trim_zeros(mut bytes: &[u8]) -> &[u8] {
     bytes
 }
 
-/// Mediciones de las mismas muestras que vienen en **otro** tipo de informe
-/// (p. ej. el molibdeno, que mide otro laboratorio): parámetro → muestra →
-/// valor. Las calcula [`supplement_values`] y la app las pasa en `params`.
+/// Measurements of the same samples that come in **another** report type
+/// (e.g. molybdenum, which another laboratory measures): parameter → sample →
+/// value. [`supplement_values`] calculates them and the app passes them in
+/// `params`.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct SupplementParams {
     #[serde(default)]
     pub supplement: BTreeMap<String, BTreeMap<String, String>>,
 }
 
-/// Límite normativo de un parámetro. Puede tener cota inferior y/o superior.
+/// Regulatory limit of a parameter. It may have a lower and/or an upper bound.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct LimitEntry {
     pub parameter: String,
@@ -455,50 +458,50 @@ pub struct LimitEntry {
     pub max: Option<f64>,
     #[serde(default)]
     pub unit: Option<String>,
-    /// Texto a mostrar en la columna "Límite" en vez del calculado.
+    /// Text to show in the "Límite" column instead of the calculated one.
     #[serde(default)]
     pub label: Option<String>,
-    /// Otros nombres con los que el laboratorio puede reportar el parámetro.
+    /// Other names under which the laboratory may report the parameter.
     #[serde(default)]
     pub aliases: Vec<String>,
 }
 
-/// Valores escritos a mano para un parámetro (p. ej. un ensayo que hace otro
-/// laboratorio y no viene en el informe).
+/// Hand-written values for a parameter (e.g. an assay done by another
+/// laboratory that does not come in the report).
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ManualEntry {
-    /// Valor para las muestras de `filled` que no traen dato.
+    /// Value for the samples in `filled` that carry no data.
     #[serde(default)]
     pub all: Option<String>,
-    /// Muestras a las que se aplicó `all` (las que había al escribirlo). Las
-    /// que lleguen después quedan vacías hasta que alguien las revise.
+    /// Samples to which `all` was applied (the ones present when it was
+    /// written). Those that arrive later stay empty until someone reviews them.
     #[serde(default)]
     pub filled: Vec<String>,
-    /// Valor para una muestra concreta (por id de columna); reemplaza al del
-    /// informe.
+    /// Value for a specific sample (by column id); it replaces the one from the
+    /// report.
     #[serde(default)]
     pub samples: BTreeMap<String, String>,
 }
 
-/// Parámetros de un perfil de índice WQI (`bc_wqi`, `ccme_wqi`).
+/// Parameters of a WQI index profile (`bc_wqi`, `ccme_wqi`).
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct WqiParams {
-    /// Norma y ajustes de límites a mano (compartidos con el pivote).
+    /// Standard and manual limit adjustments (shared with the pivot).
     #[serde(flatten)]
     pub limits: LimitParams,
-    /// Cómo construir la matriz base (variable × muestra).
+    /// How to build the base matrix (variable × sample).
     #[serde(default)]
     pub pivot: PivotParams,
-    /// Claves de orden de las columnas (aplican a la matriz base).
+    /// Column sort keys (they apply to the base matrix).
     #[serde(default)]
     pub column_sort: Vec<String>,
-    /// Orden manual de columnas (gana sobre `column_sort`).
+    /// Manual column order (wins over `column_sort`).
     #[serde(default)]
     pub column_order: Vec<String>,
 }
 
-/// Acepta la forma vieja de `limits` (una lista suelta) como si fuera de la
-/// norma agrícola, para no romper ajustes guardados.
+/// Accepts the old shape of `limits` (a flat list) as if it belonged to the
+/// agricultural standard, so saved settings do not break.
 #[derive(Deserialize)]
 #[serde(untagged)]
 enum NormLimitsCompat {
@@ -524,12 +527,12 @@ where
     })
 }
 
-/// Valores escritos a mano que acompañan a los `params` de un perfil de matriz
-/// (`pivote` y `bc_wqi`). Los pone la app a partir de lo guardado en el
-/// proyecto; no forman parte de la configuración compartida.
+/// Hand-written values that accompany the `params` of a matrix profile
+/// (`pivote` and `bc_wqi`). The app fills them from what is saved in the
+/// project; they are not part of the shared configuration.
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ManualParams {
-    /// Valores del proyecto, por parámetro.
+    /// Project values, per parameter.
     #[serde(default)]
     pub manual: BTreeMap<String, ManualEntry>,
 }
@@ -558,8 +561,8 @@ fn info(
     }
 }
 
-/// Registro de perfiles. Aquí se añaden los perfiles nuevos; para conservar
-/// uno viejo basta con dejarlo con estado [`ProfileStatus::Archived`].
+/// Registry of profiles. New profiles are added here; to keep an old one it is
+/// enough to leave it with the [`ProfileStatus::Archived`] status.
 pub fn registry() -> &'static [ProfileDef] {
     static REGISTRY: OnceLock<Vec<ProfileDef>> = OnceLock::new();
     REGISTRY.get_or_init(|| {
@@ -579,10 +582,10 @@ pub fn registry() -> &'static [ProfileDef] {
                     "pivote",
                     "Tabla comparativa",
                     "Cada variable en una fila y cada muestra en una columna, para compararlas lado a lado. Base de los índices.",
-                    // Activo: es la matriz de parámetros que se usa en las
-                    // aguas superficiales (superficial y escorrentía) y la base de
-                    // los índices; el laboratorio puede no marcarlo (BC WQI ya
-                    // incluye la matriz).
+                    // Active: it is the parameter matrix used in surface waters
+                    // (surface and runoff) and the base of the indices; the
+                    // laboratory may not mark it (BC WQI already includes the
+                    // matrix).
                     ProfileStatus::Active,
                     &["agua_lixiviado", "agua_colector"],
                 ),
@@ -652,12 +655,12 @@ pub fn registry() -> &'static [ProfileDef] {
     })
 }
 
-/// Perfiles disponibles (activos y archivados) para que la UI los muestre.
+/// Available profiles (active and archived) for the UI to show them.
 pub fn list_profiles() -> Vec<ProfileInfo> {
     registry().iter().map(|def| def.info.clone()).collect()
 }
 
-/// Nombre legible de un perfil por su id.
+/// Readable name of a profile by its id.
 pub fn profile_name(id: &str) -> String {
     registry()
         .iter()
@@ -666,9 +669,9 @@ pub fn profile_name(id: &str) -> String {
         .unwrap_or_else(|| id.to_string())
 }
 
-/// Construye los bloques de la hoja consolidada de `group` con un perfil y
-/// sus parámetros. Si el perfil no existe (config vieja), cae al perfil por
-/// defecto.
+/// Builds the blocks of the consolidated sheet of `group` with a profile and
+/// its parameters. If the profile does not exist (old config), it falls back to
+/// the default profile.
 pub fn build_profile(
     group: &TableGroup,
     config: &TableConfig,
@@ -684,8 +687,8 @@ pub fn build_profile(
         Some(def) => (def.imp)(group, config, output, settings),
         None => (crate::excel::default_group_profile)(group, config, output, settings),
     };
-    // Los renombres de fila se aplican al final, cuando los perfiles (p. ej.
-    // ICOMO) ya emparejaron sus variables por el nombre original.
+    // The row renames are applied at the end, once the profiles (e.g. ICOMO)
+    // have already matched their variables by the original name.
     let params: PivotParams = serde_json::from_value(output.params.clone()).unwrap_or_default();
     apply_row_renames(&mut blocks, &normalized_renames(&params.row_renames));
     blocks
@@ -775,7 +778,7 @@ mod tests {
         let (config, output) = test_config("no-existe", serde_json::Value::Null);
         let blocks = build_profile(&group(), &config, &output, &ExtractionSettings::default());
         assert_eq!(blocks.len(), 1);
-        // El perfil por defecto conserva la procedencia.
+        // The default profile keeps the provenance.
         assert!(blocks[0].columns.iter().any(|c| c == "Archivo"));
         assert!(blocks[0].columns.iter().any(|c| c == "Parametro"));
     }
@@ -794,7 +797,7 @@ mod tests {
         let blocks = build_profile(&group(), &config, &output, &ExtractionSettings::default());
         assert_eq!(blocks.len(), 1);
         assert_eq!(blocks[0].columns, vec!["PARÁMETROS", "a.pdf", "b.pdf"]);
-        // Las variables van alfabéticas: O2 antes que pH.
+        // The variables go alphabetically: O2 before pH.
         assert_eq!(blocks[0].rows[0], vec!["O2", "", "5"]);
         assert_eq!(blocks[0].rows[1], vec!["pH", "7", ""]);
         assert!(blocks[0].extra_header_rows.is_empty());
@@ -803,7 +806,7 @@ mod tests {
 
     #[test]
     fn pivot_auto_detects_without_params() {
-        // `params: null` (por defecto) → el perfil deduce fila/valor/columnas.
+        // `params: null` (the default) → the profile deduces row/value/columns.
         let (config, output) = test_config("pivote", serde_json::Value::Null);
         let blocks = build_profile(&group(), &config, &output, &ExtractionSettings::default());
         assert_eq!(blocks.len(), 1);
@@ -830,7 +833,7 @@ mod tests {
                 "Código Muestra".into(),
             ],
             is_result: true,
-            // Llegan en orden 10, 2, 1 para que el orden natural se note.
+            // They arrive in the order 10, 2, 1 so the natural order shows.
             entries: vec![
                 entry("2026-01-01 Pozo 10 10.pdf", "Pozo 10", "10", "x"),
                 entry("2026-01-01 Pozo 2 2.pdf", "Pozo 2", "2", "y"),
@@ -841,7 +844,7 @@ mod tests {
 
     #[test]
     fn pivot_default_order_follows_the_files_naturally() {
-        // Sin ordenar nada: `Pozo 2` va antes que `Pozo 10`.
+        // Without sorting anything: `Pozo 2` comes before `Pozo 10`.
         let (config, output) = test_config("pivote", serde_json::Value::Null);
         let blocks = build_profile(
             &site_group(),
@@ -872,7 +875,7 @@ mod tests {
             &output,
             &ExtractionSettings::default(),
         );
-        // Orden natural: Pozo 1, Pozo 2, Pozo 10 (no Pozo 10, Pozo 2, Pozo 1).
+        // Natural order: Pozo 1, Pozo 2, Pozo 10 (not Pozo 10, Pozo 2, Pozo 1).
         assert_eq!(blocks[0].columns, vec!["", "1", "2", "10"]);
         assert_eq!(blocks[0].rows[0], vec!["pH", "z", "y", "x"]);
     }
@@ -908,7 +911,7 @@ mod tests {
             }),
         );
         let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
-        // completa, restringidos, incumplimiento, resumen, cálculo
+        // full, restricted, exceeded, summary, calculation
         assert_eq!(blocks.len(), 5);
         let calc = &blocks[4];
         let value = |label: &str| -> String {
@@ -925,7 +928,7 @@ mod tests {
         assert_eq!(value("M: veces que se midió"), "4");
         assert_eq!(value("F2 = (m / M) × 100"), "50");
         assert_eq!(value("Clasificación"), "POBRE");
-        assert_eq!(blocks[3].rows.len(), 2, "dos parámetros excedidos");
+        assert_eq!(blocks[3].rows.len(), 2, "two exceeded parameters");
     }
 
     #[test]
@@ -951,9 +954,10 @@ mod tests {
         };
         let (config, output) = test_config("bc_wqi", serde_json::Value::Null);
         let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
-        // pH 3,6 con mínimo 4,5: 1 - 3,6/4,5 = 20 % (no un porcentaje negativo).
+        // pH 3,6 with a minimum of 4,5: 1 - 3,6/4,5 = 20 % (not a negative
+        // percentage).
         let summary = &blocks[3];
-        // El boro por debajo de 0,3 no incumple: solo hay una fila, la del pH.
+        // Boron below 0,3 does not violate: there is only one row, the pH one.
         assert_eq!(summary.rows.len(), 1);
         assert_eq!(
             summary.rows[0],
@@ -965,7 +969,7 @@ mod tests {
             .find(|row| row[0].starts_with("F3 ="))
             .unwrap();
         assert_eq!(f3[1], "0,2000");
-        // El máximo no se redondea a dos decimales.
+        // The maximum is not rounded to two decimals.
         let restricted = &blocks[1];
         let mercury = restricted
             .rows
@@ -1030,13 +1034,15 @@ mod tests {
         ]);
         let summary = bc_wqi(&group, serde_json::Value::Null);
         assert_eq!(status(&summary, "SOLIDOS DISUELTOS TOTALES").violations, 1);
-        // Nombre alternativo conocido.
+        // Known alternative name.
         assert_eq!(status(&summary, "SELENIO TOTAL").measured, 1);
-        // NITRATO no tiene límite y no se confunde con NITRITO: solo se sugiere.
+        // NITRATE has no limit and is not confused with NITRITE: it is only
+        // suggested.
         let nitrite = status(&summary, "NITRITO");
         assert_eq!(nitrite.measured, 0);
         assert_eq!(nitrite.suggestion.as_deref(), Some("NITRATO"));
-        // Dos letras de diferencia ya son otro parámetro: no se sugiere.
+        // Two letters of difference are already another parameter: nothing is
+        // suggested.
         let other = lab_group(&[("BARIO TOTAL", "0,1", "1"), ("CLORUROS", "5", "1")]);
         let unrelated = bc_wqi(&other, serde_json::Value::Null);
         assert!(status(&unrelated, "BORO TOTAL").suggestion.is_none());
@@ -1075,7 +1081,8 @@ mod tests {
         let base = bc_wqi(&group, serde_json::Value::Null);
         assert_eq!((base.measured, base.tests), (1, 2));
 
-        // Molibdeno lo mide otro laboratorio: se escribe a mano (con punto).
+        // Molybdenum is measured by another laboratory: it is written by hand
+        // (with a dot).
         let params = serde_json::json!({
             "manual": {"MOLIBDENO": {
                 "all": "<0.005", "filled": ["1", "2"], "samples": {"2": "0,02"}
@@ -1087,23 +1094,23 @@ mod tests {
         let molybdenum = status(&summary, "MOLIBDENO");
         assert!(molybdenum.manual);
         assert_eq!((molybdenum.measured, molybdenum.violations), (2, 1));
-        // El límite del pH se cambió: 7 ya no cumple.
+        // The pH limit was changed: 7 no longer complies.
         assert_eq!(status(&summary, "pH").violations, 1);
         assert!(status(&summary, "pH").custom);
 
         let (config, output) = test_config("bc_wqi", params);
         let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
         assert_eq!(blocks.len(), 5);
-        // Orden alfabético: el molibdeno queda antes del pH, con sus marcas.
+        // Alphabetical order: molybdenum comes before pH, with its marks.
         assert_eq!(
             blocks[0].rows[0],
             vec!["MOLIBDENO", "0,01", "<0,005", "0,02"]
         );
-        // Las celdas a mano quedan marcadas en la tabla completa.
+        // Hand-written cells stay marked in the full table.
         assert_eq!(blocks[0].manual[0], vec![false, false, true, true]);
         assert!(blocks[0].manual[1].iter().all(|cell| !cell));
 
-        // Un límite sin cotas deja el parámetro sin restricción.
+        // A limit without bounds leaves the parameter unrestricted.
         let removed = bc_wqi(&group, serde_json::json!({"limits": [{"parameter": "pH"}]}));
         assert_eq!(removed.measured, 0);
     }
@@ -1113,20 +1120,20 @@ mod tests {
         let group = lab_group(&[("pH", "7", "1"), ("pH", "7,2", "2")]);
         let params = serde_json::json!({
             "manual": {
-                // Se llenó cuando solo estaba la muestra 1: la 2 llegó después.
+                // It was filled when only sample 1 existed: 2 arrived later.
                 "MOLIBDENO": {"all": "<0,005", "filled": ["1"]},
                 "pH": {"samples": {"2": "6.9"}}
             }
         });
         let (config, output) = test_config("pivote", params.clone());
         let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
-        // Alfabético: MOLIBDENO antes que pH; las marcas van con su fila.
+        // Alphabetical: MOLIBDENO before pH; the marks go with their row.
         assert_eq!(blocks[0].rows[0], vec!["MOLIBDENO", "<0,005", ""]);
         assert_eq!(blocks[0].rows[1], vec!["pH", "7", "6,9"]);
         assert_eq!(blocks[0].manual[1], vec![false, false, true]);
 
-        // La corrección de una muestra llega a la tabla del informe; el valor
-        // "para todas" no (no está en el PDF).
+        // The correction of one sample reaches the report table; the "for all"
+        // value does not (it is not in the PDF).
         let mut table = crate::models::Table {
             source: "2.pdf".into(),
             page: 1,
@@ -1149,7 +1156,7 @@ mod tests {
 
     #[test]
     fn ccme_wqi_follows_the_standard_formula() {
-        // Dos parámetros con límite (A ≤ 10, pH 4,5–9), dos muestras.
+        // Two parameters with a limit (A ≤ 10, pH 4,5–9), two samples.
         let group = lab_group(&[
             ("A", "30", "1"),
             ("A", "5", "2"),
@@ -1163,15 +1170,15 @@ mod tests {
         );
         let settings = ExtractionSettings::default();
         let summary = wqi_summary(&group, &output, &settings).unwrap();
-        // Coliformes fecales es un límite propio del CCME y `2,0E1` vale 20.
+        // Faecal coliforms are a limit specific to CCME and `2,0E1` is worth 20.
         let coliforms = status(&summary, "COLIFORMES FECALES");
         assert_eq!((coliforms.measured, coliforms.violations), (1, 0));
-        // 2 de 3 parámetros fallan; 2 de 5 ensayos fallan.
+        // 2 out of 3 parameters fail; 2 out of 5 tests fail.
         assert_eq!((summary.failed, summary.measured), (2, 3));
         assert_eq!((summary.exceedances, summary.tests), (2, 5));
         assert!((summary.f1 - 200.0 / 3.0).abs() < 1e-9);
         assert!((summary.f2 - 40.0).abs() < 1e-9);
-        // Excursiones: 30/10 − 1 = 2 y 4,5/3 − 1 = 0,5 → NSE = 2,5 / 5 = 0,5.
+        // Excursions: 30/10 − 1 = 2 and 4,5/3 − 1 = 0,5 → NSE = 2,5 / 5 = 0,5.
         let f3 = 0.5 / (0.01 * 0.5 + 0.01);
         assert!((summary.f3 - f3).abs() < 1e-9);
         let root = (summary.f1.powi(2) + summary.f2.powi(2) + f3.powi(2)).sqrt();
@@ -1180,10 +1187,10 @@ mod tests {
 
         let blocks = build_profile(&group, &config, &output, &settings);
         assert_eq!(blocks.len(), 4);
-        // Tabla de excursiones: solo los que incumplen, con sus totales.
+        // Excursion table: only the ones that violate, with their totals.
         assert_eq!(blocks[2].rows[0], vec!["A", "2", "0", "2", "1", "2"]);
         assert_eq!(blocks[2].rows[1], vec!["pH", "0,5", "0", "0,5", "1", "0,5"]);
-        // El BC WQI no tiene límite para coliformes.
+        // BC WQI has no limit for coliforms.
         let bc_output = OutputConfig {
             id: "bc_wqi".to_string(),
             profile: "bc_wqi".to_string(),
@@ -1232,7 +1239,8 @@ mod tests {
             labels,
             vec!["NITRATO", "NITRÓGENO KJELDAHL", "**pH", "ZINC TOTAL"]
         );
-        // Columnas: parámetro, límite y las muestras; the reference sample (2) al final.
+        // Columns: parameter, limit and the samples; the reference sample (2) at
+        // the end.
         assert_eq!(blocks[0].columns, vec!["", "Límite", "1", "3", "2"]);
         assert_eq!(blocks[0].tinted_columns, vec![4]);
         assert_eq!(blocks[1].tinted_columns, vec![4]);
@@ -1240,7 +1248,7 @@ mod tests {
 
     #[test]
     fn an_index_with_nothing_measured_is_not_rated() {
-        // Ningún parámetro del grupo tiene límite.
+        // No parameter of the group has a limit.
         let group = lab_group(&[("TURBIDEZ", "5", "1")]);
         for profile in ["bc_wqi", "ccme_wqi"] {
             let output = OutputConfig::new(profile, profile);
@@ -1267,7 +1275,7 @@ mod tests {
     #[test]
     fn other_reports_fill_the_gaps_of_the_same_samples() {
         let group = lab_group(&[("pH", "7", "1"), ("pH", "8", "2"), ("ZINC TOTAL", "1", "1")]);
-        // Otro laboratorio: una tabla distinta, con el código de la muestra.
+        // Another laboratory: a different table, with the sample code.
         let entry = |parameter: &str, value: &str, code: &str| GroupEntry {
             metadata: vec![
                 ("Archivo".into(), format!("R {code}.pdf")),
@@ -1283,9 +1291,9 @@ mod tests {
             entries: vec![
                 entry("Molibdeno Total *", "<0,00500", "1"),
                 entry("Molibdeno Total *", "0,02", "2"),
-                // Una muestra que no está en el grupo no entra.
+                // A sample that is not in the group does not go in.
                 entry("Molibdeno Total *", "9", "3"),
-                // Un valor que el informe principal ya trae no se reemplaza.
+                // A value that the main report already carries is not replaced.
                 entry("ZINC TOTAL", "99", "1"),
             ],
         };
@@ -1318,8 +1326,9 @@ mod tests {
 
     #[test]
     fn below_detection_results_are_counted_apart_and_left_out_of_the_index() {
-        // Límite 0,2: `<0,50` no permite saber si cumple (queda fuera del
-        // índice y se cuenta aparte); `<0,10` cumple; `0,9` incumple sin duda.
+        // Limit 0.2: `<0,50` does not allow knowing whether it complies (it is
+        // left out of the index and counted separately); `<0,10` complies; `0,9`
+        // violates without doubt.
         let group = lab_group(&[("A", "<0,50", "1"), ("A", "<0,10", "2"), ("A", "0,9", "3")]);
         let (config, output) = test_config(
             "bc_wqi",
@@ -1327,14 +1336,14 @@ mod tests {
         );
         let settings = ExtractionSettings::default();
         let summary = wqi_summary(&group, &output, &settings).unwrap();
-        // El `<0,50` no cuenta ni como ensayo ni como incumplimiento.
+        // The `<0,50` counts neither as a test nor as a violation.
         assert_eq!((summary.exceedances, summary.tests), (1, 2));
         assert_eq!(summary.below_detection, 1);
         assert_eq!(status(&summary, "A").below_detection, 1);
 
         let blocks = build_profile(&group, &config, &output, &settings);
-        // Columnas: parámetro, límite, muestras 1, 2 y 3. Solo `0,9` se pinta
-        // en rojo; el `<0,50` va en naranja (no concluyente).
+        // Columns: parameter, limit, samples 1, 2 and 3. Only `0,9` is painted
+        // red; the `<0,50` goes in orange (inconclusive).
         assert_eq!(
             blocks[0].highlights[0],
             vec![false, false, false, false, true]
@@ -1343,14 +1352,14 @@ mod tests {
             blocks[0].below_detection[0],
             vec![false, false, true, false, false]
         );
-        // Con las columnas de totales al final, la marca sigue en su celda.
+        // With the total columns at the end, the mark stays in its cell.
         assert_eq!(blocks[1].below_detection[0][2], true);
         assert_eq!(blocks[1].below_detection[0].len(), blocks[1].columns.len());
-        // Bloque explicativo con la cuenta, antes del cálculo.
+        // Explanatory block with the count, before the calculation.
         let below = blocks
             .iter()
             .find(|block| block.title.as_deref() == Some(BELOW_DETECTION_TITLE))
-            .expect("bloque de resultados no concluyentes");
+            .expect("inconclusive results block");
         assert_eq!(below.rows[0], vec!["A", "<0,50", "0,2", "1", "1"]);
         let flagged = blocks
             .last()
@@ -1364,9 +1373,10 @@ mod tests {
 
     #[test]
     fn a_parameter_with_only_non_conclusive_results_is_not_measured() {
-        // El único resultado de A es «<0,50» con un límite de 0,2: no se puede
-        // saber si cumple, así que A no cuenta ni como medido ni como fallo, en
-        // ninguno de los dos índices (y no se clasifica como "excelente").
+        // The only result for A is «<0,50» with a limit of 0.2: it cannot be
+        // known whether it complies, so A counts neither as measured nor as a
+        // failure, in either of the two indices (and it is not rated as
+        // "excellent").
         let group = lab_group(&[("A", "<0,50", "1"), ("A", "<0,50", "2")]);
         let settings = ExtractionSettings::default();
         let params = serde_json::json!({"limits": [{"parameter": "A", "max": 0.2}]});
@@ -1383,8 +1393,8 @@ mod tests {
     #[test]
     fn inequalities_are_resolved_or_counted_apart() {
         let max02 = serde_json::json!({"limits": [{"parameter": "A", "max": 0.2}]});
-        // `>0,2` alcanza el máximo: incumple. `>0,1` es dudoso. `<0,10`
-        // cumple. `<0,50` es dudoso.
+        // `>0,2` reaches the maximum: it violates. `>0,1` is doubtful. `<0,10`
+        // complies. `<0,50` is doubtful.
         let cases = [
             (">0,2", (1, 1, 0)),
             (">0,1", (0, 0, 1)),
@@ -1400,8 +1410,8 @@ mod tests {
             );
         }
 
-        // pH 4,5-9: `<4,5` incumple seguro; `<5` es dudoso; `>9` y `>9,5`
-        // incumplen (alcanzan o superan el máximo).
+        // pH 4,5-9: `<4,5` violates for sure; `<5` is doubtful; `>9` and `>9,5`
+        // violate (they reach or exceed the maximum).
         let cases = [
             ("<4,5", (1, 1, 0)),
             ("<5", (0, 0, 1)),
@@ -1421,7 +1431,7 @@ mod tests {
 
     #[test]
     fn pivot_column_sort_ignores_empty_slot() {
-        // Una ranura de orden vacía (p. ej. "y luego" sin usar) se ignora.
+        // An empty sort slot (e.g. "and then" left unused) is ignored.
         let (config, output) = test_config(
             "pivote",
             serde_json::json!({
@@ -1502,7 +1512,8 @@ mod tests {
             }),
         );
         let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
-        // Las columnas van en el orden de los archivos, no en el de llegada.
+        // The columns go in the order of the files, not in the order they
+        // arrived.
         assert_eq!(
             blocks[0].extra_header_rows[0],
             vec!["FECHA", "2026-03-10", "2026-04-13"]
@@ -1516,8 +1527,8 @@ mod tests {
 
     #[test]
     fn icomo_and_icosus_match_the_model_workbook() {
-        // Muestra 436634 de surface water (hoja 9.1.A_MaLUNA_3):
-        // DBO5 22,1 · coliformes totales 2400 · oxígeno disuelto 0,28 · SST 95.
+        // Sample 436634 from surface water (sheet 9.1.A_MaLUNA_3):
+        // BOD5 22,1 · total coliforms 2400 · dissolved oxygen 0,28 · TSS 95.
         let entry = |variable: &str, value: &str| GroupEntry {
             metadata: vec![
                 ("Archivo".into(), "436634.pdf".into()),
@@ -1541,7 +1552,7 @@ mod tests {
         let find = |blocks: &[ProfileBlock], label: &str| -> String {
             blocks
                 .last()
-                .expect("bloque de índice")
+                .expect("index block")
                 .rows
                 .iter()
                 .find(|row| row[0] == label)
@@ -1575,11 +1586,11 @@ mod tests {
             metadata_keys: vec!["Archivo".into(), "Código Muestra".into()],
             is_result: true,
             entries: vec![
-                // DBO5 muy bajo: el índice DBO crudo es negativo → se recorta.
+                // BOD5 very low: the raw BOD index is negative → it is clamped.
                 entry("DBO5", "0,5"),
                 entry("COLIFORMES TOTALES", "100"),
                 entry("OXIGENO DISUELTO", "2"),
-                // SST altísimo: ICOSUS crudo > 1 → se recorta.
+                // TSS very high: raw ICOSUS > 1 → it is clamped.
                 entry("SOLIDOS SUSPENDIDOS TOTALES", "714"),
             ],
         };
@@ -1587,7 +1598,7 @@ mod tests {
         let find = |blocks: &[ProfileBlock], label: &str| -> String {
             blocks
                 .last()
-                .expect("bloque de índice")
+                .expect("index block")
                 .rows
                 .iter()
                 .find(|row| row[0] == label)
@@ -1607,7 +1618,7 @@ mod tests {
 
     #[test]
     fn ica_ph_boundaries_are_official() {
-        // pH exactamente 7 cae en el tramo plano (1), no en la exponencial.
+        // pH exactly 7 falls in the flat range (1), not in the exponential one.
         assert_eq!(ica_iph(7.0), (1.0, false));
         assert_eq!(ica_iph(8.0), (1.0, false));
         assert_eq!(ica_iph(3.9), (0.1, false));
@@ -1616,8 +1627,8 @@ mod tests {
 
     #[test]
     fn ica_ideam_follows_the_official_formulas() {
-        // Datos de campo del informe de surface water (443723): OD 7,36 ·
-        // CE 667 · pH 8,16, más SST 50 y DQO 79.
+        // Field data from the surface water report (443723): DO 7,36 ·
+        // EC 667 · pH 8,16, plus TSS 50 and COD 79.
         let entry = |variable: &str, value: &str| GroupEntry {
             metadata: vec![
                 ("Archivo".into(), "443723.pdf".into()),
@@ -1644,15 +1655,15 @@ mod tests {
         let find = |label: &str| -> String {
             blocks
                 .last()
-                .expect("bloque de índice")
+                .expect("index block")
                 .rows
                 .iter()
                 .find(|row| row[0] == label)
                 .map(|row| row[1].clone())
                 .unwrap_or_default()
         };
-        // OD 7,36 → PSOD 92 → 0,92; SST 50 → 0,87; DQO 79 → 0,26;
-        // CE 667 deja la curva negativa → 0 (recortado); pH 8,16 → 0,9203.
+        // DO 7,36 → PSOD 92 → 0,92; TSS 50 → 0,87; COD 79 → 0,26;
+        // EC 667 leaves the curve negative → 0 (clamped); pH 8,16 → 0,9203.
         assert_eq!(find("Indice OD"), "0,92");
         assert_eq!(find("Indice SST"), "0,87");
         assert_eq!(find("Indice DQO"), "0,26");
@@ -1666,10 +1677,10 @@ mod tests {
     fn norms_change_the_limits_used() {
         assert_eq!(list_norms().len(), 5);
         let group = lab_group(&[("BORO TOTAL", "4,5", "1"), ("MERCURIO TOTAL", "0,02", "1")]);
-        // Agrícola (por defecto): el boro incumple por encima de 4,0.
+        // Agricultural (by default): boron violates above 4.0.
         let agricola = bc_wqi(&group, serde_json::Value::Null);
         assert_eq!(status(&agricola, "BORO TOTAL").max, Some(4.0));
-        // Pecuario: el boro admite hasta 5,0; el mercurio incumple sobre 0,01.
+        // Livestock: boron is allowed up to 5.0; mercury violates above 0.01.
         let pecuario = bc_wqi(&group, serde_json::json!({ "norm": "pecuario" }));
         assert_eq!(status(&pecuario, "BORO TOTAL").max, Some(5.0));
         assert_eq!(status(&pecuario, "MERCURIO TOTAL").max, Some(0.01));
@@ -1681,29 +1692,29 @@ mod tests {
             limits
                 .iter()
                 .find(|limit| limit.parameter == parameter)
-                .unwrap_or_else(|| panic!("falta {parameter}"))
+                .unwrap_or_else(|| panic!("missing {parameter}"))
                 .max
         };
-        // Res. 631/15 art. 14 (relleno sanitario): el cianuro es 1,00 (el
-        // archivo del cliente traía 0,5, que es el de otra columna).
+        // Res. 631/15 art. 14 (landfill): cyanide is 1.00 (the client's file
+        // carried 0.5, which is the one from another column).
         let art14 = norm_limits("vertimiento_art14");
         assert_eq!(max(&art14, "CIANURO TOTAL"), Some(1.0));
         assert_eq!(max(&art14, "DBO5"), Some(800.0));
         assert_eq!(max(&art14, "SOLIDOS SUSPENDIDOS TOTALES"), Some(400.0));
-        // Res. 631/15 art. 15 (otras actividades).
+        // Res. 631/15 art. 15 (other activities).
         let art15 = norm_limits("vertimiento_art15");
         assert_eq!(max(&art15, "DBO5"), Some(50.0));
         assert_eq!(max(&art15, "CLORUROS"), Some(250.0));
-        // Reúso = norma agrícola (Decreto 1076) + Res. 1256/21 art. 5.
+        // Reuse = agricultural standard (Decreto 1076) + Res. 1256/21 art. 5.
         let reuso = norm_limits("reuso_riego");
         assert_eq!(
             max(&reuso, "BORO TOTAL"),
             Some(4.0),
-            "viene del Decreto 1076"
+            "comes from Decreto 1076"
         );
         assert_eq!(max(&reuso, "CONDUCTIVIDAD"), Some(1500.0));
         assert_eq!(max(&reuso, "SODIO TOTAL"), Some(200.0));
-        // La Res. 1256 es más estricta que el 1076 para el mercurio.
+        // Res. 1256 is stricter than 1076 for mercury.
         assert_eq!(max(&reuso, "MERCURIO TOTAL"), Some(0.001));
     }
 
@@ -1715,10 +1726,10 @@ mod tests {
             ("CIANURO TOTAL", "0,6", "1"),
         ]);
         let art15 = bc_wqi(&group, serde_json::json!({ "norm": "vertimiento_art15" }));
-        // `ZINC TOTAL` se empareja con `CINC TOTAL` por el nombre alternativo.
+        // `ZINC TOTAL` is matched with `CINC TOTAL` through the alternative name.
         assert_eq!(status(&art15, "CINC TOTAL").violations, 1);
         assert_eq!(status(&art15, "GRASAS Y ACEITES").violations, 1);
-        // Cianuro 0,6 supera el 0,1 del art. 15.
+        // Cyanide 0,6 exceeds the 0,1 of art. 15.
         assert_eq!(status(&art15, "CIANURO TOTAL").violations, 1);
     }
 
@@ -1731,7 +1742,7 @@ mod tests {
         );
         let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
         let block = &blocks[0];
-        // Etiqueta, una columna «Límite» por norma y la muestra.
+        // Label, one «Límite» column per standard and the sample.
         assert_eq!(block.columns, vec!["", "Límite", "Límite", "1"]);
         assert_eq!(block.limit_columns, vec![1, 2]);
         let row = |label: &str| block.rows.iter().find(|row| row[0] == label).unwrap();
@@ -1739,9 +1750,9 @@ mod tests {
         assert_eq!(row("DBO5")[2], "50", "art. 15");
         assert_eq!(row("CADMIO TOTAL")[1], "0,05");
         assert_eq!(row("CADMIO TOTAL")[2], "0,01");
-        // La muestra se resalta si incumple cualquiera de las normas.
+        // The sample is highlighted if it violates any of the standards.
         let dbo5 = block.rows.iter().position(|row| row[0] == "DBO5").unwrap();
-        assert!(block.highlights[dbo5][3], "300 supera el 50 del art. 15");
+        assert!(block.highlights[dbo5][3], "300 exceeds the 50 of art. 15");
         let cadmio = block
             .rows
             .iter()
@@ -1749,9 +1760,9 @@ mod tests {
             .unwrap();
         assert!(
             block.highlights[cadmio][3],
-            "0,03 supera el 0,01 del art. 15"
+            "0,03 exceeds the 0,01 of art. 15"
         );
-        // El editor recibe los límites de las dos normas, etiquetados.
+        // The editor receives the limits of both standards, labelled.
         let summary = limit_summary(&group, &output, &ExtractionSettings::default());
         assert!(summary
             .iter()
@@ -1772,7 +1783,7 @@ mod tests {
             }),
         );
         assert_eq!(status(&pecuario, "BORO TOTAL").max, Some(1.0));
-        // La agrícola no hereda el ajuste de la pecuaria.
+        // The agricultural one does not inherit the livestock adjustment.
         let agricola = bc_wqi(&group, serde_json::json!({ "norm": "agricola" }));
         assert_eq!(status(&agricola, "BORO TOTAL").max, Some(4.0));
     }
@@ -1809,8 +1820,8 @@ mod tests {
 
     #[test]
     fn index_profiles_take_manual_values() {
-        // El ICOMO reutiliza la matriz del pivote: un valor escrito a mano (p.
-        // ej. el DBO5 que el informe no trae) entra en la matriz y en el índice.
+        // ICOMO reuses the pivot matrix: a hand-written value (e.g. the BOD5 the
+        // report does not carry) goes into the matrix and the index.
         let group = lab_group(&[("COLIFORMES TOTALES", "100", "1")]);
         let (config, output) = test_config(
             "icomo",
@@ -1821,12 +1832,12 @@ mod tests {
             .rows
             .iter()
             .find(|row| row[0] == "DBO5")
-            .expect("la fila DBO5 debe existir tras el valor a mano");
+            .expect("the DBO5 row must exist after the manual value");
         assert_eq!(row[1], "20");
     }
 
-    /// Un grupo de biogás como el que extrae el informe: puntos de monitoreo en
-    /// las filas y parámetros en las columnas.
+    /// A biogas group like the one the report yields: monitoring points in the
+    /// rows and parameters in the columns.
     fn biogas_group(percent: bool) -> TableGroup {
         let header: Vec<String> = if percent {
             vec![
@@ -1907,24 +1918,24 @@ mod tests {
         let (config, output) = test_config("biogas", serde_json::Value::Null);
         let settings = ExtractionSettings::default();
         let blocks = build_profile(&biogas_group(false), &config, &output, &settings);
-        // Matriz + cálculo.
+        // Matrix + calculation.
         assert_eq!(blocks.len(), 2);
         let gei = &blocks[1];
         assert!(gei.title.as_deref().unwrap().contains("GEI"));
         assert_eq!(gei.columns.len(), 8);
-        // CHIMENEA 1: 54.721,9 mg/m3 de CO2 a 2,50 m3/h → 0,1368 Kg/h.
+        // CHIMENEA 1: 54.721,9 mg/m3 of CO2 at 2,50 m3/h → 0,1368 Kg/h.
         assert_eq!(gei.rows[0][0], "CHIMENEA 1");
         let carga_co2 = parse_measurement(&gei.rows[0][1]).unwrap();
         assert!((carga_co2 - 0.1368).abs() < 0.0001, "{carga_co2}");
-        // GEI = CO2 (Ton/año) + 28 × CH4 (Ton/año) = 1,1984 + 28 × 0,4353.
+        // GHG = CO2 (Ton/year) + 28 × CH4 (Ton/year) = 1,1984 + 28 × 0,4353.
         let gei_value = parse_measurement(&gei.rows[0][7]).unwrap();
         assert!((gei_value - 13.3882).abs() < 0.001, "{gei_value}");
-        // Fila de total al final, resaltada.
+        // Total row at the end, highlighted.
         let last = gei.rows.last().unwrap();
         assert_eq!(last[0], "TOTAL");
         assert_eq!(gei.accent_rows, vec![gei.rows.len() - 1]);
 
-        // La tabla en porcentajes no trae masa: no calcula emisiones.
+        // The percentage table carries no mass: it does not calculate emissions.
         let (config, output) = test_config("biogas", serde_json::Value::Null);
         let percent = build_profile(&biogas_group(true), &config, &output, &settings);
         assert_eq!(percent.len(), 1);
@@ -1935,8 +1946,8 @@ mod tests {
         let (config, output) = test_config("biogas", serde_json::Value::Null);
         let settings = ExtractionSettings::default();
         let mut group = biogas_group(false);
-        // El metro cúbico normal y el superíndice del ³ no deben impedir el
-        // cálculo: el encabezado se reconoce por la forma de la unidad.
+        // The normal cubic metre and the ³ superscript must not prevent the
+        // calculation: the header is recognized by the shape of the unit.
         group.header = [
             "Fuentes",
             "T°C",
@@ -1953,7 +1964,7 @@ mod tests {
         .map(String::from)
         .collect();
         let blocks = build_profile(&group, &config, &output, &settings);
-        assert_eq!(blocks.len(), 2, "mg/Nm3 y mg/m³ deben medir emisiones");
+        assert_eq!(blocks.len(), 2, "mg/Nm3 and mg/m³ must measure emissions");
     }
 
     #[test]

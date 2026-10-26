@@ -56,8 +56,8 @@ fn number_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"^-?\d{1,3}(?:\.\d{3})*(?:,\d+)?$|^-?\d+(?:,\d+)?$").unwrap())
 }
 
-/// Un cero seguido de punto (`0.005`) solo puede ser un decimal: ningún número
-/// agrupa los miles empezando por cero.
+/// A zero followed by a dot (`0.005`) can only be a decimal: no number groups
+/// thousands starting with zero.
 fn zero_dot_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"^-?0\.\d+$").unwrap())
@@ -79,9 +79,9 @@ fn dot_number_re() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"^-?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$").unwrap())
 }
 
-/// Pasa un número escrito con punto decimal (`0.005`, `<1,234.5`) a la
-/// convención de coma que usa el resto de la app (`0,005`, `<1234,5`). Devuelve
-/// `None` si el texto no es un número de ese estilo o no cambia.
+/// Converts a number written with a decimal dot (`0.005`, `<1,234.5`) to the
+/// comma convention used by the rest of the app (`0,005`, `<1234,5`). Returns
+/// `None` if the text is not a number of that style or does not change.
 pub fn dot_to_comma(value: &str) -> Option<String> {
     let text = value.trim();
     let number = text.trim_start_matches(['<', '>', '≤', '≥', '~', ' ']);
@@ -149,9 +149,9 @@ fn group_sheet_name(group: &TableGroup, index: usize) -> String {
     }
 }
 
-/// Nombre que conserva el identificador de la salida dentro del límite de
-/// 31 caracteres de Excel. Se añade el perfil al final para que, al haber más
-/// de una salida del mismo grupo, ambas hojas sigan siendo reconocibles.
+/// Name that keeps the output identifier within Excel's 31-character limit.
+/// The profile is appended at the end so that, when there is more than one
+/// output per group, both sheets remain recognizable.
 fn group_output_sheet_name(group: &TableGroup, index: usize, profile: &str) -> String {
     let base = group_sheet_name(group, index);
     let suffix = slug_re()
@@ -215,7 +215,7 @@ fn configured(worksheet: &mut Worksheet, columns: usize) -> Result<(), EngineErr
     Ok(())
 }
 
-/// Ancho de columnas de una hoja de bloques (con el margen izquierdo).
+/// Column width for a blocks sheet (including the left margin).
 fn configured_blocks(
     worksheet: &mut Worksheet,
     columns: usize,
@@ -230,10 +230,10 @@ fn configured_blocks(
     Ok(())
 }
 
-/// Margen izquierdo de las hojas de bloques: la tabla no queda pegada al borde.
+/// Left margin of blocks sheets: the table does not sit against the edge.
 const GROUP_COL_OFFSET: u16 = 1;
 
-/// Filas en blanco entre una tabla y la siguiente dentro de la misma hoja.
+/// Blank rows between one table and the next within the same sheet.
 const TABLE_GAP: u32 = 3;
 
 fn group_provenance(group: &TableGroup, settings: &ExtractionSettings) -> Vec<String> {
@@ -264,7 +264,7 @@ fn column_key(name: &str) -> String {
     name.trim().to_lowercase()
 }
 
-/// Clave de una columna de datos: su nombre, o `#indice` si no tiene.
+/// Key of a data column: its name, or `#indice` if it has none.
 fn data_key(name: &str, index: usize) -> String {
     let text = name.trim();
     if text.is_empty() {
@@ -274,10 +274,10 @@ fn data_key(name: &str, index: usize) -> String {
     }
 }
 
-/// Hace únicas las claves: la segunda "RESULTADO" pasa a `resultado#2`, la
-/// tercera a `resultado#3`…, para que ocultar o renombrar una no afecte a la
-/// otra. Se numera por aparición (no por posición) para que la clave sea la
-/// misma en todas las vistas, sin importar qué columnas haya delante.
+/// Makes the keys unique: the second "RESULTADO" becomes `resultado#2`, the
+/// third `resultado#3`…, so that hiding or renaming one does not affect the
+/// other. Numbering is by occurrence (not by position) so the key is the same
+/// in every view, no matter which columns come before it.
 fn unique_keys(bases: &[String]) -> Vec<String> {
     let mut seen: HashSet<String> = HashSet::new();
     let mut keys = Vec::with_capacity(bases.len());
@@ -294,9 +294,9 @@ fn unique_keys(bases: &[String]) -> Vec<String> {
     keys
 }
 
-/// Claves de las columnas de `prov + header`. Las de procedencia llevan el
-/// prefijo `@` y se numeran aparte de las de datos: así la clave de una columna
-/// de datos no depende de cuántas columnas de procedencia se muestren.
+/// Keys of the `prov + header` columns. Provenance columns carry the `@` prefix
+/// and are numbered separately from the data ones: that way the key of a data
+/// column does not depend on how many provenance columns are shown.
 fn column_keys(prov: &[String], header: &[String]) -> Vec<String> {
     let prov_bases: Vec<String> = prov.iter().map(|c| format!("@{}", column_key(c))).collect();
     let data_bases: Vec<String> = header
@@ -309,8 +309,8 @@ fn column_keys(prov: &[String], header: &[String]) -> Vec<String> {
     keys
 }
 
-/// Índices (relativos a la cabecera) de las columnas que no tienen cabecera
-/// **ni** ningún dato: no aportan nada y se omiten de la hoja.
+/// Indices (relative to the header) of the columns that have neither a header
+/// **nor** any data: they add nothing and are left out of the sheet.
 fn dead_column_indices<'a, I>(header: &[String], rows: I) -> HashSet<usize>
 where
     I: IntoIterator<Item = &'a [String]>,
@@ -334,9 +334,9 @@ where
     dead.into_iter().collect()
 }
 
-/// Devuelve, para cada columna a escribir, el nombre a mostrar (renombrado si
-/// aplica) y el índice de origen en `prov + header`, ya filtrando ocultas,
-/// vacías y en el orden pedido.
+/// Returns, for each column to write, the name to display (renamed if
+/// applicable) and the source index in `prov + header`, already filtering out
+/// hidden and empty ones and in the requested order.
 fn arrange(
     prov: &[String],
     header: &[String],
@@ -384,8 +384,8 @@ fn columns_count(
     arrange(prov, header, config, dead).len().max(1)
 }
 
-/// Perfil por defecto: un solo bloque con la procedencia, las columnas
-/// configuradas (ocultas/orden/renombres) y todas las filas del grupo.
+/// Default profile: a single block with the provenance, the configured columns
+/// (hidden/order/renames) and all the rows of the group.
 pub(crate) fn default_group_profile(
     group: &TableGroup,
     config: &TableConfig,
@@ -400,8 +400,8 @@ pub(crate) fn default_group_profile(
     let layout = arrange(&prov, &group.header, config, &dead);
 
     let columns: Vec<String> = layout.iter().map(|(name, _)| name.clone()).collect();
-    // Columnas iniciales que siguen siendo procedencia/identificadores (no
-    // datos): no se convierten a número aunque la opción esté activa.
+    // Leading columns that are still provenance/identifiers (not data): they
+    // are not converted to numbers even when the option is on.
     let data_start = layout.iter().take_while(|item| item.1 < prov.len()).count();
     let rows: Vec<Vec<String>> = group
         .entries
@@ -435,7 +435,7 @@ pub(crate) fn default_group_profile(
     }]
 }
 
-/// Escribe los bloques de un perfil apilados en la misma hoja.
+/// Writes the blocks of a profile stacked on the same sheet.
 fn write_group_blocks(
     worksheet: &mut Worksheet,
     blocks: &[ProfileBlock],
@@ -443,34 +443,34 @@ fn write_group_blocks(
     start_row: u32,
 ) -> Result<u32, EngineError> {
     let title_format = Format::new().set_bold().set_font_size(12);
-    // Cabeceras distinguibles: negrita + fondo claro. La primera columna (las
-    // etiquetas de fila) también en negrita.
+    // Distinguishable headers: bold + light background. The first column (the
+    // row labels) is bold too.
     let header_format = Format::new()
         .set_bold()
         .set_background_color(Color::RGB(0xD9_E1_F2));
     let label_format = Format::new().set_bold();
-    // Celdas que superan un límite: fondo rojo claro y texto rojo oscuro.
+    // Cells that exceed a limit: light red background and dark red text.
     let highlight_format = Format::new()
         .set_bold()
         .set_background_color(Color::RGB(0xFF_C7_CE))
         .set_font_color(Color::RGB(0x9C_00_06));
-    // Incumplimientos que son un "menor que" (`<0,50` con límite 0,2): naranja.
+    // Exceedances that are a "less than" (`<0,50` with limit 0.2): orange.
     let below_detection_format = Format::new()
         .set_bold()
         .set_background_color(Color::RGB(0xF8_CB_AD))
         .set_font_color(Color::RGB(0x84_3C_0C));
     let note_format = Format::new().set_italic();
-    // Muestras que se distinguen dentro de la matriz (reference samples): verde
-    // claro, como en el libro modelo.
+    // Samples that are singled out inside the matrix (reference samples): light
+    // green, as in the model workbook.
     let tint = Color::RGB(0xDC_ED_D5);
     let tinted_header_format = Format::new().set_bold().set_background_color(tint);
     let tinted_format = Format::new().set_background_color(tint);
-    // Columna de límite legal: amarillo.
+    // Legal limit column: yellow.
     let limit_format = Format::new()
         .set_bold()
         .set_background_color(Color::RGB(0xFF_F2_CC));
-    // Filas de acento (p. ej. el valor del índice ICOMO/ICOSUS/ICA): dorado,
-    // como el libro modelo.
+    // Accent rows (e.g. the value of the ICOMO/ICOSUS/ICA index): gold, as in
+    // the model workbook.
     let accent_format = Format::new()
         .set_bold()
         .set_background_color(Color::RGB(0xFF_FF_66));
@@ -547,9 +547,8 @@ fn write_group_blocks(
                     row,
                     offset + col as u16,
                     value,
-                    // Solo las columnas de datos se vuelven números; la
-                    // procedencia y los identificadores (código, página…)
-                    // se conservan como texto.
+                    // Only data columns become numbers; provenance and
+                    // identifiers (code, page…) stay as text.
                     settings.parse_numbers && col >= block.data_start,
                     format,
                 )?;
@@ -621,8 +620,8 @@ fn append_table(
             .iter()
             .map(|(_, index)| full.get(*index).cloned().unwrap_or_default())
             .collect();
-        // La procedencia (página, código…) queda como texto; solo las
-        // columnas que vienen de la tabla se vuelven números.
+        // The provenance (page, code…) stays as text; only the columns that
+        // come from the table become numbers.
         for (col, (_, source)) in layout.iter().enumerate() {
             let parse = settings.parse_numbers && *source >= prov.len();
             write_cell(worksheet, row, col as u16, &values[col], parse, None)?;
@@ -726,9 +725,9 @@ fn build_workbook_file(
                 .filter(|output| output.enabled)
                 .collect();
 
-            // Con `compose`, todas las salidas habilitadas del grupo van
-            // apiladas en una sola hoja (matriz + índices, como el libro
-            // modelo) en vez de una hoja por salida.
+            // With `compose`, all the enabled outputs of the group are stacked
+            // on a single sheet (matrix + indices, like the model workbook)
+            // instead of one sheet per output.
             if config.compose && outputs.len() > 1 {
                 let name = unique_name(&group_sheet_name(group, i + 1), &mut used);
                 let worksheet = workbook.add_worksheet();
@@ -739,8 +738,8 @@ fn build_workbook_file(
                 let mut seen: HashSet<String> = HashSet::new();
                 for output in &outputs {
                     for block in build_profile(group, config, output, settings) {
-                        // La matriz la comparten varias salidas: se escribe una
-                        // sola vez.
+                        // The matrix is shared by several outputs: it is
+                        // written only once.
                         if let Some(key) = &block.dedup_key {
                             if !seen.insert(key.clone()) {
                                 continue;
@@ -783,8 +782,8 @@ fn build_workbook_file(
                 continue;
             }
 
-            // Una hoja por salida del grupo (p. ej. BC WQI y CCME WQI sobre
-            // el mismo tipo de tabla).
+            // One sheet per output of the group (e.g. BC WQI and CCME WQI over
+            // the same table type).
             for output in &outputs {
                 let base = if outputs.len() == 1 {
                     group_sheet_name(group, i + 1)
@@ -804,7 +803,7 @@ fn build_workbook_file(
                     .max()
                     .unwrap_or(1)
                     .max(1);
-                // Margen superior (fila 0 en blanco) e izquierdo (columna 0).
+                // Top margin (blank row 0) and left margin (column 0).
                 write_group_blocks(worksheet, &blocks, settings, 1)?;
                 configured_blocks(worksheet, columns, GROUP_COL_OFFSET)?;
 
@@ -844,7 +843,7 @@ fn build_workbook_file(
     Ok(())
 }
 
-/// Escribe el libro completo en `output`, reemplazando lo que hubiera.
+/// Writes the whole workbook to `output`, replacing whatever was there.
 pub fn write_workbook(
     tables: &[Table],
     groups: &[TableGroup],
@@ -883,9 +882,9 @@ mod dead_column_tests {
             ],
         ];
         let dead = dead_column_indices(&header, rows.iter().map(|r| r.as_slice()));
-        // índice 1: sin cabecera pero con datos -> se conserva
-        // índice 2: sin cabecera y sin datos -> se omite
-        // índice 3: sin cabecera pero con datos -> se conserva
+        // index 1: no header but data -> kept
+        // index 2: no header and no data -> left out
+        // index 3: no header but data -> kept
         assert_eq!(dead, std::collections::HashSet::from([2usize]));
     }
 
@@ -895,21 +894,21 @@ mod dead_column_tests {
         assert_eq!(dot_to_comma("<0.50").as_deref(), Some("<0,50"));
         assert_eq!(dot_to_comma("1,234.5").as_deref(), Some("1234,5"));
         assert_eq!(dot_to_comma("19,258").as_deref(), Some("19258"));
-        // Sin separadores o sin ser un número: no se toca.
+        // No separators or not a number: left alone.
         assert_eq!(dot_to_comma("163"), None);
         assert_eq!(dot_to_comma("SM 4500.2"), None);
         assert_eq!(dot_to_comma("2026.04.13"), None);
-        // Ya convertido, se lee como siempre.
+        // Already converted, it reads as usual.
         assert_eq!(maybe_number("0,005"), Some(0.005));
     }
 
     #[test]
     fn a_leading_zero_before_a_dot_is_a_decimal() {
-        // Sin marcar "números con punto decimal": no puede ser 5 ni perderse.
+        // Without marking "numbers with decimal dot": it cannot be 5 or get lost.
         assert_eq!(maybe_number("0.005"), Some(0.005));
         assert_eq!(maybe_number("0.05"), Some(0.05));
         assert_eq!(maybe_number("-0.5"), Some(-0.5));
-        // Lo ambiguo se sigue leyendo como miles.
+        // The ambiguous case is still read as thousands.
         assert_eq!(maybe_number("1.234"), Some(1234.0));
         assert_eq!(maybe_number("1.234,5"), Some(1234.5));
     }
@@ -993,14 +992,14 @@ mod dead_column_tests {
         let mut result_as_number = false;
         for cell in range.rows().flat_map(|row| row.iter()) {
             match cell {
-                // El código de muestra conserva los ceros: sigue siendo texto.
+                // The sample code keeps its zeros: it is still text.
                 Data::String(text) if text == "00123" => code_as_text = true,
-                // El resultado sí es un número real.
+                // The result, on the other hand, is a real number.
                 Data::Float(value) if (*value - 0.5).abs() < 1e-9 => result_as_number = true,
                 _ => {}
             }
         }
-        assert!(code_as_text, "el código de muestra debe quedar como texto");
-        assert!(result_as_number, "el resultado debe quedar como número");
+        assert!(code_as_text, "the sample code must remain as text");
+        assert!(result_as_number, "the result must remain as a number");
     }
 }

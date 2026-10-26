@@ -4,16 +4,16 @@ import type { BlockRows, SettingsValue } from "../lib/types";
 import { cn } from "../lib/utils";
 import { useArrowScroll } from "../lib/useArrowScroll";
 
-/// Vista previa de solo lectura para perfiles que no son la tabla larga
-/// (p. ej. el pivote). Muestra las filas de cabecera multinivel, la cabecera de
-/// columnas y los datos. Si `onReorder` está presente, las columnas de datos de
-/// las tablas-matriz se pueden arrastrar para fijar su orden. Las celdas
-/// resaltadas (p. ej. valores que superan un límite) se pintan en rojo; las
-/// que cuentan solo porque el laboratorio no mide por debajo del límite, en
-/// naranja y con una nota al pie.
-/// Con `editable`, los valores de las muestras de la primera tabla se pueden
-/// corregir con doble clic.
-/// El texto de una celda como lo escribiría el laboratorio (coma decimal).
+/// Read-only preview for profiles that are not the long table (e.g. the
+/// pivot). It shows the multi-level header rows, the column header and the
+/// data. If `onReorder` is present, the data columns of the matrix tables can
+/// be dragged to set their order. Highlighted cells (e.g. values that exceed
+/// a limit) are painted red; those that count only because the laboratory
+/// does not measure below the limit, in orange and with a footnote at the
+/// bottom. With `editable`, the values of the samples in the first table can
+/// be corrected by double click, and the label of each row (the parameter)
+/// can be renamed the same way.
+/// The text of a cell as the laboratory would write it (decimal comma).
 function cellText(cell: SettingsValue | undefined): string {
   return typeof cell === "number"
     ? String(cell).replace(".", ",")
@@ -30,22 +30,22 @@ export function MatrixTable({
 }: {
   blocks: BlockRows[];
   onReorder?: (fromId: string, toId: string) => void;
-  /// Con esto, la etiqueta de cada fila (el parámetro) se puede renombrar con
-  /// doble clic.
+  /// With this, the label of each row (the parameter) can be renamed by double
+  /// click.
   onRenameRow?: (label: string, name: string) => void;
-  /// Filas añadidas al final de la primera tabla, bajo un rótulo (solo en la
-  /// vista previa; no van al Excel).
+  /// Rows appended at the end of the first table, under a label (preview only;
+  /// they do not go to the Excel file).
   extra?: { title: string; rows: SettingsValue[][] };
-  /// Nota bajo la etiqueta de cada fila de la primera tabla.
+  /// Note below the label of each row of the first table.
   rowNote?: (label: string, row: SettingsValue[]) => ReactNode;
   editable?: {
-    /// Ids de las columnas que se pueden corregir (las muestras).
+    /// Ids of the columns that can be corrected (the samples).
     samples: string[];
     onEdit: (row: string, sample: string, value: string) => void;
   };
 }) {
   const dragRef = useRef<number | null>(null);
-  // Desplazamiento con las flechas (↑/↓/←/→).
+  // Scrolling with the arrow keys (↑/↓/←/→).
   const scrollRef = useRef<HTMLDivElement | null>(null);
   useArrowScroll(scrollRef);
   const [editing, setEditing] = useState<{
@@ -75,7 +75,7 @@ export function MatrixTable({
       draggable,
       onDragStart: (event) => {
         dragRef.current = columnIndex;
-        // Sin `dataTransfer` WebKitGTK no inicia el arrastre.
+        // Without `dataTransfer` WebKitGTK does not start the drag.
         event.dataTransfer.setData("text/plain", String(columnIndex));
         event.dataTransfer.effectAllowed = "move";
       },
@@ -113,8 +113,8 @@ export function MatrixTable({
   return (
     <div ref={scrollRef} className="h-full space-y-6 overflow-auto">
       {blocks.map((block, blockIndex) => {
-        // Solo las tablas-matriz (con cabecera multinivel) comparten las
-        // columnas de muestra y se pueden reordenar.
+        // Only the matrix tables (with a multi-level header) share the sample
+        // columns and can be reordered.
         const reorderable = (block.header_rows?.length ?? 0) > 0;
         const extraRows = blockIndex === 0 ? (extra?.rows ?? []) : [];
         const rows = [...block.rows, ...extraRows];
