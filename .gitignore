@@ -1,0 +1,30 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+# Node / frontend
+node_modules/
+frontend/dist/
+
+# Tauri / Rust
+src-tauri/target/
+src-tauri/gen/
+target/
+
+# Salidas generadas
+tablas*.xlsx
+Consolidado_*.xlsx
+
+
+# LibreOffice lock files
+.~lock.*#
+
+# Private sample corpus (never published)
+muestras/

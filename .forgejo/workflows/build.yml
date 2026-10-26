@@ -1,0 +1,49 @@
+name: Build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# El runner ya tiene Nix instalado (pero no en PATH, porque eso lo hacía el
+# install-action que quitamos por chocar con ese Nix existente). Lo exponemos
+# a mano. NIX_CONFIG evita la dependencia del grupo `nixbld` y del sandbox,
+# que este runner no tiene.
+env:
+  NIX_CONFIG: |
+    build-users-group =
+    sandbox = false
+
+jobs:
+  windows:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Historia completa: las notas de la release se generan con `git log`
+          # desde el commit de la release anterior.
+          fetch-depth: 0
+
+      - name: Compilar para Windows (x86_64-pc-windows-gnu)
+        run: |
+          export PATH="/nix/var/nix/profiles/default/bin:$HOME/.nix-profile/bin:$PATH"
+          nix --version
+          nix --extra-experimental-features 'nix-command flakes' \
+            develop .#windows --command bash scripts/build-windows.sh
+
+      # Cada build queda como release `v<versión>-<número de corrida>`, con el
+      # instalador adjunto: enlace estable, sin caducidad y sin iniciar sesión.
+      # La versión sale de src-tauri/Cargo.toml (la fuente única); el número de
+      # corrida distingue un build de otro mientras esa versión no cambie. El
+      # cuerpo de la release son las notas clasificadas de los commits desde la
+      # release anterior (scripts/release-notes).
+      - name: Publicar la release
+        env:
+          FORGEJO_API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          FORGEJO_TOKEN: ${{ github.token }}
+          NAME: Consucaribe
+        run: |
+          version="$(grep -m1 '^version' src-tauri/Cargo.toml | cut -d'"' -f2)-${{ github.run_number }}"
+          installer="$(ls dist-windows/*.exe | head -1)"
+          FORGEJO_API="$(echo "$FORGEJO_API" | sed 's|\([^:]\)//|\1/|g')" \
+            scripts/publish-release "$version" "$installer"

@@ -1,0 +1,2171 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ChevronRight,
+  ChevronsDown,
+  ChevronsUp,
+  ExternalLink,
+  FileText,
+  SlidersHorizontal,
+  Trash2,
+} from "lucide-react";
+import {
+  basename,
+  FileDrop,
+  FileRow,
+} from "./components/FileDrop";
+import { OptionsInline } from "./components/OptionsInline";
+import { Stepper } from "./components/Stepper";
+import { DataTable } from "./components/DataTable";
+import { MatrixTable } from "./components/MatrixTable";
+import { BcWqiRowNote, cleanManual } from "./components/BcWqiRowNote";
+import { ProjectPicker } from "./components/ProjectPicker";
+import { ReviewOptions } from "./components/ReviewOptions";
+import { ViewButton } from "./components/ViewButton";
+import { Button, Card, Toggle } from "./components/ui";
+import * as api from "./lib/api";
+import {
+  loadTableConfigs,
+  loadSettings,
+  saveTableConfigs,
+  saveSettings,
+} from "./lib/persist";
+import {
+  SCALE_OPTIONS,
+  applyScale,
+  loadScale,
+  saveScale,
+} from "./lib/uiScale";
+import type {
+  WqiParams,
+  ManualEntry,
+  NormInfo,
+  TableConfig,
+  DocumentInfo,
+  ExportMode,
+  ExtractResult,
+  GroupInfo,
+  ProfileInfo,
+  ProjectMeta,
+  RowsResult,
+  SettingsField,
+  SettingsValue,
+  SettingsValues,
+  TableInfo,
+} from "./lib/types";
+import {
+  asObject,
+  enabledOutputs,
+  modeFromFlags,
+  preferredOutputId,
+  profilesForProgram,
+  programLabel,
+  withSuffix,
+} from "./lib/appUtils";
+import { cn } from "./lib/utils";
+
+type Selection = { kind: "group" | "table"; id: string; label: string; signature: string };
+type View = "consolidado" | "archivo";
+type ViewState = { selection: Selection | null; preview: RowsResult | null };
+
+const EMPTY_VIEW_STATES: Record<View, ViewState> = {
+  archivo: { selection: null, preview: null },
+  consolidado: { selection: null, preview: null },
+};
+
+export default function App() {
+  const [step, setStep] = useState(1);
+  const [maxStep, setMaxStep] = useState(1);
+  const [paths, setPaths] = useState<string[]>([]);
+  const [dragging, setDragging] = useState(false);
+  const [fields, setFields] = useState<SettingsField[]>([]);
+  const [values, setValues] = useState<SettingsValues>({});
+  const [applying, setApplying] = useState(false);
+  const [result, setResult] = useState<ExtractResult | null>(null);
+  const [phase, setPhase] = useState<"idle" | "analyzing" | "ready" | "exporting">(
+    "idle",
+  );
+  const [progress, setProgress] = useState<api.ExtractProgress | null>(null);
+  const [cancelling, setCancelling] = useState(false);
+  const [summary, setSummary] = useState<{ files: number; tables: number } | null>(
+    null,
+  );
+  const [error, setError] = useState<string | null>(null);
+  const busy = phase !== "idle";
+  const [view, setView] = useState<View>("archivo");
+  const [optionsOpen, setOptionsOpen] = useState(false);
+  // Navegación de la lista de la izquierda: búsqueda, archivos abiertos y
+  // secciones (por programa) contraídas.
+  const [query, setQuery] = useState("");
+  const [openDocs, setOpenDocs] = useState<Set<string>>(new Set());
+  const [collapsedSections, setCollapsedSections] = useState<Set<string>>(
+    new Set(),
+  );
+  const [viewStates, setViewStates] =
+    useState<Record<View, ViewState>>(EMPTY_VIEW_STATES);
+  const { selection, preview } = viewStates[view];
+  const [exportMode, setExportMode] = useState<ExportMode>("por_archivo");
+  const [exportSeparate, setExportSeparate] = useState(false);
+  const [savedPath, setSavedPath] = useState<string | null>(null);
+  const [scale, setScale] = useState(() => loadScale());
+  const [hiddenTables, setHiddenTables] = useState<string[]>([]);
+  const [hiddenGroups, setHiddenGroups] = useState<string[]>([]);
+  const [tableConfigs, setTableConfigs] = useState<
+    Record<string, TableConfig>
+  >(() => loadTableConfigs());
+  const [profiles, setProfiles] = useState<ProfileInfo[]>([]);
+  const [norms, setNorms] = useState<NormInfo[]>([]);
+  const [previewOutputIds, setPreviewOutputIds] = useState<Record<string, string>>({});
+  const [hiddenRows, setHiddenRows] = useState<Record<string, number[]>>({});
+  const [projects, setProjects] = useState<ProjectMeta[]>([]);
+  const [currentProject, setCurrentProject] = useState<ProjectMeta | null>(null);
+  const [projectBusy, setProjectBusy] = useState(false);
+
+  useEffect(() => {
+    applyScale(scale);
+    saveScale(scale);
+  }, [scale]);
+
+  useEffect(() => {
+    const saved = loadSettings();
+    api
+      .getSettingsDefaults()
+      .then((data) => {
+        setFields(data.fields);
+        const merged: Record<string, unknown> = {
+          ...data.values,
+          ...(saved.values ?? {}),
+        };
+        // Las reglas de programa no se editan en la interfaz: se descartan para
+        // que el motor use siempre las incorporadas y no una copia vieja.
+        delete merged["group_rules"];
+        setValues(merged as SettingsValues);
+        if (saved.exportMode) setExportMode(saved.exportMode);
+        if (saved.exportSeparate !== undefined) {
+          setExportSeparate(saved.exportSeparate);
+        }
+      })
+      .catch((err: Error) => setError(err.message));
+  }, []);
+
+  useEffect(() => {
+    api
+      .getProfiles()
+      .then(setProfiles)
+      .catch((err: Error) => setError(err.message));
+  }, []);
+
+  useEffect(() => {
+    api
+      .getNorms()
+      .then(setNorms)
+      .catch((err: Error) => setError(err.message));
+  }, []);
+
+  // Al cambiar de tabla, el panel de opciones se cierra.
+  useEffect(() => {
+    setOptionsOpen(false);
+  }, [selection?.id]);
+
+  useEffect(() => {
+    api
+      .listProjects()
+      .then(setProjects)
+      .catch((err: Error) => setError(err.message));
+  }, []);
+
+  useEffect(() => {
+    if (fields.length === 0) return;
+    saveSettings(values, exportMode, exportSeparate);
+  }, [values, exportMode, exportSeparate, fields.length]);
+
+  useEffect(() => {
+    saveTableConfigs(tableConfigs);
+  }, [tableConfigs]);
+
+  useEffect(() => {
+    if (phase !== "analyzing") setCancelling(false);
+  }, [phase]);
+
+  const addPaths = useCallback((incoming: string[]) => {
+    setPaths((current) => {
+      const merged = [...current];
+      for (const path of incoming) {
+        if (!merged.includes(path)) merged.push(path);
+      }
+      return merged;
+    });
+  }, []);
+
+  useEffect(() => {
+    let unlisten = () => {};
+    api
+      .onFileDrop({
+        onDrop: (dropped) => addPaths(dropped),
+        onDrag: setDragging,
+      })
+      .then((fn) => {
+        unlisten = fn;
+      });
+    return () => unlisten();
+  }, [addPaths]);
+
+  const applyTimer = useRef<number | undefined>(undefined);
+  const resultRef = useRef<ExtractResult | null>(null);
+  const viewRef = useRef<View>(view);
+  const viewStatesRef = useRef(viewStates);
+  const valuesRef = useRef<SettingsValues>({});
+  const tableConfigsRef = useRef<Record<string, TableConfig>>(tableConfigs);
+  const previewOutputIdsRef = useRef<Record<string, string>>(previewOutputIds);
+
+  useEffect(() => {
+    resultRef.current = result;
+  }, [result]);
+  useEffect(() => {
+    viewRef.current = view;
+  }, [view]);
+  useEffect(() => {
+    viewStatesRef.current = viewStates;
+  }, [viewStates]);
+  useEffect(() => {
+    valuesRef.current = values;
+  }, [values]);
+  useEffect(() => {
+    tableConfigsRef.current = tableConfigs;
+  }, [tableConfigs]);
+  useEffect(() => {
+    previewOutputIdsRef.current = previewOutputIds;
+  }, [previewOutputIds]);
+
+  // Lo desmarcado se guarda en el proyecto; al abrirlo (o cambiar sus
+  // informes) la interfaz toma el estado que devuelve el backend.
+  const adoptSelection = useCallback((data: ExtractResult) => {
+    setHiddenTables(data.hidden_tables ?? []);
+    setHiddenGroups(data.hidden_groups ?? []);
+    setHiddenRows(data.hidden_rows ?? {});
+  }, []);
+
+  const updateViewState = useCallback(
+    (target: View, patch: Partial<ViewState>) => {
+      setViewStates((current) => ({
+        ...current,
+        [target]: { ...current[target], ...patch },
+      }));
+    },
+    [],
+  );
+
+  const handleSettingChange = useCallback(
+    (name: string, value: SettingsValue) => {
+      const field = fields.find((item) => item.name === name);
+      const next = { ...valuesRef.current, [name]: value };
+      valuesRef.current = next;
+      setValues(next);
+
+      if (applyTimer.current) window.clearTimeout(applyTimer.current);
+      applyTimer.current = window.setTimeout(async () => {
+        const active = resultRef.current;
+        if (!active) return;
+        setApplying(true);
+        try {
+          const data = await api.applySettings(
+            active.job_id,
+            next,
+            tableConfigsRef.current,
+          );
+          setResult(data);
+          if (field?.processing) {
+            setViewStates(EMPTY_VIEW_STATES);
+            adoptSelection(data);
+          } else {
+            const activeView = viewRef.current;
+            const activeSelection = viewStatesRef.current[activeView].selection;
+            if (activeSelection) {
+              try {
+                const rows =
+                  activeSelection.kind === "group"
+                    ? await api.getGroupRows(
+                        data.job_id,
+                        activeSelection.id,
+                        preferredOutputId(
+                          tableConfigsRef.current[activeSelection.signature],
+                          previewOutputIdsRef.current[activeSelection.signature],
+                        ),
+                      )
+                    : await api.getTableRows(data.job_id, activeSelection.id);
+                updateViewState(activeView, { preview: rows });
+              } catch {
+                updateViewState(activeView, { selection: null, preview: null });
+              }
+            }
+          }
+        } catch (err) {
+          setError(String(err));
+        } finally {
+          setApplying(false);
+        }
+      }, 250);
+    },
+    [fields, updateViewState],
+  );
+
+  const analyze = useCallback(
+    async (currentPaths = paths, currentValues = values) => {
+      if (!currentProject || currentPaths.length === 0) return;
+      // No reanalizar informes que ya están en el proyecto.
+      const existing = new Set(
+        (resultRef.current?.sources ?? []).map((source) => source.name),
+      );
+      const fresh = currentPaths.filter(
+        (path) => !existing.has(basename(path)),
+      );
+      if (fresh.length === 0) {
+        setPaths([]);
+        return;
+      }
+      setPhase("analyzing");
+      setProgress(null);
+      setError(null);
+      setViewStates(EMPTY_VIEW_STATES);
+      try {
+        const view = await api.addSources(
+          currentProject.id,
+          fresh,
+          currentValues,
+          tableConfigs,
+          setProgress,
+        );
+        setCurrentProject(view.project);
+        setProjects((list) =>
+          list.map((item) =>
+            item.id === view.project.id ? view.project : item,
+          ),
+        );
+        setResult(view.result);
+        setSummary({
+          files: view.result.documents.length,
+          tables: view.result.documents.reduce(
+            (total, document) => total + document.table_count,
+            0,
+          ),
+        });
+        setPaths([]);
+        // Los que no aportaron tablas (ilegibles, duplicados) se avisan: siguen
+        // en la lista del proyecto, con su motivo, y se pueden quitar.
+        const added = new Set(fresh.map((path) => basename(path)));
+        const skipped = (view.result.sources ?? []).filter(
+          (source) => source.note && added.has(source.name),
+        );
+        if (skipped.length > 0) {
+          setError(
+            skipped
+              .map((source) => `${source.name}: ${source.note}`)
+              .join(" · "),
+          );
+        }
+        setMaxStep((value) => Math.max(value, 3));
+        adoptSelection(view.result);
+        setPhase("ready");
+      } catch (err) {
+        const message = String(err);
+        if (!message.toLowerCase().includes("cancelado")) {
+          setError(message);
+        }
+        setPhase("idle");
+      }
+    },
+    [currentProject, paths, values, tableConfigs],
+  );
+
+  const refreshProjects = useCallback(async () => {
+    try {
+      setProjects(await api.listProjects());
+    } catch (err) {
+      setError(String(err));
+    }
+  }, []);
+
+  const openProject = useCallback(async (id: string) => {
+    setProjectBusy(true);
+    setError(null);
+    try {
+      const view = await api.openProject(
+        id,
+        valuesRef.current,
+        tableConfigsRef.current,
+      );
+      setCurrentProject(view.project);
+      setResult(view.result);
+      setViewStates(EMPTY_VIEW_STATES);
+      adoptSelection(view.result);
+      setPaths([]);
+      const hasData = view.result.documents.length > 0;
+      setStep(hasData ? 2 : 1);
+      setMaxStep(hasData ? 3 : 1);
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setProjectBusy(false);
+    }
+  }, []);
+
+  const createProject = useCallback(
+    async (name: string, output: string) => {
+      setProjectBusy(true);
+      setError(null);
+      try {
+        const meta = await api.createProject(name, output);
+        await openProject(meta.id);
+      } catch (err) {
+        setError(String(err));
+      } finally {
+        setProjectBusy(false);
+      }
+    },
+    [openProject],
+  );
+
+  const deleteProject = useCallback(
+    async (id: string) => {
+      try {
+        await api.deleteProject(id);
+        await refreshProjects();
+      } catch (err) {
+        setError(String(err));
+      }
+    },
+    [refreshProjects],
+  );
+
+  const changeProject = useCallback(() => {
+    setCurrentProject(null);
+    setResult(null);
+    setPaths([]);
+    setViewStates(EMPTY_VIEW_STATES);
+    setHiddenTables([]);
+    setHiddenGroups([]);
+    setHiddenRows({});
+    setStep(1);
+    setMaxStep(1);
+    void refreshProjects();
+  }, [refreshProjects]);
+
+  const removeProjectSource = useCallback(
+    async (name: string) => {
+      if (!currentProject) return;
+      setProjectBusy(true);
+      setError(null);
+      try {
+        const view = await api.removeSource(
+          currentProject.id,
+          name,
+          valuesRef.current,
+          tableConfigsRef.current,
+        );
+        setCurrentProject(view.project);
+        setResult(view.result);
+        setViewStates(EMPTY_VIEW_STATES);
+        adoptSelection(view.result);
+      } catch (err) {
+        setError(String(err));
+      } finally {
+        setProjectBusy(false);
+      }
+    },
+    [currentProject],
+  );
+
+  const openSelection = useCallback(
+    async (next: Selection) => {
+      if (!result) return;
+      const target = viewRef.current;
+      updateViewState(target, { selection: next, preview: null });
+      try {
+        const rows =
+          next.kind === "group"
+            ? await api.getGroupRows(
+                result.job_id,
+                next.id,
+                preferredOutputId(
+                  tableConfigsRef.current[next.signature],
+                  previewOutputIdsRef.current[next.signature],
+                ),
+              )
+            : await api.getTableRows(result.job_id, next.id);
+        updateViewState(target, { preview: rows });
+      } catch (err) {
+        setError(String(err));
+      }
+    },
+    [result, updateViewState],
+  );
+
+  // El PDF es la copia guardada en el proyecto; el backend conoce su ruta.
+  const openSource = useCallback((name?: string) => {
+    const jobId = resultRef.current?.job_id;
+    if (!name || !jobId) return;
+    void api
+      .openSource(jobId, name)
+      .catch((err: unknown) => setError(String(err)));
+  }, []);
+
+  const doExportAll = useCallback(async () => {
+    if (!result || !currentProject) return;
+    setPhase("exporting");
+    try {
+      const perFile =
+        exportMode === "por_archivo" || exportMode === "ambos";
+      const byType = exportMode === "por_tipo" || exportMode === "ambos";
+      if (perFile && byType && exportSeparate) {
+        // Ambos tipos, pero en dos archivos distintos.
+        const perFilePath = withSuffix(currentProject.output, "_por_informe");
+        const consolidatedPath = withSuffix(
+          currentProject.output,
+          "_consolidado",
+        );
+        await api.exportAll(result.job_id, "por_archivo", perFilePath);
+        await api.exportAll(result.job_id, "por_tipo", consolidatedPath);
+        setSavedPath(`${perFilePath}  +  ${consolidatedPath}`);
+      } else {
+        const path = await api.exportAll(
+          result.job_id,
+          exportMode,
+          currentProject.output,
+        );
+        setSavedPath(path);
+      }
+    } catch (err) {
+      setError(String(err));
+    } finally {
+      setPhase("idle");
+    }
+  }, [result, exportMode, exportSeparate, currentProject]);
+
+  const documents = result?.documents ?? [];
+  const showAll = !values.only_result_tables;
+  const groups = useMemo(
+    () =>
+      (result?.groups ?? []).filter((group) => showAll || group.is_result),
+    [result, showAll],
+  );
+
+  // Al aparecer grupos nuevos, se activan solos los perfiles que el motor
+  // declara para el programa de cada grupo (p. ej. biogás → perfil de biogás).
+  // Si el programa no tiene perfiles propios, el grupo queda con `default`.
+  useEffect(() => {
+    const list = result?.groups ?? [];
+    if (list.length === 0 || profiles.length === 0) return;
+    const next = { ...tableConfigsRef.current };
+    let changed = false;
+    for (const group of list) {
+      if (next[group.signature]) continue;
+      const program = group.program ?? "";
+      const auto = profilesForProgram(program, profiles);
+      if (auto.length === 0) continue;
+      next[group.signature] = {
+        hidden: [],
+        order: [],
+        renames: {},
+        outputs: auto.map((profile) => ({
+          id: profile.id,
+          profile: profile.id,
+          enabled: true,
+          params: null,
+        })),
+        // El libro modelo apila los índices de las aguas superficiales (y la
+        // escorrentía) en una sola hoja; los WQI de los pozos van separados.
+        compose: program === "agua_superficial" || program === "agua_escorrentia",
+      };
+      changed = true;
+    }
+    if (!changed) return;
+    tableConfigsRef.current = next;
+    setTableConfigs(next);
+  }, [result, profiles]);
+
+  // Con la búsqueda activa, se muestran todos los archivos que coinciden
+  // abiertos; si no, manda el plegado manual.
+  const searching = query.trim() !== "";
+  // Al seleccionar una tabla, se abre el archivo que la contiene.
+  useEffect(() => {
+    if (!selection || selection.kind !== "table") return;
+    const doc = documents.find((entry) =>
+      entry.tables.some((table) => table.id === selection.id),
+    );
+    if (!doc) return;
+    setOpenDocs((prev) =>
+      prev.has(doc.id) ? prev : new Set(prev).add(doc.id),
+    );
+  }, [selection, documents]);
+
+  // Los archivos y sus tablas, ya filtrados por la búsqueda.
+  const filteredDocs = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const out: { doc: DocumentInfo; tables: TableInfo[] }[] = [];
+    for (const doc of documents) {
+      const tables = doc.tables.filter((table) => showAll || table.is_result);
+      if (q === "" || doc.name.toLowerCase().includes(q)) {
+        out.push({ doc, tables });
+        continue;
+      }
+      const matching = tables.filter((table) =>
+        table.title.toLowerCase().includes(q),
+      );
+      if (matching.length > 0) out.push({ doc, tables: matching });
+    }
+    return out;
+  }, [documents, showAll, query]);
+
+  // Archivos ya presentes en el proyecto: se avisan y no se vuelven a analizar.
+  const projectSources = useMemo(() => result?.sources ?? [], [result]);
+  const existingNames = useMemo(
+    () => new Set(projectSources.map((source) => source.name)),
+    [projectSources],
+  );
+  const tableCountByName = useMemo(
+    () =>
+      new Map(
+        (result?.documents ?? []).map((doc) => [doc.name, doc.table_count]),
+      ),
+    [result],
+  );
+  const freshPaths = useMemo(
+    () => paths.filter((path) => !existingNames.has(basename(path))),
+    [paths, existingNames],
+  );
+
+  // Los grupos consolidados se muestran agrupados por programa, filtrados por
+  // la búsqueda.
+  const groupSections = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const map = new Map<string, GroupInfo[]>();
+    for (const group of groups) {
+      if (q !== "") {
+        const haystack =
+          `${group.header.filter(Boolean).join(" ")} ${programLabel(group.program ?? "")}`.toLowerCase();
+        if (!haystack.includes(q)) continue;
+      }
+      const key = group.program ?? "";
+      const list = map.get(key) ?? [];
+      list.push(group);
+      map.set(key, list);
+    }
+    return [...map.entries()].map(([program, list]) => ({
+      program,
+      label: programLabel(program),
+      groups: list,
+    }));
+  }, [groups]);
+
+  const exportPerFile = exportMode === "por_archivo" || exportMode === "ambos";
+  const exportConsolidated =
+    exportMode === "por_tipo" || exportMode === "ambos";
+
+  const toggleExportPerFile = useCallback((checked: boolean) => {
+    setExportMode((current) => {
+      const byType = current === "por_tipo" || current === "ambos";
+      if (!checked && !byType) return current; // no dejar ninguno activo
+      return modeFromFlags(checked, byType);
+    });
+  }, []);
+
+  const toggleExportConsolidated = useCallback((checked: boolean) => {
+    setExportMode((current) => {
+      const perFile = current === "por_archivo" || current === "ambos";
+      if (!checked && !perFile) return current;
+      return modeFromFlags(perFile, checked);
+    });
+  }, []);
+
+  const applyVisibility = useCallback(
+    async (
+      tables: string[],
+      groupList: string[],
+      configs: Record<string, TableConfig>,
+      rows: Record<string, number[]>,
+    ) => {
+      const active = resultRef.current;
+      if (!active) return;
+      try {
+        const data = await api.setVisibility(
+          active.job_id,
+          tables,
+          groupList,
+          configs,
+          rows,
+        );
+        setResult(data);
+      } catch (err) {
+        setError(String(err));
+      }
+    },
+    [],
+  );
+
+  const EMPTY_CONFIG: TableConfig = {
+    hidden: [],
+    order: [],
+    renames: {},
+    outputs: [{ id: "default", profile: "default", enabled: true, params: null }],
+    compose: false,
+  };
+
+  const columnKeys = useMemo(() => {
+    if (!preview) return [] as string[];
+    // Mismas claves que el motor (`column_keys`): procedencia con `@`, datos
+    // por nombre, y las repetidas numeradas por aparición (`resultado#2`).
+    const dataStart = preview.data_start;
+    const unique = (bases: string[]) => {
+      const seen = new Set<string>();
+      return bases.map((base) => {
+        let key = base;
+        let n = 2;
+        while (seen.has(key)) {
+          key = `${base}#${n}`;
+          n += 1;
+        }
+        seen.add(key);
+        return key;
+      });
+    };
+    const names = preview.columns.map((column) => column.trim().toLowerCase());
+    return [
+      ...unique(names.slice(0, dataStart).map((name) => `@${name}`)),
+      ...unique(
+        names.slice(dataStart).map((name, index) => name || `#${index}`),
+      ),
+    ];
+  }, [preview]);
+
+  const deadColumnKeys = useMemo(() => {
+    const dead = new Set<string>();
+    if (!preview) return dead;
+    const dataStart = preview.data_start;
+    const { columns, rows } = preview;
+    for (let index = dataStart; index < columns.length; index += 1) {
+      if (columns[index].trim() !== "") continue;
+      const hasData = rows.some(
+        (row) => String(row[index] ?? "").trim() !== "",
+      );
+      if (!hasData) dead.add(columnKeys[index]);
+    }
+    return dead;
+  }, [preview, columnKeys]);
+
+  const orderedColumns = useCallback(
+    (signature: string) => {
+      if (!preview) return [];
+      const config = tableConfigs[signature];
+      const entries = preview.columns.map((column, index) => ({
+        column,
+        index,
+        key: columnKeys[index],
+      }));
+      if (config && config.order.length > 0) {
+        const pos = (key: string) => {
+          const found = config.order.indexOf(key);
+          return found < 0 ? Number.MAX_SAFE_INTEGER : found;
+        };
+        entries.sort((a, b) => pos(a.key) - pos(b.key));
+      }
+      return entries
+        .filter((entry) => !deadColumnKeys.has(entry.key))
+        .map((entry) => ({
+          ...entry,
+          name: config?.renames[entry.key] ?? entry.column,
+        }));
+    },
+    [preview, tableConfigs, columnKeys, deadColumnKeys],
+  );
+
+  const updateConfig = useCallback(
+    (signature: string, mutate: (config: TableConfig) => TableConfig) => {
+      const current = tableConfigs[signature] ?? EMPTY_CONFIG;
+      const next = { ...tableConfigs, [signature]: mutate(current) };
+      setTableConfigs(next);
+      void applyVisibility(hiddenTables, hiddenGroups, next, hiddenRows);
+    },
+    [tableConfigs, hiddenTables, hiddenGroups, hiddenRows, applyVisibility],
+  );
+
+  const toggleTable = useCallback(
+    (id: string) => {
+      const next = hiddenTables.includes(id)
+        ? hiddenTables.filter((item) => item !== id)
+        : [...hiddenTables, id];
+      setHiddenTables(next);
+      void applyVisibility(next, hiddenGroups, tableConfigs, hiddenRows);
+    },
+    [hiddenTables, hiddenGroups, tableConfigs, hiddenRows, applyVisibility],
+  );
+
+  const toggleGroup = useCallback(
+    (id: string) => {
+      const next = hiddenGroups.includes(id)
+        ? hiddenGroups.filter((item) => item !== id)
+        : [...hiddenGroups, id];
+      setHiddenGroups(next);
+      void applyVisibility(hiddenTables, next, tableConfigs, hiddenRows);
+    },
+    [hiddenTables, hiddenGroups, tableConfigs, hiddenRows, applyVisibility],
+  );
+
+  const toggleColumn = useCallback(
+    (signature: string, key: string) => {
+      updateConfig(signature, (config) => ({
+        ...config,
+        hidden: config.hidden.includes(key)
+          ? config.hidden.filter((item) => item !== key)
+          : [...config.hidden, key],
+      }));
+    },
+    [updateConfig],
+  );
+
+  const renameColumn = useCallback(
+    (signature: string, key: string, name: string) => {
+      updateConfig(signature, (config) => ({
+        ...config,
+        renames: { ...config.renames, [key]: name },
+      }));
+    },
+    [updateConfig],
+  );
+
+  // Vuelve a pedir la vista previa de lo seleccionado en la vista actual.
+  const refreshPreview = useCallback(async () => {
+    const active = resultRef.current;
+    const target = viewRef.current;
+    const current = viewStatesRef.current[target].selection;
+    if (!active || !current) return;
+    try {
+      const rows =
+        current.kind === "group"
+          ? await api.getGroupRows(
+              active.job_id,
+              current.id,
+              preferredOutputId(
+                tableConfigsRef.current[current.signature],
+                previewOutputIdsRef.current[current.signature],
+              ),
+            )
+          : await api.getTableRows(active.job_id, current.id);
+      updateViewState(target, { preview: rows });
+    } catch (err) {
+      setError(String(err));
+    }
+  }, [updateViewState]);
+
+  // Los números de este tipo de tabla vienen con punto decimal (0.5): el
+  // backend los relee, así que hay que refrescar lo que se está viendo.
+  const toggleDecimalPoint = useCallback(
+    async (signature: string) => {
+      const current = tableConfigs[signature] ?? EMPTY_CONFIG;
+      const next = {
+        ...tableConfigs,
+        [signature]: { ...current, decimal_point: !current.decimal_point },
+      };
+      setTableConfigs(next);
+      await applyVisibility(hiddenTables, hiddenGroups, next, hiddenRows);
+      await refreshPreview();
+    },
+    [
+      tableConfigs,
+      hiddenTables,
+      hiddenGroups,
+      hiddenRows,
+      applyVisibility,
+      refreshPreview,
+    ],
+  );
+
+  // Cambiar la salida cambia los bloques que se muestran en la vista previa.
+  const refreshGroupPreview = useCallback(async (outputId?: string) => {
+    const active = resultRef.current;
+    const target = viewRef.current;
+    const currentSelection = viewStatesRef.current[target].selection;
+    if (active && currentSelection && currentSelection.kind === "group") {
+      try {
+        const rows = await api.getGroupRows(
+          active.job_id,
+          currentSelection.id,
+          outputId ?? preferredOutputId(
+            tableConfigsRef.current[currentSelection.signature],
+            previewOutputIdsRef.current[currentSelection.signature],
+          ),
+        );
+        updateViewState(target, { preview: rows });
+      } catch (err) {
+        setError(String(err));
+      }
+    }
+  }, [updateViewState]);
+
+  const toggleOutput = useCallback(
+    async (signature: string, profile: string, enabled: boolean) => {
+      const current = tableConfigsRef.current[signature] ?? EMPTY_CONFIG;
+      const oldOutput = current.outputs.find((output) => output.id === profile);
+      const enabledCount = enabledOutputs(current).length;
+      if (!enabled && enabledCount <= 1) return;
+
+      const outputs = oldOutput
+        ? current.outputs.map((output) =>
+            output.id === profile ? { ...output, enabled } : output,
+          )
+        : [...current.outputs, { id: profile, profile, enabled: true, params: null }];
+      const next = { ...tableConfigsRef.current, [signature]: { ...current, outputs } };
+      const nextOutputId = enabled
+        ? profile
+        : preferredOutputId(next[signature], previewOutputIdsRef.current[signature]);
+
+      tableConfigsRef.current = next;
+      previewOutputIdsRef.current = {
+        ...previewOutputIdsRef.current,
+        [signature]: nextOutputId,
+      };
+      setTableConfigs(next);
+      setPreviewOutputIds(previewOutputIdsRef.current);
+      await applyVisibility(hiddenTables, hiddenGroups, next, hiddenRows);
+      await refreshGroupPreview(nextOutputId);
+    },
+    [
+      hiddenTables,
+      hiddenGroups,
+      hiddenRows,
+      applyVisibility,
+      refreshGroupPreview,
+    ],
+  );
+
+  const selectPreviewOutput = useCallback(
+    async (signature: string, outputId: string) => {
+      previewOutputIdsRef.current = {
+        ...previewOutputIdsRef.current,
+        [signature]: outputId,
+      };
+      setPreviewOutputIds(previewOutputIdsRef.current);
+      await refreshGroupPreview(outputId);
+    },
+    [refreshGroupPreview],
+  );
+
+  const setMatrixParams = useCallback(
+    async (signature: string, patch: Record<string, unknown>) => {
+      const current = tableConfigsRef.current[signature] ?? EMPTY_CONFIG;
+      const outputId = preferredOutputId(
+        current,
+        previewOutputIdsRef.current[signature],
+      );
+      const next = {
+        ...tableConfigsRef.current,
+        [signature]: {
+          ...current,
+          outputs: current.outputs.map((output) =>
+            output.id === outputId
+              ? { ...output, params: { ...asObject(output.params), ...patch } }
+              : output,
+          ),
+        },
+      };
+      tableConfigsRef.current = next;
+      setTableConfigs(next);
+      await applyVisibility(hiddenTables, hiddenGroups, next, hiddenRows);
+      await refreshGroupPreview(outputId);
+    },
+    [
+      hiddenTables,
+      hiddenGroups,
+      hiddenRows,
+      applyVisibility,
+      refreshGroupPreview,
+    ],
+  );
+
+  const reorderColumns = useCallback(
+    (signature: string, fromKey: string, toKey: string) => {
+      const base = orderedColumns(signature).map((entry) => entry.key);
+      const stored = tableConfigs[signature]?.order ?? [];
+      const keys = stored.length
+        ? stored.filter((k) => base.includes(k))
+        : base.slice();
+      for (const k of base) if (!keys.includes(k)) keys.push(k);
+      const from = keys.indexOf(fromKey);
+      const to = keys.indexOf(toKey);
+      if (from < 0 || to < 0 || from === to) return;
+      const [moved] = keys.splice(from, 1);
+      keys.splice(to, 0, moved);
+      updateConfig(signature, (config) => ({ ...config, order: keys }));
+    },
+    [tableConfigs, orderedColumns, updateConfig],
+  );
+
+  // Cambia un parámetro en todas las salidas del grupo (título y renombres de
+  // fila valen para todos los bloques de la hoja compuesta).
+  const patchAllOutputs = useCallback(
+    async (
+      signature: string,
+      patch: (params: Record<string, unknown>) => Record<string, unknown>,
+    ) => {
+      const current = tableConfigsRef.current[signature] ?? EMPTY_CONFIG;
+      const next = {
+        ...tableConfigsRef.current,
+        [signature]: {
+          ...current,
+          outputs: current.outputs.map((output) => ({
+            ...output,
+            params: patch(asObject(output.params)),
+          })),
+        },
+      };
+      tableConfigsRef.current = next;
+      setTableConfigs(next);
+      await applyVisibility(hiddenTables, hiddenGroups, next, hiddenRows);
+      await refreshGroupPreview();
+    },
+    [hiddenTables, hiddenGroups, hiddenRows, applyVisibility, refreshGroupPreview],
+  );
+
+  const renameRow = useCallback(
+    (signature: string, label: string, name: string) =>
+      patchAllOutputs(signature, (params) => {
+        const renames = {
+          ...(asObject(params.row_renames) as Record<string, string>),
+        };
+        const norm = (value: string) =>
+          value
+            .normalize("NFD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .trim()
+            .toLowerCase();
+        // Si la etiqueta ya es el resultado de un renombre, se actualiza esa
+        // clave; si no, se crea una nueva con la etiqueta original.
+        const key =
+          Object.keys(renames).find(
+            (from) => norm(renames[from]) === norm(label),
+          ) ?? label;
+        if (name.trim() === "") delete renames[key];
+        else renames[key] = name.trim();
+        return { ...params, row_renames: renames };
+      }),
+    [patchAllOutputs],
+  );
+
+  const toggleCompose = useCallback(
+    async (signature: string) => {
+      const current = tableConfigsRef.current[signature] ?? EMPTY_CONFIG;
+      const next = {
+        ...tableConfigsRef.current,
+        [signature]: { ...current, compose: !current.compose },
+      };
+      tableConfigsRef.current = next;
+      setTableConfigs(next);
+      await applyVisibility(hiddenTables, hiddenGroups, next, hiddenRows);
+      await refreshGroupPreview();
+    },
+    [hiddenTables, hiddenGroups, hiddenRows, applyVisibility, refreshGroupPreview],
+  );
+
+  // Norma de criterios de calidad por uso (bc_wqi/ccme_wqi).
+  const setNorm = useCallback(
+    (signature: string, norm: string) =>
+      void setMatrixParams(signature, { norm }),
+    [setMatrixParams],
+  );
+
+  // Ajusta a mano una cota de un límite, **solo para esa norma**. Vaciar las dos
+  // cotas quita el ajuste y deja el valor del decreto.
+  const editNormLimit = useCallback(
+    (
+      signature: string,
+      norm: string,
+      parameter: string,
+      min: number | null,
+      max: number | null,
+    ) => {
+      const current = tableConfigsRef.current[signature] ?? EMPTY_CONFIG;
+      const outputId = preferredOutputId(
+        current,
+        previewOutputIdsRef.current[signature],
+      );
+      const output = current.outputs.find((item) => item.id === outputId);
+      const params = asObject(output?.params);
+      const limits = {
+        ...(asObject(params.limits) as Record<string, unknown>),
+      };
+      const list = Array.isArray(limits[norm])
+        ? [...(limits[norm] as unknown[])]
+        : [];
+      const index = list.findIndex(
+        (entry) => asObject(entry).parameter === parameter,
+      );
+      if (min === null && max === null) {
+        if (index >= 0) list.splice(index, 1);
+      } else if (index >= 0) {
+        list[index] = { ...asObject(list[index]), parameter, min, max };
+      } else {
+        list.push({ parameter, min, max });
+      }
+      limits[norm] = list;
+      void setMatrixParams(signature, { limits });
+    },
+    [setMatrixParams],
+  );
+
+  const toggleRow = useCallback(
+    (itemId: string, index: number) => {
+      // `index` es el identificador estable de la fila (ver `row_ids`).
+      const list = hiddenRows[itemId] ?? [];
+      const nextList = list.includes(index)
+        ? list.filter((item) => item !== index)
+        : [...list, index];
+      const next = { ...hiddenRows, [itemId]: nextList };
+      setHiddenRows(next);
+      void applyVisibility(hiddenTables, hiddenGroups, tableConfigs, next);
+    },
+    [hiddenTables, hiddenGroups, tableConfigs, hiddenRows, applyVisibility],
+  );
+
+  const selectedConfig = selection
+    ? tableConfigs[selection.signature]
+    : undefined;
+  const configuredOutputs = enabledOutputs(selectedConfig);
+  const selectedOutputId = selection
+    ? preferredOutputId(
+        selectedConfig,
+        previewOutputIds[selection.signature],
+      )
+    : "default";
+  const selectedOutput = configuredOutputs.find(
+    (output) => output.id === selectedOutputId,
+  );
+  const selectedProfile = selectedOutput?.profile ?? "default";
+  const matrixBlocks = preview?.blocks ?? [];
+  const matrixMode = selectedProfile !== "default" && matrixBlocks.length > 0;
+  // Los dos índices (BC WQI y CCME WQI) comparten vista y avisos.
+  const isIndexProfile =
+    selectedProfile === "bc_wqi" || selectedProfile === "ccme_wqi";
+  // El pivote también admite la columna «Límite» (Decreto 1076).
+  const limitsProfile = isIndexProfile || selectedProfile === "pivote";
+  const wqi = isIndexProfile ? preview?.wqi : undefined;
+  const limits = limitsProfile ? (preview?.limits ?? []) : [];
+  // Las matrices (tabla comparativa e índices) admiten valores a mano.
+  const matrixEditable =
+    matrixMode &&
+    (selectedProfile === "pivote" ||
+      isIndexProfile ||
+      selectedProfile === "icomo" ||
+      selectedProfile === "icosus" ||
+      selectedProfile === "ica");
+  const matrixSamples =
+    wqi?.samples ??
+    (() => {
+      const block = matrixBlocks[0];
+      const limitColumns = new Set(block?.limit_columns ?? []);
+      return (block?.columns ?? []).filter(
+        (_, index) => index > 0 && !limitColumns.has(index),
+      );
+    })();
+  const manualValues = preview?.manual ?? {};
+  // Muestras de una fila de la matriz que siguen sin dato.
+  const emptySamples = (row: SettingsValue[]) => {
+    const columns = matrixBlocks[0]?.columns ?? [];
+    return matrixSamples.filter((sample) => {
+      const index = columns.lastIndexOf(sample);
+      return index < 0 || String(row[index] ?? "").trim() === "";
+    });
+  };
+  // Filas llenadas a mano a las que les llegaron muestras después.
+  const staleFills = (matrixBlocks[0]?.rows ?? []).filter((row) => {
+    const entry = manualValues[String(row[0] ?? "")];
+    return Boolean(entry?.all) && emptySamples(row).length > 0;
+  }).length;
+  // Límites que no encontraron dato (solo en los índices; el pivote no avisa).
+  // Los que ni siquiera tienen fila en la matriz se añaden al final para
+  // poder llenarlos.
+  const missingLimits = isIndexProfile
+    ? limits.filter(
+        (limit) =>
+          (limit.min !== null || limit.max !== null) &&
+          limit.measured === 0 &&
+          // Si lo único que hay son resultados «<» no concluyentes, no es un
+          // límite "sin dato": se muestra en su propia sección.
+          limit.below_detection === 0,
+      )
+    : [];
+  const limitWarnings = missingLimits.length;
+  const limitExtraRows = missingLimits
+    .filter((limit) => limit.rows.length === 0)
+    .map((limit) => [
+      limit.parameter,
+      limit.label,
+      ...(wqi?.samples ?? []).map(() => ""),
+    ]);
+
+  // Etiquetas de cabecera disponibles para ordenar (p. ej. SITIO, FECHA).
+  const matrixSortOptions = useMemo(() => {
+    const block = matrixBlocks[0];
+    if (!block?.header_rows?.length) return [] as string[];
+    const labels = block.header_rows
+      .map((row) => String(row[0] ?? ""))
+      .filter((label) => label.trim() !== "");
+    return Array.from(new Set(labels));
+  }, [matrixBlocks]);
+
+  const matrixParams = selection
+    ? asObject(selectedOutput?.params)
+    : ({} as Record<string, unknown>);
+  const rawSort = Array.isArray(matrixParams.column_sort)
+    ? (matrixParams.column_sort as unknown[]).map(String)
+    : [];
+  // Dos ranuras posicionales: cambiar una no mueve la otra.
+  const sortPrimary = rawSort[0] ?? "";
+  const sortSecondary = rawSort[1] ?? "";
+  const hasSort = sortPrimary.trim() !== "" || sortSecondary.trim() !== "";
+  const matrixHasManualOrder =
+    Array.isArray(matrixParams.column_order) &&
+    (matrixParams.column_order as unknown[]).length > 0;
+
+  const wqiParams = matrixParams as WqiParams;
+  // Columnas «Límite» del pivote: la lista explícita o, si no, la norma activa
+  // cuando el interruptor viejo (`show_limits`) está puesto.
+  const limitNorms = (
+    Array.isArray(matrixParams.limit_norms)
+      ? (matrixParams.limit_norms as unknown[])
+      : typeof matrixParams.show_limits === "boolean" &&
+          matrixParams.show_limits
+        ? [
+            typeof matrixParams.norm === "string"
+              ? matrixParams.norm
+              : "agricola",
+          ]
+        : []
+  ).map(String);
+  // Norma activa y límites ajustados a mano (solo para marcarlos en el editor).
+  const activeNorm =
+    typeof matrixParams.norm === "string"
+      ? matrixParams.norm
+      : (limitNorms[0] ?? "agricola");
+  // Parámetros ajustados a mano, **por norma** (para marcarlos en el editor).
+  const normOverrides = new Map<string, Set<string>>(
+    Object.entries(asObject(matrixParams.limits)).map(([norm, list]) => [
+      norm,
+      new Set(
+        (Array.isArray(list) ? list : []).map((entry) =>
+          String(asObject(entry).parameter ?? ""),
+        ),
+      ),
+    ]),
+  );
+  // Muestra u oculta la columna «Límite» de una norma en el pivote. El editor
+  // de normas edita, a la vez, todas las que estén activas.
+  const toggleLimitNorm = (signature: string, norm: string) => {
+    const active = limitNorms.includes(norm);
+    const next = active
+      ? limitNorms.filter((item) => item !== norm)
+      : [...limitNorms, norm];
+    // Se apaga el interruptor viejo (`show_limits`), que si no volvería a
+    // mostrar la columna al vaciar la lista.
+    void setMatrixParams(signature, { limit_norms: next, show_limits: false });
+  };
+  // Los valores a mano son del proyecto abierto, no de la configuración
+  // compartida: se guardan en él y se vuelve a pedir la vista.
+  const saveManual = async (
+    signature: string,
+    manual: Record<string, ManualEntry>,
+  ) => {
+    const active = resultRef.current;
+    if (!active) return;
+    try {
+      await api.setManual(active.job_id, signature, manual);
+      await refreshGroupPreview();
+      // La corrección también cambia la hoja del informe: se vuelve a pedir
+      // su vista previa para que no quede con el valor viejo.
+      const table = viewStatesRef.current.archivo.selection;
+      if (table) {
+        const rows = await api.getTableRows(active.job_id, table.id);
+        updateViewState("archivo", { preview: rows });
+      }
+    } catch (err) {
+      setError(String(err));
+    }
+  };
+
+  // Corrige un valor de la matriz. Dejarlo vacío quita la corrección y vuelve
+  // el valor del informe.
+  const editMatrixCell = (
+    signature: string,
+    row: string,
+    sample: string,
+    value: string,
+  ) => {
+    void saveManual(
+      signature,
+      cleanManual({
+        ...manualValues,
+        [row]: {
+          ...manualValues[row],
+          samples: { ...(manualValues[row]?.samples ?? {}), [sample]: value },
+        },
+      }),
+    );
+  };
+
+  const setMatrixSort = useCallback(
+    (signature: string, level: number, value: string) => {
+      const slots = [sortPrimary, sortSecondary];
+      slots[level] = value;
+      const other = level === 0 ? 1 : 0;
+      // La misma clave no puede estar en las dos ranuras.
+      if (value && slots[other] === value) slots[other] = "";
+      // Se conservan las posiciones; sólo se recortan los vacíos finales.
+      while (slots.length > 0 && slots[slots.length - 1] === "") slots.pop();
+      void setMatrixParams(signature, {
+        // Cambiar el orden automático descarta el orden manual previo.
+        column_sort: slots,
+        column_order: [],
+      });
+    },
+    [sortPrimary, sortSecondary, setMatrixParams],
+  );
+
+  const resetMatrixOrder = useCallback(
+    (signature: string) => {
+      void setMatrixParams(signature, { column_sort: [], column_order: [] });
+    },
+    [setMatrixParams],
+  );
+
+  const reorderMatrixColumns = useCallback(
+    (signature: string, fromId: string, toId: string) => {
+      // La primera tabla-matriz tiene solo las columnas de muestra (sin las de
+      // Excesos/Máximo); el orden se calcula a partir de esa lista.
+      const base = matrixBlocks[0];
+      if (!base) return;
+      const ids = base.columns.slice(1);
+      const from = ids.indexOf(fromId);
+      const to = ids.indexOf(toId);
+      if (from < 0 || to < 0 || from === to) return;
+      const next = ids.slice();
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      void setMatrixParams(signature, { column_order: next });
+    },
+    [matrixBlocks, setMatrixParams],
+  );
+
+  const visiblePreview = useMemo(() => {
+    if (!preview || !selection) {
+      return { columns: [], rows: [] as SettingsValue[][] };
+    }
+    const hidden = new Set(tableConfigs[selection.signature]?.hidden ?? []);
+    const keep = orderedColumns(selection.signature).filter(
+      (entry) => !hidden.has(entry.key),
+    );
+    return {
+      columns: keep.map((entry) => ({ key: entry.key, name: entry.name })),
+      rows: preview.rows.map((row) => keep.map((entry) => row[entry.index] ?? "")),
+    };
+  }, [preview, selection, tableConfigs, orderedColumns]);
+
+  // Las filas ocultas se guardan por identificador estable; la tabla las
+  // necesita como posiciones dentro de lo que se muestra.
+  const hiddenRowIndexes = useMemo(() => {
+    if (!preview || !selection) return [] as number[];
+    const hidden = new Set(hiddenRows[selection.id] ?? []);
+    return preview.rows
+      .map((_, index) => index)
+      .filter((index) => hidden.has(preview.row_ids?.[index] ?? index));
+  }, [preview, selection, hiddenRows]);
+
+  if (!currentProject) {
+    return (
+      <ProjectPicker
+        projects={projects}
+        busy={projectBusy}
+        scale={scale}
+        onScaleChange={setScale}
+        onOpen={(id) => void openProject(id)}
+        onCreate={(name, output) => void createProject(name, output)}
+        onDelete={(id) => void deleteProject(id)}
+      />
+    );
+  }
+
+  return (
+    <div className="flex h-full flex-col overflow-hidden">
+      <header className="flex items-center justify-between gap-4 border-b border-gray-200 bg-white px-6 py-4">
+        <div className="min-w-0">
+          <h1 className="truncate text-xl font-bold text-gray-900">
+            {currentProject.name}
+          </h1>
+          <p className="truncate text-sm text-gray-500">Consucaribe · {currentProject.output}</p>
+        </div>
+        <div className="flex shrink-0 items-center gap-3">
+          <Button variant="secondary" onClick={changeProject}>
+            Cambiar de proyecto
+          </Button>
+          <label className="flex items-center gap-2 text-sm text-gray-600">
+            Tamaño
+            <select
+              value={scale}
+              onChange={(event) => setScale(Number(event.target.value))}
+              className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm"
+            >
+              {SCALE_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <Stepper current={step} maxReached={maxStep} onSelect={setStep} />
+        </div>
+      </header>
+
+      {error ? (
+        <div className="border-b border-red-200 bg-red-50 px-6 py-3 text-red-800">
+          {error}
+        </div>
+      ) : null}
+
+      <div className="flex min-h-0 flex-1">
+        <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-6">
+          {step === 1 ? (
+            <div className="fade-in mx-auto flex w-full max-w-5xl flex-col gap-6 md:flex-row md:items-start">
+              <div className="min-w-0 flex-1 space-y-5">
+                <FileDrop
+                  dragging={dragging}
+                  onPick={async () => addPaths(await api.pickPdfFiles())}
+                />
+                {projectSources.length > 0 ? (
+                  <Card className="p-4">
+                    <div className="mb-2 text-sm font-semibold text-gray-500">
+                      Informes en el proyecto ({projectSources.length})
+                    </div>
+                    <ul className="space-y-2">
+                      {projectSources.map((source) => (
+                        <li
+                          key={source.name}
+                          className="flex items-center gap-2 rounded-lg border border-gray-100 bg-white px-3 py-2"
+                        >
+                          <FileText className="h-4 w-4 shrink-0 text-red-600" />
+                          <button
+                            type="button"
+                            onClick={() => openSource(source.name)}
+                            title="Abrir PDF"
+                            className="min-w-0 flex-1 truncate text-left text-sm text-gray-700 hover:underline"
+                          >
+                            {source.name}
+                          </button>
+                          {source.note ? (
+                            <span
+                              className="min-w-0 shrink truncate text-xs text-amber-700"
+                              title={source.note}
+                            >
+                              {source.note}
+                            </span>
+                          ) : (
+                            <span className="shrink-0 text-xs text-gray-400">
+                              {tableCountByName.get(source.name) ?? 0} tablas
+                            </span>
+                          )}
+                          <button
+                            type="button"
+                            title="Quitar del proyecto"
+                            onClick={() => void removeProjectSource(source.name)}
+                            disabled={projectBusy}
+                            className="shrink-0 rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </Card>
+                ) : null}
+                {paths.length > 0 ? (
+                  <Card className="p-4">
+                    <div className="mb-2 flex items-center justify-between">
+                      <span className="text-sm font-semibold text-gray-500">
+                        {paths.length}{" "}
+                        {paths.length === 1 ? "archivo" : "archivos"}
+                      </span>
+                      <Button
+                        variant="danger"
+                        onClick={() => setPaths([])}
+                      >
+                        Quitar todos
+                      </Button>
+                    </div>
+                    <ul className="space-y-2">
+                      {paths.map((path) => (
+                        <FileRow
+                          key={path}
+                          name={basename(path)}
+                          note={
+                            existingNames.has(basename(path))
+                              ? "Ya estaba agregado"
+                              : undefined
+                          }
+                          onRemove={() =>
+                            setPaths((current) =>
+                              current.filter((p) => p !== path),
+                            )
+                          }
+                        />
+                      ))}
+                    </ul>
+                  </Card>
+                ) : null}
+              </div>
+              <div className="md:sticky md:top-0 md:w-72 md:shrink-0">
+                <Card className="space-y-4">
+                  <div>
+                    <p className="text-sm font-semibold text-gray-500">
+                      Archivos por añadir
+                    </p>
+                    <p className="text-3xl font-bold text-gray-900">
+                      {freshPaths.length}
+                    </p>
+                    {paths.length > 0 && freshPaths.length === 0 ? (
+                      <p className="mt-1 text-sm text-amber-700">
+                        Todos los seleccionados ya estaban agregados al
+                        proyecto.
+                      </p>
+                    ) : null}
+                  </div>
+                  <Button
+                    className="w-full px-6 py-3 text-lg"
+                    onClick={() => analyze()}
+                    disabled={freshPaths.length === 0 || busy}
+                  >
+                    Añadir lote
+                  </Button>
+                </Card>
+              </div>
+            </div>
+          ) : null}
+
+          {step === 2 && result ? (
+            <div className="fade-in flex h-full flex-col gap-4">
+              <OptionsInline
+                fields={fields}
+                values={values}
+                onChange={handleSettingChange}
+                applying={applying}
+              />
+              <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[21rem_1fr] gap-6">
+              <div className="min-h-0 overflow-y-auto">
+                <div className="mb-2 flex rounded-lg border border-gray-200 bg-white p-1">
+                  <ViewButton active={view === "archivo"} onClick={() => setView("archivo")}>
+                    Por archivo
+                  </ViewButton>
+                  <ViewButton
+                    active={view === "consolidado"}
+                    onClick={() => setView("consolidado")}
+                  >
+                    Consolidado
+                  </ViewButton>
+                </div>
+
+                <div className="mb-3 flex items-center gap-1.5">
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Buscar archivo, tabla o grupo…"
+                    className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm"
+                  />
+                  <button
+                    type="button"
+                    title="Expandir todo"
+                    onClick={() =>
+                      view === "archivo"
+                        ? setOpenDocs(new Set(documents.map((doc) => doc.id)))
+                        : setCollapsedSections(new Set())
+                    }
+                    className="shrink-0 rounded-lg border border-gray-200 p-1.5 text-gray-500 hover:bg-gray-100"
+                  >
+                    <ChevronsDown className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    title="Contraer todo"
+                    onClick={() =>
+                      view === "archivo"
+                        ? setOpenDocs(new Set())
+                        : setCollapsedSections(
+                            new Set(groupSections.map((section) => section.program)),
+                          )
+                    }
+                    className="shrink-0 rounded-lg border border-gray-200 p-1.5 text-gray-500 hover:bg-gray-100"
+                  >
+                    <ChevronsUp className="h-4 w-4" />
+                  </button>
+                </div>
+
+                {view === "archivo"
+                  ? filteredDocs.map(({ doc, tables }) => {
+                      const open = searching || openDocs.has(doc.id);
+                      return (
+                        <div
+                          key={doc.id}
+                          className="mb-3 rounded-xl border border-gray-200 bg-white"
+                        >
+                          <div
+                            className={cn(
+                              "group sticky top-0 z-10 flex cursor-pointer select-none items-start gap-2 border-b border-gray-200 bg-gray-100 px-3 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-200",
+                              open ? "rounded-t-xl" : "rounded-xl",
+                            )}
+                            onClick={() =>
+                              setOpenDocs((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(doc.id)) next.delete(doc.id);
+                                else next.add(doc.id);
+                                return next;
+                              })
+                            }
+                            onDoubleClick={() => openSource(doc.name)}
+                            title="Clic para abrir o cerrar · doble clic para abrir el PDF"
+                          >
+                            <ChevronRight
+                              className={cn(
+                                "mt-0.5 h-4 w-4 shrink-0 text-gray-400 transition-transform",
+                                open && "rotate-90",
+                              )}
+                            />
+                            <FileText className="mt-0.5 h-4 w-4 shrink-0 text-red-600" />
+                            <span
+                              className="min-w-0 flex-1 break-words"
+                              title={doc.name}
+                            >
+                              {doc.name}
+                            </span>
+                            <span className="shrink-0 rounded bg-white px-2 py-0.5 text-xs font-semibold text-gray-500">
+                              {tables.length}{" "}
+                              {tables.length === 1 ? "tabla" : "tablas"}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                openSource(doc.name);
+                              }}
+                              onDoubleClick={(event) => event.stopPropagation()}
+                              title="Abrir PDF"
+                              className="shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-300 hover:text-gray-700"
+                            >
+                              <ExternalLink className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                          {open ? (
+                            <ul className="border-l-4 border-gray-100 p-1.5">
+                              {tables.map((table) => (
+                                <li key={table.id} className="group flex items-center gap-1.5">
+                                  <input
+                                    type="checkbox"
+                                    className="h-4 w-4 shrink-0 accent-blue-700"
+                                    checked={!table.hidden}
+                                    onChange={() => toggleTable(table.id)}
+                                    title="Incluir en el archivo"
+                                  />
+                                  <Button
+                                    variant="ghost"
+                                    className={`min-w-0 flex-1 justify-start break-words px-2 py-1 text-left text-sm ${
+                                      selection?.id === table.id ? "bg-blue-100" : ""
+                                    }`}
+                                    onClick={() =>
+                                      openSelection({
+                                        kind: "table",
+                                        id: table.id,
+                                        label: table.title,
+                                        signature: table.signature,
+                                      })
+                                    }
+                                    onDoubleClick={() => openSource(table.source)}
+                                    title="Doble clic para abrir el PDF"
+                                  >
+                                    {table.title} · {table.row_count} filas
+                                  </Button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openSource(table.source)}
+                                    title="Abrir PDF"
+                                    className="shrink-0 rounded p-1 text-gray-400 opacity-0 transition-opacity hover:bg-gray-200 hover:text-gray-700 group-hover:opacity-100"
+                                  >
+                                    <ExternalLink className="h-4 w-4" />
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : null}
+                        </div>
+                      );
+                    })
+                  : groupSections.map((section) => {
+                      const collapsed = collapsedSections.has(section.program);
+                      return (
+                        <div
+                          key={section.program || "sin-programa"}
+                          className="mb-3"
+                        >
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setCollapsedSections((prev) => {
+                                const next = new Set(prev);
+                                if (next.has(section.program))
+                                  next.delete(section.program);
+                                else next.add(section.program);
+                                return next;
+                              })
+                            }
+                            className="sticky top-0 z-10 flex w-full items-center gap-2 rounded-lg border border-gray-200 bg-white px-3 py-2 text-left text-xs font-semibold uppercase tracking-wide text-gray-500 hover:bg-gray-100"
+                          >
+                            <ChevronRight
+                              className={cn(
+                                "h-3.5 w-3.5 shrink-0 text-gray-400 transition-transform",
+                                !collapsed && "rotate-90",
+                              )}
+                            />
+                            {section.label}
+                            <span className="ml-auto shrink-0 rounded bg-gray-100 px-2 py-0.5 text-gray-500">
+                              {section.groups.length}
+                            </span>
+                          </button>
+                          {collapsed ? null : (
+                            <ul className="mt-1">
+                              {section.groups.map((group) => (
+                                <li
+                                  key={group.id}
+                                  className="group mb-1 flex list-none items-center gap-1.5"
+                                >
+                                  <input
+                                    type="checkbox"
+                                    className="h-4 w-4 shrink-0 accent-blue-700"
+                                    checked={!group.hidden}
+                                    onChange={() => toggleGroup(group.id)}
+                                    title="Incluir en el archivo"
+                                  />
+                                  <Button
+                                    variant="ghost"
+                                    className={`min-w-0 flex-1 justify-start break-words px-2 py-1 text-left text-sm ${
+                                      selection?.id === group.id ? "bg-blue-100" : ""
+                                    }`}
+                                    onClick={() =>
+                                      openSelection({
+                                        kind: "group",
+                                        id: group.id,
+                                        label: "consolidado",
+                                        signature: group.signature,
+                                      })
+                                    }
+                                    onDoubleClick={() =>
+                                      openSource(group.sources[0])
+                                    }
+                                    title={group.header.filter(Boolean).join(" · ")}
+                                  >
+                                    {group.header
+                                      .filter(Boolean)
+                                      .slice(0, 3)
+                                      .join(" · ")}{" "}
+                                    · {group.row_count} filas
+                                  </Button>
+                                  <button
+                                    type="button"
+                                    onClick={() => openSource(group.sources[0])}
+                                    title="Abrir PDF de origen"
+                                    className="shrink-0 rounded p-1 text-gray-400 opacity-0 transition-opacity hover:bg-gray-200 hover:text-gray-700 group-hover:opacity-100"
+                                  >
+                                    <ExternalLink className="h-4 w-4" />
+                                  </button>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      );
+                    })}
+
+                {view === "archivo" && filteredDocs.length === 0 ? (
+                  <p className="px-2 py-4 text-sm text-gray-500">
+                    {searching ? `Sin archivos para «${query}».` : "Sin archivos."}
+                  </p>
+                ) : null}
+                {view === "consolidado" && groupSections.length === 0 ? (
+                  <p className="px-2 py-4 text-sm text-gray-500">
+                    {searching ? `Sin grupos para «${query}».` : "Sin grupos."}
+                  </p>
+                ) : null}
+              </div>
+
+              <div className="relative flex min-h-0 min-w-0 flex-col">
+                {preview ? (
+                  <>
+                    <div className="mb-2 flex items-start gap-3">
+                      <div className="min-w-0">
+                        <h3 className="text-lg font-bold text-gray-900">
+                          {selection?.label}
+                        </h3>
+                        <p className="text-sm text-gray-500">
+                          {preview.row_count} filas
+                          {hiddenRowIndexes.length > 0 ? (
+                            <span className="ml-2 rounded bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                              {hiddenRowIndexes.length} ocultas (no se
+                              exportan)
+                            </span>
+                          ) : null}
+                          {!matrixMode && deadColumnKeys.size > 0 ? (
+                            <span className="ml-2 rounded bg-gray-100 px-2 py-0.5 text-xs font-semibold text-gray-600">
+                              {deadColumnKeys.size} columna
+                              {deadColumnKeys.size === 1 ? "" : "s"} vacía
+                              {deadColumnKeys.size === 1 ? "" : "s"} omitida
+                              {deadColumnKeys.size === 1 ? "" : "s"} (sin cabecera
+                              ni datos)
+                            </span>
+                          ) : null}
+                        </p>
+                      </div>
+                      <div className="ml-auto flex shrink-0 items-center gap-2">
+                        {selection &&
+                        selection.kind === "group" &&
+                        configuredOutputs.length > 1 &&
+                        !tableConfigs[selection.signature]?.compose ? (
+                          <div
+                            className="flex flex-wrap justify-end gap-1.5"
+                            aria-label="Vista previa de las hojas"
+                          >
+                            {configuredOutputs.map((output) => {
+                              const profile = profiles.find(
+                                (item) => item.id === output.profile,
+                              );
+                              const label = profile?.name ?? output.profile;
+                              return (
+                                <button
+                                  key={output.id}
+                                  type="button"
+                                  aria-pressed={output.id === selectedOutputId}
+                                  title={profile?.description}
+                                  onClick={() =>
+                                    void selectPreviewOutput(
+                                      selection.signature,
+                                      output.id,
+                                    )
+                                  }
+                                  className={`rounded-lg border px-3 py-1.5 text-sm font-semibold ${
+                                    output.id === selectedOutputId
+                                      ? "border-blue-700 bg-blue-700 text-white"
+                                      : "border-gray-300 bg-white text-gray-700 hover:bg-gray-100"
+                                  }`}
+                                >
+                                  {label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        ) : null}
+                        {selection ? (
+                          <button
+                            type="button"
+                            onClick={() => setOptionsOpen(true)}
+                            className="flex shrink-0 items-center gap-2 rounded-lg border border-blue-700 bg-blue-50 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-100"
+                            title="Hojas incluidas, norma, orden, columnas…"
+                          >
+                            <SlidersHorizontal className="h-4 w-4" />
+                            Opciones
+                          </button>
+                        ) : null}
+                      </div>
+                    </div>
+                    {selection && optionsOpen ? (
+                      <ReviewOptions
+                        selection={selection}
+                        onClose={() => setOptionsOpen(false)}
+                        wqi={wqi}
+                        limitWarnings={limitWarnings}
+                        staleFills={staleFills}
+                        profiles={profiles}
+                        outputs={selectedConfig?.outputs ?? EMPTY_CONFIG.outputs}
+                        toggleOutput={toggleOutput}
+                        configuredOutputs={configuredOutputs}
+                        tableConfigs={tableConfigs}
+                        toggleCompose={toggleCompose}
+                        selectedProfile={selectedProfile}
+                        limitNorms={limitNorms}
+                        toggleLimitNorm={toggleLimitNorm}
+                        limitsProfile={limitsProfile}
+                        limits={limits}
+                        norms={norms}
+                        activeNorm={activeNorm}
+                        normOverrides={normOverrides}
+                        setNorm={setNorm}
+                        editNormLimit={editNormLimit}
+                        matrixMode={matrixMode}
+                        matrixSortOptions={matrixSortOptions}
+                        sortPrimary={sortPrimary}
+                        sortSecondary={sortSecondary}
+                        setMatrixSort={setMatrixSort}
+                        hasSort={hasSort}
+                        matrixHasManualOrder={matrixHasManualOrder}
+                        resetMatrixOrder={resetMatrixOrder}
+                        matrixEditable={matrixEditable}
+                        orderedColumns={orderedColumns}
+                        toggleColumn={toggleColumn}
+                        toggleDecimalPoint={toggleDecimalPoint}
+                      />
+                    ) : null}
+                    <div className="min-h-0 flex-1">
+                      {matrixMode ? (
+                        <MatrixTable
+                          blocks={matrixBlocks}
+                          extra={
+                            wqi && limitExtraRows.length > 0
+                              ? {
+                                  title:
+                                    "Con límite, pero sin dato en los informes",
+                                  rows: limitExtraRows,
+                                }
+                              : undefined
+                          }
+                          rowNote={
+                            matrixEditable && selection
+                              ? (label, row) => (
+                                  <BcWqiRowNote
+                                    label={label}
+                                    empty={emptySamples(row)}
+                                    summary={wqi}
+                                    params={wqiParams}
+                                    manual={manualValues}
+                                    onChange={(patch) =>
+                                      void setMatrixParams(
+                                        selection.signature,
+                                        patch,
+                                      )
+                                    }
+                                    onManual={(manual) =>
+                                      void saveManual(
+                                        selection.signature,
+                                        manual,
+                                      )
+                                    }
+                                  />
+                                )
+                              : undefined
+                          }
+                          editable={
+                            matrixEditable && selection
+                              ? {
+                                  samples: matrixSamples,
+                                  onEdit: (row, sample, value) =>
+                                    editMatrixCell(
+                                      selection.signature,
+                                      row,
+                                      sample,
+                                      value,
+                                    ),
+                                }
+                              : undefined
+                          }
+                          onReorder={
+                            selection
+                              ? (from, to) =>
+                                  reorderMatrixColumns(
+                                    selection.signature,
+                                    from,
+                                    to,
+                                  )
+                              : undefined
+                          }
+                          onRenameRow={
+                            selection
+                              ? (label, name) =>
+                                  renameRow(selection.signature, label, name)
+                              : undefined
+                          }
+                        />
+                      ) : (
+                        <DataTable
+                          columns={visiblePreview.columns}
+                          rows={visiblePreview.rows}
+                          hiddenRows={hiddenRowIndexes}
+                          onToggleRow={
+                            selection
+                              ? (index) =>
+                                  toggleRow(
+                                    selection.id,
+                                    preview.row_ids?.[index] ?? index,
+                                  )
+                              : undefined
+                          }
+                          onRename={
+                            selection
+                              ? (key, name) =>
+                                  renameColumn(selection.signature, key, name)
+                              : undefined
+                          }
+                          onReorder={
+                            selection
+                              ? (fromKey, toKey) =>
+                                  reorderColumns(
+                                    selection.signature,
+                                    fromKey,
+                                    toKey,
+                                  )
+                              : undefined
+                          }
+                        />
+                      )}
+                    </div>
+                  </>
+                ) : (
+                  <Card className="flex h-48 items-center justify-center text-gray-500">
+                    Selecciona una tabla para verla aquí.
+                  </Card>
+                )}
+              </div>
+            </div>
+            </div>
+          ) : null}
+
+          {step === 3 && result ? (
+            <div className="fade-in mx-auto max-w-2xl space-y-5">
+              <Card>
+                <h2 className="mb-1 text-lg font-bold text-gray-800">
+                  ¿Qué hojas quieres en el Excel?
+                </h2>
+                <p className="mb-2 text-sm text-gray-500">
+                  Marca una o las dos. Se genera un único archivo con lo que
+                  elijas.
+                </p>
+                <Toggle
+                  checked={exportPerFile}
+                  onChange={toggleExportPerFile}
+                  label="Una hoja por informe"
+                  help="Cada PDF en su propia hoja, fácil de seguir."
+                />
+                <Toggle
+                  checked={exportConsolidated}
+                  onChange={toggleExportConsolidated}
+                  label="Hojas consolidadas"
+                  help="Las tablas del mismo tipo, juntas."
+                />
+                {exportPerFile && exportConsolidated ? (
+                  <label className="mt-3 flex cursor-pointer items-start gap-3 border-t border-gray-100 pt-3">
+                    <input
+                      type="checkbox"
+                      className="mt-1 h-5 w-5 accent-blue-700"
+                      checked={exportSeparate}
+                      onChange={(event) =>
+                        setExportSeparate(event.target.checked)
+                      }
+                    />
+                    <span>
+                      <span className="block text-base text-gray-800">
+                        Generar en archivos separados
+                      </span>
+                      <span className="block text-sm text-gray-500">
+                        Un archivo con una hoja por informe y otro con las hojas
+                        consolidadas.
+                      </span>
+                    </span>
+                  </label>
+                ) : null}
+              </Card>
+              <Button
+                className="w-full py-3 text-lg"
+                onClick={doExportAll}
+              >
+                Exportar a Excel
+              </Button>
+              {savedPath ? (
+                <p className="text-green-700">Guardado en: {savedPath}</p>
+              ) : null}
+            </div>
+          ) : null}
+        </main>
+      </div>
+
+      {phase !== "idle" ? (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-6">
+          <div className="fade-in w-full max-w-xl rounded-2xl bg-white p-8 text-center shadow-2xl">
+            {phase === "analyzing" ? (
+              <>
+                <span className="mx-auto mb-6 block h-12 w-12 animate-spin rounded-full border-4 border-gray-200 border-t-blue-700" />
+                <h2 className="text-2xl font-bold text-gray-900">
+                  Analizando los archivos…
+                </h2>
+                <p className="mt-2 text-lg text-gray-600">
+                  Esto puede tardar unos segundos. No cierres la ventana.
+                </p>
+                {progress ? (
+                  <>
+                    <p className="mt-6 text-base text-gray-700">
+                      Archivo {progress.current} de {progress.total}
+                    </p>
+                    <div className="mt-2 h-3 w-full overflow-hidden rounded-full bg-gray-200">
+                      <div
+                        className="h-full rounded-full bg-blue-700 transition-all"
+                        style={{
+                          width: `${Math.round((progress.current / progress.total) * 100)}%`,
+                        }}
+                      />
+                    </div>
+                    <p className="mt-2 truncate text-sm text-gray-500">
+                      {progress.file.split(/[\\/]/).pop()}
+                    </p>
+                  </>
+                ) : null}
+                <button
+                  type="button"
+                  disabled={cancelling}
+                  onClick={() => {
+                    setCancelling(true);
+                    void api.cancelExtract();
+                  }}
+                  className="mt-6 rounded-lg border border-gray-300 bg-white px-6 py-2 text-base font-semibold text-gray-700 hover:bg-gray-100 disabled:text-gray-400"
+                >
+                  {cancelling ? "Cancelando…" : "Cancelar"}
+                </button>
+              </>
+            ) : null}
+
+            {phase === "ready" ? (
+              <>
+                <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-3xl text-green-700">
+                  ✓
+                </div>
+                <h2 className="text-2xl font-bold text-gray-900">¡Listo!</h2>
+                <p className="mt-2 text-lg text-gray-700">
+                  {summary
+                    ? `Se encontraron ${summary.tables} tablas en ${summary.files} ${
+                        summary.files === 1 ? "archivo" : "archivos"
+                      }.`
+                    : "Las tablas se analizaron correctamente."}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setStep(2);
+                    setPhase("idle");
+                  }}
+                  className="mt-6 rounded-lg bg-blue-700 px-8 py-3 text-lg font-semibold text-white hover:bg-blue-800"
+                >
+                  Ver resultados
+                </button>
+              </>
+            ) : null}
+
+            {phase === "exporting" ? (
+              <>
+                <span className="mx-auto mb-6 block h-12 w-12 animate-spin rounded-full border-4 border-gray-200 border-t-blue-700" />
+                <h2 className="text-2xl font-bold text-gray-900">Guardando…</h2>
+                <p className="mt-2 text-lg text-gray-600">
+                  Regenerando el Excel del proyecto.
+                </p>
+              </>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}

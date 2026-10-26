@@ -1,0 +1,15 @@
+[workspace]
+resolver = "2"
+members = ["crates/engine", "src-tauri"]
+
+# El parseo de PDF (lopdf/pdfsink) es carísimo sin optimizar: en un build de
+# debug `PdfDocument::open` tarda ~6.6 s y en release ~0.5 s. Optimizamos las
+# dependencias también en dev para que el análisis (y Cancelar) respondan.
+[profile.dev.package."*"]
+opt-level = 3
+
+# Los crates propios (motor + app) con algo de optimización en dev: la UI y la
+# consolidación se sienten más ágiles sin alargar mucho la compilación.
+[profile.dev]
+opt-level = 1
+debug = 1

@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+# Genera las notas de una release a partir de los commits de un rango, en
+# notación conventional-commits (`tipo(ámbito): descripción`), agrupados por
+# tipo, con un resumen de conteos arriba.
+#
+#   scripts/release-notes "v0.1.0-45..HEAD"   # cambios desde esa release
+#   scripts/release-notes                     # todo el historial (1ª release)
+#
+# La salida es Markdown, lista para el `body` de una release.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+range="${1:-}"
+if [ -n "$range" ]; then
+  subjects="$(git log --no-merges --format='%s' "$range")"
+else
+  subjects="$(git log --no-merges --format='%s')"
+fi
+
+# Título y orden de cada tipo. `otros` recoge lo que no sigue la notación.
+order=(feat fix perf refactor docs test build ci chore style revert otros)
+declare -A titles=(
+  [feat]="Novedades"
+  [fix]="Correcciones"
+  [perf]="Rendimiento"
+  [refactor]="Refactorización"
+  [docs]="Documentación"
+  [test]="Tests"
+  [build]="Compilación"
+  [ci]="Integración continua"
+  [chore]="Tareas"
+  [style]="Estilo"
+  [revert]="Reversiones"
+  [otros]="Otros"
+)
+
+declare -A items
+declare -A counts
+total=0
+re='^([a-z]+)(\(([^)]+)\))?!?:[[:space:]]+(.+)$'
+while IFS= read -r subject; do
+  [ -z "$subject" ] && continue
+  type="otros"
+  scope=""
+  desc="$subject"
+  if [[ "$subject" =~ $re ]]; then
+    type="${BASH_REMATCH[1]}"
+    scope="${BASH_REMATCH[3]}"
+    desc="${BASH_REMATCH[4]}"
+  fi
+  if [ -z "${titles[$type]:-}" ]; then
+    type="otros"
+  fi
+  if [ -n "$scope" ]; then
+    line="- $desc — \`$scope\`"
+  else
+    line="- $desc"
+  fi
+  items[$type]+="$line"$'\n'
+  counts[$type]=$(( ${counts[$type]:-0} + 1 ))
+  total=$((total + 1))
+done <<< "$subjects"
+
+if [ "$total" -eq 0 ]; then
+  echo "_Sin cambios registrados._"
+  exit 0
+fi
+
+# Resumen: "**N cambios**: 3 novedades, 2 correcciones, …".
+summary=""
+for type in "${order[@]}"; do
+  [ -z "${counts[$type]:-}" ] && continue
+  [ -n "$summary" ] && summary+=", "
+  summary+="${counts[$type]} ${titles[$type],,}"
+done
+if [ "$total" -eq 1 ]; then
+  printf '**1 cambio**: %s.\n' "$summary"
+else
+  printf '**%d cambios**: %s.\n' "$total" "$summary"
+fi
+
+# Lista clasificada.
+for type in "${order[@]}"; do
+  [ -z "${items[$type]:-}" ] && continue
+  printf '\n### %s\n' "${titles[$type]}"
+  printf '%s' "${items[$type]}"
+done

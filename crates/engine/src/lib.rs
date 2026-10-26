@@ -1,0 +1,29 @@
+pub mod consolidate;
+pub mod error;
+pub mod excel;
+pub mod extract;
+pub mod flatten;
+pub mod models;
+pub mod profiles;
+pub mod settings;
+
+pub use consolidate::{
+    canonical_header, consolidate, group_signature, merge_by_signature, program_for,
+    program_of_signature,
+};
+pub use error::EngineError;
+pub use excel::{dot_to_comma, maybe_number, write_workbook, ExportMode};
+pub use extract::{
+    extract_document, extract_raw, extract_raw_cancellable, is_result_table, process_raw,
+    RawDocument, RawTable,
+};
+pub use flatten::tables_by_document;
+pub use models::{header_signature, meta_get, signature_key, GroupEntry, Table, TableGroup};
+pub use profiles::{
+    build_profile, correct_table, default_limits, limit_summary, list_norms, list_profiles,
+    norm_name, profile_name, supplement_values, wqi_summary, DuplicateMode, FieldSource,
+    HeaderLevel, LimitEntry, LimitParams, LimitStatus, ManualEntry, ManualParams, NormInfo,
+    OutputConfig, PivotParams, ProfileBlock, ProfileInfo, ProfileStatus, TableConfig, TableConfigs,
+    WqiParams, WqiSummary, DEFAULT_NORM,
+};
+pub use settings::{default_group_rules, ExtractionSettings, GroupRule, SettingsField};
