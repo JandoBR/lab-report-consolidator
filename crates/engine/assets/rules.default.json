@@ -1,0 +1,9 @@
+[
+  { "contains": "pozo", "program": "agua_subterranea" },
+  { "contains": "the surface-water point", "program": "agua_superficial" },
+  { "contains": "the surface-water point", "program": "agua_superficial" },
+  { "contains": "the stream", "program": "agua_escorrentia" },
+  { "contains": "osmosis", "program": "agua_lixiviado" },
+  { "contains": "colector", "program": "agua_colector" },
+  { "contains": "biogas", "program": "biogas" }
+]

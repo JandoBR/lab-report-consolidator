@@ -13,44 +13,15 @@ pub struct GroupRule {
     pub program: String,
 }
 
-/// Reglas por defecto: pozos → agua subterránea; The surface-water point/The surface-water point → agua
-/// superficial. Editables desde los ajustes.
+/// Reglas por defecto, cargadas de `assets/rules.default.json` (incluido en el
+/// binario). Los despliegues por sitio pueden sustituirlas con `rules.json`.
 pub fn default_group_rules() -> Vec<GroupRule> {
-    vec![
-        GroupRule {
-            contains: "pozo".to_string(),
-            program: "agua_subterranea".to_string(),
-        },
-        GroupRule {
-            contains: "the surface-water point".to_string(),
-            program: "agua_superficial".to_string(),
-        },
-        GroupRule {
-            contains: "the surface-water point".to_string(),
-            program: "agua_superficial".to_string(),
-        },
-        // Arroyo The stream: aguas de escorrentía del relleno (índice ICA).
-        GroupRule {
-            contains: "the stream".to_string(),
-            program: "agua_escorrentia".to_string(),
-        },
-        // Salida de la planta de osmosis: lixiviado tratado del relleno.
-        GroupRule {
-            contains: "osmosis".to_string(),
-            program: "agua_lixiviado".to_string(),
-        },
-        // Colectores del relleno (mismo formato que The stream, otro programa).
-        GroupRule {
-            contains: "colector".to_string(),
-            program: "agua_colector".to_string(),
-        },
-        // Informes de monitoreo de biogás de las chimeneas (ALS).
-        GroupRule {
-            contains: "biogas".to_string(),
-            program: "biogas".to_string(),
-        },
-    ]
+    serde_json::from_str(DEFAULT_RULES_JSON)
+        .expect("assets/rules.default.json must be a valid rule list")
 }
+
+/// Lista de reglas empaquetada con el binario.
+const DEFAULT_RULES_JSON: &str = include_str!("../assets/rules.default.json");
 
 /// Parámetros que controlan la extracción y consolidación de tablas.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -144,5 +115,31 @@ impl ExtractionSettings {
             field("drop_empty_rows_cols", "bool", "Eliminar filas y columnas vacías", "Limpia filas y columnas sin contenido.", true, true, &[]),
             field("table_strategy", "choice", "Estrategia de detección de tablas", "lines usa las líneas de la tabla; text las separa por espacios.", true, true, &["lines", "text"]),
         ]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The bundled JSON must match the list that used to be hardcoded, in the
+    /// same order: the first matching rule wins, so order is semantic.
+    #[test]
+    fn bundled_rules_match_the_previous_hardcoded_list() {
+        let rules = default_group_rules();
+        let actual: Vec<(&str, &str)> = rules
+            .iter()
+            .map(|rule| (rule.contains.as_str(), rule.program.as_str()))
+            .collect();
+        let expected = vec![
+            ("pozo", "agua_subterranea"),
+            ("the surface-water point", "agua_superficial"),
+            ("the surface-water point", "agua_superficial"),
+            ("the stream", "agua_escorrentia"),
+            ("osmosis", "agua_lixiviado"),
+            ("colector", "agua_colector"),
+            ("biogas", "biogas"),
+        ];
+        assert_eq!(actual, expected);
     }
 }
