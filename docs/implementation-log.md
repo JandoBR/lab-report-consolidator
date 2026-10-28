@@ -941,3 +941,15 @@ With a multi-level header the limit column left empty cells above its title. The
 header cells of that column are now merged into a single one, with the title
 centered vertically and horizontally (Excel's "merge and center"). The column
 keeps its yellow format.
+
+## 2026-10-28 — Leachate efficiency profile
+
+New `lixiviado` profile: it takes the matrix of the leachate group, finds the
+influent and the effluent by their labels (`crudo|entrada|afluente` and
+`tratado|salida|efluente|osmosis|permeado`) and emits `Parámetro | Lixiviado
+crudo | Lixiviado tratado | % remoción`, with `(1 − tratado/crudo) × 100`. With
+only one of the two samples the missing side and the percentage stay empty; if
+neither is recognised it shows the matrix.
+
+First table of the leachate-treatment guide; the reuse and discharge tables come
+next.

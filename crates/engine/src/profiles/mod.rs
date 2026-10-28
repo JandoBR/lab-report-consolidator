@@ -22,6 +22,7 @@ use crate::settings::ExtractionSettings;
 mod biogas;
 mod indices;
 mod limits;
+mod lixiviado;
 mod pivot;
 mod wqi;
 
@@ -33,6 +34,7 @@ pub use pivot::{correct_table, supplement_values};
 pub use wqi::{wqi_summary, WqiSummary};
 
 use indices::{ica_profile, icomo_profile, icosus_profile};
+use lixiviado::lixiviado_profile;
 use pivot::{apply_row_renames, normalized_renames, pivot_profile};
 use wqi::{bc_wqi_profile, ccme_wqi_profile};
 
@@ -593,6 +595,16 @@ pub fn registry() -> &'static [ProfileDef] {
             },
             ProfileDef {
                 info: info(
+                    "lixiviado",
+                    "Eficiencia de lixiviado",
+                    "Crudo contra tratado, con el porcentaje de remoción de cada parámetro (`1 − tratado/crudo × 100`).",
+                    ProfileStatus::Active,
+                    &[],
+                ),
+                imp: lixiviado_profile,
+            },
+            ProfileDef {
+                info: info(
                     "bc_wqi",
                     "Índice BC WQI",
                     "Mide el cumplimiento de los límites del Decreto 1076 con el índice BC WQI (un valor por período).",
@@ -960,6 +972,79 @@ mod tests {
         // Natural order: Pozo 1, Pozo 2, Pozo 10 (not Pozo 10, Pozo 2, Pozo 1).
         assert_eq!(blocks[0].columns, vec!["", "1", "2", "10"]);
         assert_eq!(blocks[0].rows[0], vec!["pH", "z", "y", "x"]);
+    }
+
+    fn leachate_group() -> TableGroup {
+        let entry = |source: &str, site: &str, code: &str, value: &str| GroupEntry {
+            metadata: vec![
+                ("Archivo".into(), source.into()),
+                ("Referencia Cliente".into(), site.into()),
+                ("Código Muestra".into(), code.into()),
+            ],
+            row: vec!["DBO5".into(), value.into()],
+        };
+        TableGroup {
+            signature: vec!["variable".into(), "resultado".into()],
+            header: vec!["Variable".into(), "Resultado".into()],
+            metadata_keys: vec![
+                "Archivo".into(),
+                "Referencia Cliente".into(),
+                "Código Muestra".into(),
+            ],
+            is_result: true,
+            entries: vec![
+                entry(
+                    "2026-04-10 Entrada Planta de Osmosis 111.pdf",
+                    "Entrada Planta de Osmosis",
+                    "111",
+                    "500",
+                ),
+                entry(
+                    "2026-04-16 Salida Planta de Osmosis 222.pdf",
+                    "Salida Planta de Osmosis",
+                    "222",
+                    "50",
+                ),
+            ],
+        }
+    }
+
+    #[test]
+    fn lixiviado_computes_the_removal_percentage() {
+        let (config, output) = test_config("lixiviado", serde_json::Value::Null);
+        let blocks = build_profile(
+            &leachate_group(),
+            &config,
+            &output,
+            &ExtractionSettings::default(),
+        );
+        assert_eq!(blocks.len(), 1);
+        assert_eq!(
+            blocks[0].columns,
+            vec!["", "Lixiviado crudo", "Lixiviado tratado", "% remoción"]
+        );
+        assert_eq!(blocks[0].rows[0], vec!["DBO5", "500", "50", "90"]);
+    }
+
+    #[test]
+    fn lixiviado_without_the_raw_sample_leaves_the_removal_empty() {
+        let mut group = leachate_group();
+        group.entries.remove(0);
+        let (config, output) = test_config("lixiviado", serde_json::Value::Null);
+        let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
+        assert_eq!(blocks[0].rows[0], vec!["DBO5", "", "50", ""]);
+    }
+
+    #[test]
+    fn lixiviado_keeps_the_matrix_without_raw_or_treated() {
+        let (config, output) = test_config("lixiviado", serde_json::Value::Null);
+        let blocks = build_profile(
+            &site_group(),
+            &config,
+            &output,
+            &ExtractionSettings::default(),
+        );
+        assert_eq!(blocks[0].columns, vec!["", "1", "2", "10"]);
     }
 
     #[test]
