@@ -925,3 +925,12 @@ Samples whose label names no direction keep the natural file order (`Pozo 2`
 before `Pozo 11`), and the tinted ("Reference") samples stay last. The key is read
 from `Referencia Cliente` and the file name (`sample_point_key`), so it needs no
 configuration; an explicit `column_sort` still wins.
+
+## 2026-10-28 — The saved settings no longer keep the program rules
+
+The shared settings file stored `group_rules`, and the app merged them over the
+current ones on every start. A machine that changed its `rules.json` kept the old
+classification (e.g. the stream reports stayed "Sin clasificar") until the file
+was deleted. The rules are now ignored on load and left out when saving: they
+always come from `rules.json` (or the bundled defaults), while the labels were
+already read on each start.

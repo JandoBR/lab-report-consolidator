@@ -74,7 +74,11 @@ export function saveSettings(
   exportMode: ExportMode,
   exportSeparate: boolean,
 ): void {
-  stored.settings = { values, exportMode, exportSeparate };
+  // The program rules come from `rules.json`; saving them would freeze the
+  // ones of the first run and ignore later changes to the file.
+  const saved = { ...values };
+  delete saved.group_rules;
+  stored.settings = { values: saved, exportMode, exportSeparate };
   schedule();
 }
 

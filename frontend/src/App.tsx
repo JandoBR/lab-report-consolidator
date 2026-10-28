@@ -133,9 +133,13 @@ export default function App() {
       .then((data) => {
         setFields(data.fields);
         setProgramLabels(data.labels ?? {});
+        const savedValues: Record<string, unknown> = { ...(saved.values ?? {}) };
+        // The program rules are data (`rules.json`), not a preference: the
+        // current ones always win over whatever an older run saved.
+        delete savedValues.group_rules;
         const merged: Record<string, unknown> = {
           ...data.values,
-          ...(saved.values ?? {}),
+          ...savedValues,
         };
         setValues(merged as SettingsValues);
         if (saved.exportMode) setExportMode(saved.exportMode);
