@@ -28,6 +28,31 @@ pub(crate) fn is_tinted_sample(entry: &GroupEntry) -> bool {
     TINTED_SAMPLES.iter().any(|mark| text.contains(mark))
 }
 
+/// Position of a sample along the stream: upstream before downstream and, within
+/// each direction, the distance in metres (`Malembo 100m Aguas Abajo`). `None`
+/// when the label does not name a direction.
+pub(crate) fn sample_point_key(text: &str) -> Option<(u8, u64)> {
+    let text = normalize_text(text, true);
+    let direction = if text.contains("aguas arriba") {
+        0
+    } else if text.contains("aguas abajo") {
+        1
+    } else {
+        return None;
+    };
+    let meters = distance_re()
+        .captures(&text)
+        .and_then(|captures| captures.get(1))
+        .and_then(|value| value.as_str().parse().ok())
+        .unwrap_or(0);
+    Some((direction, meters))
+}
+
+fn distance_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(\d+)\s*(?:metros|mts|m)\b").unwrap())
+}
+
 /// Alphabetical order of the parameters, as in the model workbook: ignoring
 /// note marks (`**pH`), accents and capitals.
 pub(crate) fn row_sort_key(label: &str) -> String {
@@ -538,6 +563,8 @@ pub(crate) fn pivot_profile(
         levels: Vec<String>,
         tinted: bool,
         source: String,
+        /// Upstream/downstream position, when the label names one.
+        point: Option<(u8, u64)>,
     }
 
     let mut columns: Vec<Column> = Vec::new();
@@ -555,11 +582,18 @@ pub(crate) fn pivot_profile(
                     .iter()
                     .map(|level| resolve_field(entry, &group.header, &level.source))
                     .collect();
+                let source = filename_of(entry);
+                let point = sample_point_key(&format!(
+                    "{} {}",
+                    meta_get(&entry.metadata, "Referencia Cliente"),
+                    source
+                ));
                 columns.push(Column {
                     id: column_id.clone(),
                     levels,
                     tinted: is_tinted_sample(entry),
-                    source: filename_of(entry),
+                    source,
+                    point,
                 });
                 let index = columns.len() - 1;
                 column_index.insert(column_id, index);
@@ -582,9 +616,18 @@ pub(crate) fn pivot_profile(
     }
 
     let mut order: Vec<usize> = (0..columns.len()).collect();
-    // By default, in the natural order of the files: `Pozo 2` before
-    // `Pozo 11`, as in the model workbook.
-    order.sort_by(|&a, &b| natural_cmp(&columns[a].source, &columns[b].source));
+    // By default: upstream points before downstream ones and, within each
+    // direction, by distance (`100m Aguas Arriba`, `100m Aguas Abajo`,
+    // `500m Aguas Abajo`). The rest keep the natural order of the files:
+    // `Pozo 2` before `Pozo 11`, as in the model workbook.
+    order.sort_by(|&a, &b| match (columns[a].point, columns[b].point) {
+        (Some(left), Some(right)) => left
+            .cmp(&right)
+            .then_with(|| natural_cmp(&columns[a].source, &columns[b].source)),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => natural_cmp(&columns[a].source, &columns[b].source),
+    });
     // The samples shown in another colour stay together at the end (the
     // Reference wells after the landfill ones).
     order.sort_by_key(|&index| columns[index].tinted);

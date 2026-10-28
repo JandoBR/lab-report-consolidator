@@ -704,7 +704,7 @@ mod tests {
     use super::limits::{
         limit_key, norm_limits, parse_measurement, BELOW_DETECTION_LABEL, BELOW_DETECTION_TITLE,
     };
-    use super::pivot::guess_row_key;
+    use super::pivot::{guess_row_key, sample_point_key};
     use super::*;
     use crate::models::GroupEntry;
 
@@ -854,6 +854,79 @@ mod tests {
         );
         assert_eq!(blocks[0].columns, vec!["", "1", "2", "10"]);
         assert_eq!(blocks[0].rows[0], vec!["pH", "z", "y", "x"]);
+    }
+
+    fn stream_group() -> TableGroup {
+        let entry = |source: &str, site: &str, code: &str, value: &str| GroupEntry {
+            metadata: vec![
+                ("Archivo".into(), source.into()),
+                ("Referencia Cliente".into(), site.into()),
+                ("Código Muestra".into(), code.into()),
+            ],
+            row: vec!["pH".into(), value.into()],
+        };
+        TableGroup {
+            signature: vec!["variable".into(), "resultado".into()],
+            header: vec!["Variable".into(), "Resultado".into()],
+            metadata_keys: vec![
+                "Archivo".into(),
+                "Referencia Cliente".into(),
+                "Código Muestra".into(),
+            ],
+            is_result: true,
+            // They arrive in the order of the files: downstream first.
+            entries: vec![
+                entry(
+                    "2026-04-22 Malembo 100m Aguas Abajo 443723.pdf",
+                    "Malembo 100m Aguas Abajo / 443723",
+                    "443723",
+                    "a",
+                ),
+                entry(
+                    "2026-04-22 Malembo 500m Aguas Abajo 443724.pdf",
+                    "Malembo 500m Aguas Abajo / 443724",
+                    "443724",
+                    "b",
+                ),
+                entry(
+                    "2026-04-22 Malembo 100m Aguas Arriba 443725.pdf",
+                    "Malembo 100m Aguas Arriba / 443725",
+                    "443725",
+                    "c",
+                ),
+            ],
+        }
+    }
+
+    #[test]
+    fn pivot_orders_upstream_before_downstream_by_distance() {
+        let (config, output) = test_config("pivote", serde_json::Value::Null);
+        let blocks = build_profile(
+            &stream_group(),
+            &config,
+            &output,
+            &ExtractionSettings::default(),
+        );
+        // Upstream 100 m, downstream 100 m, downstream 500 m.
+        assert_eq!(blocks[0].columns, vec!["", "443725", "443723", "443724"]);
+        assert_eq!(blocks[0].rows[0], vec!["pH", "c", "a", "b"]);
+    }
+
+    #[test]
+    fn sample_point_key_reads_direction_and_distance() {
+        assert_eq!(
+            sample_point_key("Malembo 100m Aguas Abajo / 443723"),
+            Some((1, 100))
+        );
+        assert_eq!(
+            sample_point_key("Malembo 500 m Aguas Arriba"),
+            Some((0, 500))
+        );
+        assert_eq!(
+            sample_point_key("Colector Norte Aguas Arriba"),
+            Some((0, 0))
+        );
+        assert_eq!(sample_point_key("Pozo 2"), None);
     }
 
     #[test]
