@@ -894,12 +894,18 @@ mod tests {
                     "443725",
                     "c",
                 ),
+                entry(
+                    "2026-04-22 Malembo 500m Aguas Arriba 443726.pdf",
+                    "Malembo 500m Aguas Arriba / 443726",
+                    "443726",
+                    "d",
+                ),
             ],
         }
     }
 
     #[test]
-    fn pivot_orders_upstream_before_downstream_by_distance() {
+    fn pivot_orders_samples_by_distance_and_direction() {
         let (config, output) = test_config("pivote", serde_json::Value::Null);
         let blocks = build_profile(
             &stream_group(),
@@ -907,20 +913,23 @@ mod tests {
             &output,
             &ExtractionSettings::default(),
         );
-        // Upstream 100 m, downstream 100 m, downstream 500 m.
-        assert_eq!(blocks[0].columns, vec!["", "443725", "443723", "443724"]);
-        assert_eq!(blocks[0].rows[0], vec!["pH", "c", "a", "b"]);
+        // 100 m upstream, 100 m downstream, 500 m upstream, 500 m downstream.
+        assert_eq!(
+            blocks[0].columns,
+            vec!["", "443725", "443723", "443726", "443724"]
+        );
+        assert_eq!(blocks[0].rows[0], vec!["pH", "c", "a", "d", "b"]);
     }
 
     #[test]
-    fn sample_point_key_reads_direction_and_distance() {
+    fn sample_point_key_reads_distance_and_direction() {
         assert_eq!(
             sample_point_key("Malembo 100m Aguas Abajo / 443723"),
-            Some((1, 100))
+            Some((100, 1))
         );
         assert_eq!(
             sample_point_key("Malembo 500 m Aguas Arriba"),
-            Some((0, 500))
+            Some((500, 0))
         );
         assert_eq!(
             sample_point_key("Colector Norte Aguas Arriba"),

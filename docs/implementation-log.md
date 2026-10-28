@@ -916,10 +916,10 @@ configurations and visibility state. Only the label of `PROGRAM_LABELS`
 
 ## 2026-10-28 — Order of the samples along the stream
 
-The pivot columns now put the upstream points first and, within each direction,
-order by distance: `100m Aguas Arriba`, `100m Aguas Abajo`, `500m Aguas Abajo`.
-Before, the order was the natural one of the file names, which left every
-"Aguas Abajo" report before its "Aguas Arriba" counterpart.
+The pivot columns are ordered by distance and, at the same distance, upstream
+before downstream: `100m Aguas Arriba`, `100m Aguas Abajo`, `500m Aguas Arriba`,
+`500m Aguas Abajo`. Before, the order was the natural one of the file names,
+which left every "Aguas Abajo" report before its "Aguas Arriba" counterpart.
 
 Samples whose label names no direction keep the natural file order (`Pozo 2`
 before `Pozo 11`), and the tinted ("Reference") samples stay last. The key is read

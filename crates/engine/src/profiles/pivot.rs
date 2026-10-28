@@ -28,10 +28,10 @@ pub(crate) fn is_tinted_sample(entry: &GroupEntry) -> bool {
     TINTED_SAMPLES.iter().any(|mark| text.contains(mark))
 }
 
-/// Position of a sample along the stream: upstream before downstream and, within
-/// each direction, the distance in metres (`Malembo 100m Aguas Abajo`). `None`
-/// when the label does not name a direction.
-pub(crate) fn sample_point_key(text: &str) -> Option<(u8, u64)> {
+/// Position of a sample along the stream: the distance in metres and, at the
+/// same distance, upstream before downstream (`Malembo 100m Aguas Abajo`).
+/// `None` when the label does not name a direction.
+pub(crate) fn sample_point_key(text: &str) -> Option<(u64, u8)> {
     let text = normalize_text(text, true);
     let direction = if text.contains("aguas arriba") {
         0
@@ -45,7 +45,7 @@ pub(crate) fn sample_point_key(text: &str) -> Option<(u8, u64)> {
         .and_then(|captures| captures.get(1))
         .and_then(|value| value.as_str().parse().ok())
         .unwrap_or(0);
-    Some((direction, meters))
+    Some((meters, direction))
 }
 
 fn distance_re() -> &'static Regex {
@@ -563,8 +563,9 @@ pub(crate) fn pivot_profile(
         levels: Vec<String>,
         tinted: bool,
         source: String,
-        /// Upstream/downstream position, when the label names one.
-        point: Option<(u8, u64)>,
+        /// Distance and, at the same distance, upstream before downstream,
+        /// when the label names a direction.
+        point: Option<(u64, u8)>,
     }
 
     let mut columns: Vec<Column> = Vec::new();
@@ -616,8 +617,8 @@ pub(crate) fn pivot_profile(
     }
 
     let mut order: Vec<usize> = (0..columns.len()).collect();
-    // By default: upstream points before downstream ones and, within each
-    // direction, by distance (`100m Aguas Arriba`, `100m Aguas Abajo`,
+    // By default: by distance and, at the same distance, upstream before
+    // downstream (`100m Aguas Arriba`, `100m Aguas Abajo`, `500m Aguas Arriba`,
     // `500m Aguas Abajo`). The rest keep the natural order of the files:
     // `Pozo 2` before `Pozo 11`, as in the model workbook.
     order.sort_by(|&a, &b| match (columns[a].point, columns[b].point) {
