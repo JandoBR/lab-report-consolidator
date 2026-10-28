@@ -3,7 +3,7 @@ use std::path::Path;
 use std::sync::OnceLock;
 
 use regex::Regex;
-use rust_xlsxwriter::{Color, Format, Workbook, Worksheet};
+use rust_xlsxwriter::{Color, Format, FormatAlign, Workbook, Worksheet};
 
 use crate::consolidate::{group_signature, program_for};
 use crate::error::EngineError;
@@ -465,10 +465,15 @@ fn write_group_blocks(
     let tint = Color::RGB(0xDC_ED_D5);
     let tinted_header_format = Format::new().set_bold().set_background_color(tint);
     let tinted_format = Format::new().set_background_color(tint);
-    // Legal limit column: yellow.
+    // Legal limit column: yellow; its header is merged and centered.
     let limit_format = Format::new()
         .set_bold()
         .set_background_color(Color::RGB(0xFF_F2_CC));
+    let limit_header_format = Format::new()
+        .set_bold()
+        .set_background_color(Color::RGB(0xFF_F2_CC))
+        .set_align(FormatAlign::Center)
+        .set_align(FormatAlign::VerticalCenter);
     // Accent rows (e.g. the value of the ICOMO/ICOSUS/ICA index): gold, as in
     // the model workbook.
     let accent_format = Format::new()
@@ -490,8 +495,14 @@ fn write_group_blocks(
                 &header_format
             }
         };
+        let header_start = row;
         for header in &block.extra_header_rows {
             for (col, name) in header.iter().enumerate() {
+                // The limit column has no sub-level: it is written once, in a
+                // merged cell, after the extra header rows.
+                if block.limit_columns.contains(&col) {
+                    continue;
+                }
                 write_cell(
                     worksheet,
                     row,
@@ -504,6 +515,19 @@ fn write_group_blocks(
             row += 1;
         }
         for (col, name) in block.columns.iter().enumerate() {
+            if block.limit_columns.contains(&col) && row > header_start {
+                worksheet
+                    .merge_range(
+                        header_start,
+                        offset + col as u16,
+                        row,
+                        offset + col as u16,
+                        name,
+                        &limit_header_format,
+                    )
+                    .map_err(|e| EngineError::Excel(e.to_string()))?;
+                continue;
+            }
             write_cell(
                 worksheet,
                 row,
@@ -1001,5 +1025,90 @@ mod dead_column_tests {
         }
         assert!(code_as_text, "the sample code must remain as text");
         assert!(result_as_number, "the result must remain as a number");
+    }
+}
+
+#[cfg(test)]
+mod limit_header_tests {
+    use super::*;
+    use crate::profiles::OutputConfig;
+    use calamine::{open_workbook_auto, Data, Reader};
+
+    #[test]
+    fn the_limit_title_starts_in_the_first_header_row() {
+        let table = Table {
+            source: "2026-04-22 Malembo 100m Aguas Abajo 443723.pdf".to_string(),
+            page: 1,
+            pages_end: 1,
+            header: vec!["Variable".to_string(), "Resultado".to_string()],
+            rows: vec![vec!["pH".to_string(), "7".to_string()]],
+            metadata: vec![
+                (
+                    "Referencia Cliente".to_string(),
+                    "Malembo 100m Aguas Abajo".to_string(),
+                ),
+                ("Código Muestra".to_string(), "443723".to_string()),
+            ],
+            is_result: true,
+            title: String::new(),
+        };
+        let settings = ExtractionSettings::default();
+        let groups = crate::consolidate::consolidate(std::slice::from_ref(&table), &settings);
+
+        let mut config = TableConfig::default();
+        config.outputs = vec![OutputConfig {
+            id: "pivote".to_string(),
+            profile: "pivote".to_string(),
+            enabled: true,
+            params: serde_json::json!({
+                "row_key": "Variable",
+                "value": "Resultado",
+                "header_levels": [
+                    {"label": "SITIO", "source": {"from": "meta", "key": "Referencia Cliente"}}
+                ],
+                "show_limits": true
+            }),
+        }];
+        let mut configs: TableConfigs = TableConfigs::new();
+        configs.insert(signature_key(&groups[0].signature), config);
+
+        let out = std::env::temp_dir().join("consucaribe_test_limit_header.xlsx");
+        write_workbook(
+            std::slice::from_ref(&table),
+            &groups,
+            &out,
+            &settings,
+            ExportMode::ByType,
+            &configs,
+        )
+        .unwrap();
+
+        let mut workbook = open_workbook_auto(&out).unwrap();
+        let name = workbook
+            .sheet_names()
+            .iter()
+            .find(|name| *name != "Indice")
+            .unwrap()
+            .clone();
+        let range = workbook.worksheet_range(&name).unwrap();
+
+        let mut header_top = None;
+        let mut limit = None;
+        for (row, cells) in range.rows().enumerate() {
+            for (column, cell) in cells.iter().enumerate() {
+                match cell {
+                    Data::String(text) if text == "SITIO" => header_top = Some(row),
+                    Data::String(text) if text == "Límite" => limit = Some((row, column)),
+                    _ => {}
+                }
+            }
+        }
+        let header_top = header_top.expect("the SITIO header");
+        let (row, column) = limit.expect("the Límite header");
+        // Merged: the value sits in the first header row and the cells below
+        // (the columns row) stay empty.
+        assert_eq!(row, header_top);
+        let below = &range.rows().nth(row + 1).unwrap()[column];
+        assert!(matches!(below, Data::Empty));
     }
 }

@@ -934,3 +934,10 @@ classification (e.g. the stream reports stayed "Sin clasificar") until the file
 was deleted. The rules are now ignored on load and left out when saving: they
 always come from `rules.json` (or the bundled defaults), while the labels were
 already read on each start.
+
+## 2026-10-28 — The «Límite» header is merged in the Excel
+
+With a multi-level header the limit column left empty cells above its title. The
+header cells of that column are now merged into a single one, with the title
+centered vertically and horizontally (Excel's "merge and center"). The column
+keeps its yellow format.
