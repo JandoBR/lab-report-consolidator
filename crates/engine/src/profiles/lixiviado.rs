@@ -129,7 +129,7 @@ fn efficiency(matrix: &ProfileBlock, raw: Option<usize>, treated: Option<usize>)
             vec![label, raw_value, treated_value, removal]
         })
         .collect();
-    block(
+    let mut result = block(
         "Eficiencia del tratamiento de lixiviados",
         vec![
             matrix.columns.first().cloned().unwrap_or_default(),
@@ -138,7 +138,20 @@ fn efficiency(matrix: &ProfileBlock, raw: Option<usize>, treated: Option<usize>)
             "% remoción".to_string(),
         ],
         rows,
-    )
+    );
+    // A negative removal means the treatment increased the parameter.
+    result.highlights = result
+        .rows
+        .iter()
+        .map(|row| {
+            let negative = row
+                .get(3)
+                .and_then(|value| value.replace(',', ".").parse::<f64>().ok())
+                .is_some_and(|value| value < 0.0);
+            vec![false, false, false, negative]
+        })
+        .collect();
+    result
 }
 
 fn compliance(
@@ -176,7 +189,16 @@ fn compliance(
     columns.push("Estado".to_string());
     columns.push("Observación".to_string());
 
+    let value_column = columns
+        .iter()
+        .position(|name| name == "Resultado tratado")
+        .unwrap_or(0);
+    let state_column = columns
+        .iter()
+        .position(|name| name == "Estado")
+        .unwrap_or(0);
     let mut rows: Vec<Vec<String>> = Vec::new();
+    let mut marks: Vec<Vec<bool>> = Vec::new();
     for row in &matrix.rows {
         let label = row.first().cloned().unwrap_or_default();
         let matched: Vec<Option<&LimitEntry>> = sets
@@ -208,9 +230,15 @@ fn compliance(
             Some(limit) => verdict(&value, limit, factor),
             None => (String::new(), "Sin dato".to_string()),
         };
+        let mut flags = vec![false; columns.len()];
+        if state == "NO CUMPLE" {
+            flags[value_column] = true;
+            flags[state_column] = true;
+        }
         cells.push(state);
         cells.push(note);
         rows.push(cells);
+        marks.push(flags);
     }
 
     if reuse {
@@ -221,14 +249,22 @@ fn compliance(
             if show_best {
                 cells.push(criterion);
             }
+            let mut flags = vec![false; columns.len()];
+            if state == "NO CUMPLE" {
+                flags[value_column] = true;
+                flags[state_column] = true;
+            }
             cells.push(value);
             cells.push(state);
             cells.push(note);
             rows.push(cells);
+            marks.push(flags);
         }
     }
 
-    block(title, columns, rows)
+    let mut result = block(title, columns, rows);
+    result.highlights = marks;
+    result
 }
 
 /// Sodium adsorption ratio of the effluent (`Na / √((Ca + Mg) / 2)`, in

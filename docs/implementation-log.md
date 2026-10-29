@@ -1014,3 +1014,9 @@ Res. 1256, with the most restrictive value), the discharge table (Res. 631 art.
 14) and the analysis-and-report list. The `reuse`, `discharge` and `analysis`
 parameters (all on by default) can drop each one. The profile activates by
 itself for `agua_lixiviado` and the «Normas» panel is no longer shown for it.
+
+## 2026-10-28 — Colours in the leachate tables
+
+The value and the verdict are painted when the effluent does not comply, in both
+the reuse and the discharge tables. In the efficiency table, a negative removal
+(the treatment increased the parameter) is painted too.

@@ -1084,6 +1084,26 @@ mod tests {
                 "Supera el máximo"
             ]
         );
+        // The value and the verdict are painted.
+        let columns = &blocks[1].columns;
+        let value_column = columns
+            .iter()
+            .position(|name| name == "Resultado tratado")
+            .unwrap();
+        let state_column = columns.iter().position(|name| name == "Estado").unwrap();
+        assert!(blocks[1].highlights[0][value_column]);
+        assert!(blocks[1].highlights[0][state_column]);
+    }
+
+    #[test]
+    fn lixiviado_marks_a_negative_removal() {
+        let mut group = leachate_group();
+        // The treatment increases the parameter: 1 - 800/500 = -60 %.
+        group.entries[1].row[1] = "800".to_string();
+        let (config, output) = test_config("lixiviado", serde_json::Value::Null);
+        let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
+        assert_eq!(blocks[0].rows[0][3], "-60");
+        assert!(blocks[0].highlights[0][3]);
     }
 
     #[test]
