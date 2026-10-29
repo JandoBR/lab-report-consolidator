@@ -998,3 +998,10 @@ leachate compliance block now writes one column per selected standard, adds the
 `RAS` column when a reuse standard is chosen and a «Más restrictivo» column when
 there is more than one criterion, and lists only the parameters that some
 criterion restricts.
+
+## 2026-10-28 — The combined reuse standard is hidden
+
+`reuso_riego` (1076 + 1256 together) is no longer offered: with the two
+components as separate standards it only duplicated the list. It is kept as an
+archived entry so configurations that still select it keep their limits and the
+interface only shows it when it is in use.

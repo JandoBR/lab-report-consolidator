@@ -2037,6 +2037,21 @@ mod tests {
     }
 
     #[test]
+    fn the_combined_reuse_standard_is_archived() {
+        let norms = list_norms();
+        let combined = norms
+            .iter()
+            .find(|norm| norm.id == "reuso_riego")
+            .expect("the combined standard");
+        assert!(combined.archived);
+        let additional = norms
+            .iter()
+            .find(|norm| norm.id == "reuso_1256")
+            .expect("the additional criteria");
+        assert!(!additional.archived);
+    }
+
+    #[test]
     fn norms_change_the_limits_used() {
         assert_eq!(list_norms().len(), 5);
         let group = lab_group(&[("BORO TOTAL", "4,5", "1"), ("MERCURIO TOTAL", "0,02", "1")]);

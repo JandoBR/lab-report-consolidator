@@ -183,6 +183,8 @@ export type NormInfo = {
   name: string;
   description: string;
   source: string;
+  /// Kept for old configurations but no longer offered in the list.
+  archived: boolean;
 };
 
 export type ProjectMeta = {

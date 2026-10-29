@@ -99,6 +99,10 @@ export function ReviewOptions({
   // Active standards: the «Límite» columns of the pivot and the standards the
   // leachate profile checks or, in the indices, the single standard chosen.
   const activeNorms = multiNorm ? limitNorms : [activeNorm];
+  // Archived standards are only shown when the configuration already uses them.
+  const visibleNorms = norms.filter(
+    (item) => !item.archived || activeNorms.includes(item.id),
+  );
   const normSummary = multiNorm
     ? limitNorms.length === 0
       ? selectedProfile === "pivote"
@@ -312,7 +316,7 @@ export function ReviewOptions({
             )}
           </PanelSection>
 
-          {limitsProfile && norms.length > 0 ? (
+          {limitsProfile && visibleNorms.length > 0 ? (
             <PanelSection key="normas" title="Normas" summary={normSummary}>
               <div className="space-y-1">
                 <span className="text-xs font-semibold uppercase tracking-wide text-gray-400">
@@ -322,7 +326,7 @@ export function ReviewOptions({
                       : "Normas a evaluar"
                     : "Norma"}
                 </span>
-                {norms.map((item) => (
+                {visibleNorms.map((item) => (
                   <label
                     key={item.id}
                     className="flex cursor-pointer items-center gap-2 text-sm text-gray-700"
@@ -351,7 +355,7 @@ export function ReviewOptions({
                 </p>
               </div>
               <NormLimits
-                norms={norms}
+                norms={visibleNorms}
                 limits={limits}
                 overrides={normOverrides}
                 onEdit={(norm, parameter, min, max) =>

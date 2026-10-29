@@ -77,6 +77,9 @@ pub struct NormInfo {
     pub description: String,
     /// Where it sits in Decreto 1076 (to show it in the interface).
     pub source: String,
+    /// No longer offered in the list, but kept for configurations that still
+    /// select it.
+    pub archived: bool,
 }
 
 /// Available standards. The first two are quality criteria **by water use**
@@ -92,12 +95,14 @@ pub fn list_norms() -> Vec<NormInfo> {
                 "Criterios de calidad para riego de cultivos; es la que usa el libro modelo."
                     .to_string(),
             source: "Decreto 1076 de 2015, art. 2.2.3.3.9.5 (pág. 241)".to_string(),
+            archived: false,
         },
         NormInfo {
             id: "pecuario".to_string(),
             name: "Uso pecuario".to_string(),
             description: "Criterios de calidad para el consumo del ganado.".to_string(),
             source: "Decreto 1076 de 2015, art. 2.2.3.3.9.6 (pág. 242)".to_string(),
+            archived: false,
         },
         NormInfo {
             id: "vertimiento_art14".to_string(),
@@ -107,6 +112,7 @@ pub fn list_norms() -> Vec<NormInfo> {
                     .to_string(),
             source: "Resolución 631 de 2015, art. 14 (col. «Tratamiento y disposición de residuos»)"
                 .to_string(),
+            archived: false,
         },
         NormInfo {
             id: "reuso_1256".to_string(),
@@ -115,6 +121,7 @@ pub fn list_norms() -> Vec<NormInfo> {
                 "Criterios de la Resolución 1256 de 2021 para el uso agrícola de agua residual tratada (conductividad, iones, metales y cloro residual)."
                     .to_string(),
             source: "Resolución 1256 de 2021, art. 5".to_string(),
+            archived: false,
         },
         NormInfo {
             id: "reuso_riego".to_string(),
@@ -124,6 +131,7 @@ pub fn list_norms() -> Vec<NormInfo> {
                     .to_string(),
             source:
                 "Decreto 1076 de 2015, art. 2.2.3.3.9.5 + Resolución 1256 de 2021, art. 5".to_string(),
+            archived: true,
         },
     ]
 }
