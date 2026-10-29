@@ -101,7 +101,7 @@ pub fn list_norms() -> Vec<NormInfo> {
         },
         NormInfo {
             id: "vertimiento_art14".to_string(),
-            name: "Vertimiento a cuerpo de agua — relleno sanitario".to_string(),
+            name: "Vertimiento directo — relleno sanitario".to_string(),
             description:
                 "Valores máximos permisibles para el vertimiento de lixiviado tratado (actividad «tratamiento y disposición de residuos»)."
                     .to_string(),
@@ -110,15 +110,15 @@ pub fn list_norms() -> Vec<NormInfo> {
         },
         NormInfo {
             id: "vertimiento_art15".to_string(),
-            name: "Vertimiento a cuerpo de agua — otras actividades".to_string(),
+            name: "Vertimiento directo — otras actividades".to_string(),
             description:
-                "Valores máximos permisibles para el vertimiento de las actividades no contempladas en los artículos 9 a 14."
+                "Valores máximos permisibles para las actividades no contempladas en los artículos 9 a 14; no aplica a rellenos sanitarios, que van por el art. 14."
                     .to_string(),
             source: "Resolución 631 de 2015, art. 15 (categoría «Otros»)".to_string(),
         },
         NormInfo {
             id: "reuso_riego".to_string(),
-            name: "Reúso en riego agrícola".to_string(),
+            name: "Reúso para riego agrícola".to_string(),
             description:
                 "Criterios para reutilizar agua residual tratada en riego: la norma agrícola más los criterios adicionales de la Res. 1256 de 2021."
                     .to_string(),
