@@ -1049,8 +1049,8 @@ mod tests {
             blocks[1].columns,
             vec![
                 "",
+                "Uso agrícola (riego)",
                 "Resultado tratado",
-                "Criterio de evaluación",
                 "Estado",
                 "Observación"
             ]
@@ -1067,7 +1067,7 @@ mod tests {
         let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
         assert_eq!(
             blocks[1].rows[0],
-            vec!["DBO5", "80", "50", "NO CUMPLE", "Supera el máximo"]
+            vec!["DBO5", "50", "80", "NO CUMPLE", "Supera el máximo"]
         );
     }
 
@@ -1199,14 +1199,20 @@ mod tests {
             serde_json::json!({"limit_norms": ["reuso_riego"]}),
         );
         let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
+        let columns = &blocks[1].columns;
+        let value_column = columns
+            .iter()
+            .position(|name| name == "Resultado tratado")
+            .unwrap();
+        let state_column = columns.iter().position(|name| name == "Estado").unwrap();
         let ras = blocks[1]
             .rows
             .iter()
             .find(|row| row[0] == "RAS")
             .expect("the RAS row");
-        let value: f64 = ras[1].replace(',', ".").parse().unwrap();
+        let value: f64 = ras[value_column].replace(',', ".").parse().unwrap();
         assert!((value - 42.98).abs() < 0.1, "RAS {value}");
-        assert_eq!(ras[3], "NO CUMPLE");
+        assert_eq!(ras[state_column], "NO CUMPLE");
     }
 
     #[test]
@@ -2032,7 +2038,7 @@ mod tests {
 
     #[test]
     fn norms_change_the_limits_used() {
-        assert_eq!(list_norms().len(), 4);
+        assert_eq!(list_norms().len(), 5);
         let group = lab_group(&[("BORO TOTAL", "4,5", "1"), ("MERCURIO TOTAL", "0,02", "1")]);
         // Agricultural (by default): boron violates above 4.0.
         let agricola = bc_wqi(&group, serde_json::Value::Null);
@@ -2052,12 +2058,17 @@ mod tests {
                 .unwrap_or_else(|| panic!("missing {parameter}"))
                 .max
         };
-        // Res. 631/15 art. 14 (landfill): cyanide is 1.00 (the client's file
-        // carried 0.5, which is the one from another column).
+        // Res. 631/15 art. 14 (landfill): cyanide is 0.50 (checked in the
+        // resolution's table).
         let art14 = norm_limits("vertimiento_art14");
-        assert_eq!(max(&art14, "CIANURO TOTAL"), Some(1.0));
+        assert_eq!(max(&art14, "CIANURO TOTAL"), Some(0.5));
         assert_eq!(max(&art14, "DBO5"), Some(800.0));
         assert_eq!(max(&art14, "SOLIDOS SUSPENDIDOS TOTALES"), Some(400.0));
+        // Res. 1256/21 art. 5 on its own.
+        let adicionales = norm_limits("reuso_1256");
+        assert_eq!(max(&adicionales, "CONDUCTIVIDAD"), Some(1500.0));
+        assert_eq!(max(&adicionales, "SODIO TOTAL"), Some(200.0));
+        assert_eq!(max(&adicionales, "MERCURIO TOTAL"), Some(0.001));
         // Reuse = agricultural standard (Decreto 1076) + Res. 1256/21 art. 5.
         let reuso = norm_limits("reuso_riego");
         assert_eq!(

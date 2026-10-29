@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use super::limits::{
     active_norm, effective_limits_for, fmt, limit_key, limit_label, match_limit, norm_limits,
-    read_measurement_in, unit_factor, units_of, Reading,
+    norm_name, read_measurement_in, unit_factor, units_of, Reading,
 };
 use super::pivot::pivot_profile;
 use super::*;
@@ -107,57 +107,96 @@ fn compliance(
     norms: &[String],
     units: &HashMap<String, String>,
 ) -> ProfileBlock {
-    let limits: Vec<Vec<LimitEntry>> = norms
+    let sets: Vec<(String, Vec<LimitEntry>)> = norms
         .iter()
-        .map(|norm| effective_limits_for(&params.limits, norm, norm_limits(norm)))
-        .collect();
-    let rows: Vec<Vec<String>> = matrix
-        .rows
-        .iter()
-        .map(|row| {
-            let label = row.first().cloned().unwrap_or_default();
-            let value = cell(row, treated);
-            let matched: Vec<&LimitEntry> = limits
-                .iter()
-                .filter_map(|list| {
-                    match_limit(&label, list, &params.limits).map(|index| &list[index])
-                })
-                .collect();
-            let Some(limit) = tightest(&matched) else {
-                return vec![label, value, String::new(), String::new(), String::new()];
-            };
-            let factor = unit_factor(units.get(&limit_key(&label)).map_or("", String::as_str));
-            let (state, note) = verdict(&value, &limit, factor);
-            vec![label, value, limit_label(&limit), state, note]
+        .map(|norm| {
+            (
+                norm_name(norm),
+                effective_limits_for(&params.limits, norm, norm_limits(norm)),
+            )
         })
         .collect();
-    let mut rows = rows;
-    if norms.iter().any(|norm| norm == "reuso_riego") {
-        if let Some(row) = ras_row(matrix, treated, units) {
-            rows.push(row);
+    // The reuse table also carries the RAS row (criterion b of the guide).
+    let reuse = norms
+        .iter()
+        .any(|norm| norm == "reuso_riego" || norm == "reuso_1256");
+    let show_best = sets.len() + usize::from(reuse) > 1;
+
+    let mut columns = vec![matrix.columns.first().cloned().unwrap_or_default()];
+    columns.extend(sets.iter().map(|(name, _)| name.clone()));
+    if reuse {
+        columns.push("RAS".to_string());
+    }
+    if show_best {
+        columns.push("Más restrictivo".to_string());
+    }
+    columns.push("Resultado tratado".to_string());
+    columns.push("Estado".to_string());
+    columns.push("Observación".to_string());
+
+    let mut rows: Vec<Vec<String>> = Vec::new();
+    for row in &matrix.rows {
+        let label = row.first().cloned().unwrap_or_default();
+        let matched: Vec<Option<&LimitEntry>> = sets
+            .iter()
+            .map(|(_, limits)| {
+                match_limit(&label, limits, &params.limits).map(|index| &limits[index])
+            })
+            .collect();
+        // Only the parameters that some criterion restricts.
+        if matched.iter().all(Option::is_none) {
+            continue;
+        }
+        let value = cell(row, treated);
+        let factor = unit_factor(units.get(&limit_key(&label)).map_or("", String::as_str));
+        let mut cells = vec![label];
+        for entry in &matched {
+            cells.push(entry.map(|limit| limit_label(limit)).unwrap_or_default());
+        }
+        if reuse {
+            cells.push(String::new());
+        }
+        let available: Vec<&LimitEntry> = matched.iter().flatten().copied().collect();
+        let limit = tightest(&available);
+        if show_best {
+            cells.push(limit.as_ref().map(limit_label).unwrap_or_default());
+        }
+        cells.push(value.clone());
+        let (state, note) = match &limit {
+            Some(limit) => verdict(&value, limit, factor),
+            None => (String::new(), "Sin dato".to_string()),
+        };
+        cells.push(state);
+        cells.push(note);
+        rows.push(cells);
+    }
+
+    if reuse {
+        if let Some((value, criterion, state, note)) = ras(matrix, treated, units) {
+            let mut cells = vec!["RAS".to_string()];
+            cells.extend(sets.iter().map(|_| String::new()));
+            cells.push(criterion.clone());
+            if show_best {
+                cells.push(criterion);
+            }
+            cells.push(value);
+            cells.push(state);
+            cells.push(note);
+            rows.push(cells);
         }
     }
-    block(
-        "Cumplimiento del efluente tratado",
-        vec![
-            matrix.columns.first().cloned().unwrap_or_default(),
-            "Resultado tratado".to_string(),
-            "Criterio de evaluación".to_string(),
-            "Estado".to_string(),
-            "Observación".to_string(),
-        ],
-        rows,
-    )
+
+    block("Cumplimiento del efluente tratado", columns, rows)
 }
 
 /// Sodium adsorption ratio of the effluent (`Na / √((Ca + Mg) / 2)`, in
 /// meq/L), the additional criterion of the reuse standard (CRA 103 de 2008:
-/// below 20).
-fn ras_row(
+/// below 20). Returns the value, the criterion, the state and the observation.
+fn ras(
     matrix: &ProfileBlock,
     treated: Option<usize>,
     units: &HashMap<String, String>,
-) -> Option<Vec<String>> {
+) -> Option<(String, String, String, String)> {
     let column = treated?;
     let sodium = number_of(matrix, "sodio", column)?;
     let calcium = number_of(matrix, "calcio", column)?;
@@ -169,11 +208,10 @@ fn ras_row(
     if divalent <= 0.0 {
         return None;
     }
-    let ras = sodium / divalent.sqrt();
-    let complies = ras < 20.0;
-    Some(vec![
-        "RAS".to_string(),
-        fmt(ras),
+    let value = sodium / divalent.sqrt();
+    let complies = value < 20.0;
+    Some((
+        fmt(value),
         "< 20".to_string(),
         if complies { "CUMPLE" } else { "NO CUMPLE" }.to_string(),
         if complies {
@@ -181,7 +219,7 @@ fn ras_row(
         } else {
             "Supera el criterio".to_string()
         },
-    ])
+    ))
 }
 
 fn unit_of<'a>(units: &'a HashMap<String, String>, label: &str) -> &'a str {

@@ -988,3 +988,13 @@ the `UNIDADES` column and convert the value (`µg/L` → ×0,001, `ng/L` → ×0
 `vertimiento_art15` is not used here: the landfill is activity «9.2 Tratamiento
 y disposición de residuos», inside art. 14. Keeping it only made the list
 confusing. The discharge standard is now art. 14 alone (4 standards in total).
+
+## 2026-10-28 — One column per criterion in the leachate compliance table
+
+`vertimiento_art14`: the cyanide limit is 0,50 (checked in the resolution's
+table; the 1,00 was wrong). New `reuso_1256` standard with the twelve criteria
+of Res. 1256 art. 5, separate from `reuso_riego` (1076 + 1256 together). The
+leachate compliance block now writes one column per selected standard, adds the
+`RAS` column when a reuse standard is chosen and a «Más restrictivo» column when
+there is more than one criterion, and lists only the parameters that some
+criterion restricts.

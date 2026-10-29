@@ -346,7 +346,7 @@ export function ReviewOptions({
                   {multiNorm
                     ? selectedProfile === "pivote"
                       ? "una columna por norma marcada"
-                      : "se evalúa la más restrictiva"
+                      : "una columna por norma; el RAS y la más restrictiva se añaden solos"
                     : "la norma que se evalúa"}
                 </p>
               </div>

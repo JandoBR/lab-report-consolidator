@@ -109,6 +109,14 @@ pub fn list_norms() -> Vec<NormInfo> {
                 .to_string(),
         },
         NormInfo {
+            id: "reuso_1256".to_string(),
+            name: "Criterios adicionales de reúso".to_string(),
+            description:
+                "Criterios de la Resolución 1256 de 2021 para el uso agrícola de agua residual tratada (conductividad, iones, metales y cloro residual)."
+                    .to_string(),
+            source: "Resolución 1256 de 2021, art. 5".to_string(),
+        },
+        NormInfo {
             id: "reuso_riego".to_string(),
             name: "Reúso para riego agrícola".to_string(),
             description:
@@ -138,6 +146,7 @@ pub(crate) fn norm_limits(norm: &str) -> Vec<LimitEntry> {
     match norm {
         "pecuario" => pecuario_limits(),
         "vertimiento_art14" => vertimiento_art14_limits(),
+        "reuso_1256" => res1256_limits(),
         "reuso_riego" => reuso_riego_limits(),
         // Unknown or agricultural: the base of the model workbook.
         _ => default_limits(),
@@ -209,7 +218,7 @@ pub(crate) fn vertimiento_art14_limits() -> Vec<LimitEntry> {
         limit("ARSENICO TOTAL", 0.1),
         limit("BARIO TOTAL", 2.0),
         limit("CADMIO TOTAL", 0.05),
-        named(limit("CIANURO TOTAL", 1.0), &["CIANURO"]),
+        named(limit("CIANURO TOTAL", 0.5), &["CIANURO"]),
         named(limit("CINC TOTAL", 3.0), &["ZINC", "ZINC TOTAL"]),
         limit("CLORUROS", 500.0),
         limit("COBRE TOTAL", 1.0),
@@ -240,15 +249,16 @@ pub(crate) fn vertimiento_art14_limits() -> Vec<LimitEntry> {
 /// agricultural standard (Decreto 1076, art. 2.2.3.3.9.5) plus the additional
 /// criteria of Resolución 1256 de 2021 (art. 5). Where both set a maximum, the
 /// stricter one applies.
-pub(crate) fn reuso_riego_limits() -> Vec<LimitEntry> {
-    let mut limits = default_limits();
+/// Additional quality criteria for reusing treated wastewater in agricultural
+/// irrigation (Resolución 1256 de 2021, art. 5).
+pub(crate) fn res1256_limits() -> Vec<LimitEntry> {
     let extra = |parameter: &str, max: f64, aliases: &[&str]| LimitEntry {
         parameter: parameter.to_string(),
         max: Some(max),
         aliases: aliases.iter().map(|alias| alias.to_string()).collect(),
         ..LimitEntry::default()
     };
-    let extras = [
+    vec![
         extra("CONDUCTIVIDAD", 1500.0, &["CONDUCTIVIDAD ELECTRICA"]),
         extra("FENOLES TOTALES", 0.2, &["FENOLES"]),
         extra("HIDROCARBUROS TOTALES", 1.0, &["HIDROCARBUROS", "HTP"]),
@@ -265,8 +275,19 @@ pub(crate) fn reuso_riego_limits() -> Vec<LimitEntry> {
             &["CLORO TOTAL RESIDUAL", "CLORO LIBRE"],
         ),
         extra("NITRATO", 11.0, &["NITRATOS"]),
-    ];
-    for entry in extras {
+    ]
+}
+
+/// Criteria for reusing treated wastewater in agricultural irrigation: the
+/// agricultural standard (Decreto 1076, art. 2.2.3.3.9.5) plus the additional
+/// criteria of Resolución 1256 de 2021 (art. 5). Where both set a maximum, the
+/// stricter one applies.
+pub(crate) fn reuso_riego_limits() -> Vec<LimitEntry> {
+    merge_limits(default_limits(), res1256_limits())
+}
+
+fn merge_limits(mut limits: Vec<LimitEntry>, extra: Vec<LimitEntry>) -> Vec<LimitEntry> {
+    for entry in extra {
         let key = limit_key(&entry.parameter);
         match limits
             .iter_mut()
@@ -296,10 +317,6 @@ pub(crate) enum Reading {
 }
 
 /// `None` if the cell is not a number (it is ignored).
-pub(crate) fn read_measurement(value: &str, limit: &LimitEntry) -> Option<Reading> {
-    read_measurement_in(value, limit, 1.0)
-}
-
 /// Like [`read_measurement`], with the factor that brings the value to the unit
 /// of the limit (see [`unit_factor`]).
 pub(crate) fn read_measurement_in(value: &str, limit: &LimitEntry, factor: f64) -> Option<Reading> {

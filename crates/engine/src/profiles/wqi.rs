@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 use super::limits::{
     active_norm, base_limits, ccme_rating, effective_limits, fmt, fmt4, insert_matrix_column,
     limit_key, limit_label, limit_statuses, looks_like, match_limit, parse_measurement,
-    push_matrix_column, rating, read_measurement, read_measurement_in, unit_factor, units_of,
-    Reading, WqiKind, BELOW_DETECTION_LABEL, BELOW_DETECTION_TITLE,
+    push_matrix_column, rating, read_measurement_in, unit_factor, units_of, Reading, WqiKind,
+    BELOW_DETECTION_LABEL, BELOW_DETECTION_TITLE,
 };
 use super::pivot::{apply_manual, apply_supplement, sort_matrix_rows};
 use super::*;
