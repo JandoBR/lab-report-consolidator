@@ -1020,3 +1020,7 @@ itself for `agua_lixiviado` and the «Normas» panel is no longer shown for it.
 The value and the verdict are painted when the effluent does not comply, in both
 the reuse and the discharge tables. In the efficiency table, a negative removal
 (the treatment increased the parameter) is painted too.
+
+The criteria columns (1076, 1256, RAS and the most restrictive value, or the
+single discharge criterion) keep the yellow of the pivot's «Límite» column, so
+the reader tells the standard from the measured value at a glance.

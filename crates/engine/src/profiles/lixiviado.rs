@@ -264,6 +264,8 @@ fn compliance(
 
     let mut result = block(title, columns, rows);
     result.highlights = marks;
+    // The criteria columns keep the yellow of the pivot's «Límite» column.
+    result.limit_columns = (1..value_column).collect();
     result
 }
 

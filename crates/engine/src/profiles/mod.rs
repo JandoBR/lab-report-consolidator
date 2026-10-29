@@ -1093,6 +1093,10 @@ mod tests {
         let state_column = columns.iter().position(|name| name == "Estado").unwrap();
         assert!(blocks[1].highlights[0][value_column]);
         assert!(blocks[1].highlights[0][state_column]);
+        // The criteria columns (1076, 1256, RAS, most restrictive) are yellow.
+        assert_eq!(blocks[1].limit_columns, vec![1, 2, 3, 4]);
+        // The discharge table has a single criterion column.
+        assert_eq!(blocks[2].limit_columns, vec![1]);
     }
 
     #[test]
