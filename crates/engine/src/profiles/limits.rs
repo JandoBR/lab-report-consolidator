@@ -42,24 +42,14 @@ pub fn default_limits() -> Vec<LimitEntry> {
         limit("HIERRO TOTAL", None, Some(5.0)),
         limit("LITIO TOTAL", None, Some(2.5)),
         limit("MANGANESO TOTAL", None, Some(0.2)),
-        limit("MERCURIO TOTAL", None, Some(0.01)),
         named(limit("MOLIBDENO", None, Some(0.01)), &["MOLIBDENO TOTAL"]),
         limit("NIQUEL TOTAL", None, Some(0.2)),
-        named(
-            limit("NITRATO + NITRITO", None, Some(100.0)),
-            &["NITRATOS + NITRITOS"],
-        ),
-        named(limit("NITRITO", None, Some(10.0)), &["NITRITOS"]),
         named(
             limit("pH", Some(4.5), Some(9.0)),
             &["POTENCIAL DE HIDROGENO"],
         ),
-        limit("PLOMO TOTAL", None, Some(0.1)),
+        limit("PLOMO TOTAL", None, Some(5.0)),
         limit("SELENIO TOTAL", None, Some(0.02)),
-        named(
-            limit("SOLIDOS DISUELTOS TOTALES", None, Some(3000.0)),
-            &["SOLIDOS DISUELTOS"],
-        ),
         limit("VANADIO TOTAL", None, Some(0.1)),
         limit("ZINC TOTAL", None, Some(2.0)),
     ]
@@ -92,7 +82,7 @@ pub fn list_norms() -> Vec<NormInfo> {
             id: "agricola".to_string(),
             name: "Uso agrícola (riego)".to_string(),
             description:
-                "Criterios de calidad para riego de cultivos; es la que usa el libro modelo."
+                "Criterios de calidad para riego de cultivos del Decreto 1076 (plomo 5,0; sin mercurio, nitratos ni sólidos disueltos)."
                     .to_string(),
             source: "Decreto 1076 de 2015, art. 2.2.3.3.9.5 (pág. 241)".to_string(),
             archived: false,

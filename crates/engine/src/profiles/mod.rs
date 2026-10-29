@@ -1350,7 +1350,7 @@ mod tests {
                 row("**pH", "3,6", "1"),
                 row("**pH", "7,1", "2"),
                 row("BORO TOTAL", "0,1", "1"),
-                row("MERCURIO TOTAL", "<0,00050", "1"),
+                row("CADMIO TOTAL", "<0,00050", "1"),
             ],
         };
         let (config, output) = test_config("bc_wqi", serde_json::Value::Null);
@@ -1372,13 +1372,13 @@ mod tests {
         assert_eq!(f3[1], "0,2000");
         // The maximum is not rounded to two decimals.
         let restricted = &blocks[1];
-        let mercury = restricted
+        let cadmium = restricted
             .rows
             .iter()
-            .find(|row| row[0] == "MERCURIO TOTAL")
+            .find(|row| row[0] == "CADMIO TOTAL")
             .unwrap();
-        assert_eq!(mercury.last().unwrap(), "0,0005");
-        assert_eq!(mercury[1], "0,01");
+        assert_eq!(cadmium.last().unwrap(), "0,0005");
+        assert_eq!(cadmium[1], "0,01");
     }
 
     fn lab_group(rows: &[(&str, &str, &str)]) -> TableGroup {
@@ -1434,21 +1434,17 @@ mod tests {
             ("NITRATO", "50", "1"),
         ]);
         let summary = bc_wqi(&group, serde_json::Value::Null);
-        assert_eq!(status(&summary, "SOLIDOS DISUELTOS TOTALES").violations, 1);
         // Known alternative name.
         assert_eq!(status(&summary, "SELENIO TOTAL").measured, 1);
-        // NITRATE has no limit and is not confused with NITRITE: it is only
-        // suggested.
-        let nitrite = status(&summary, "NITRITO");
-        assert_eq!(nitrite.measured, 0);
-        assert_eq!(nitrite.suggestion.as_deref(), Some("NITRATO"));
         // Two letters of difference are already another parameter: nothing is
         // suggested.
         let other = lab_group(&[("BARIO TOTAL", "0,1", "1"), ("CLORUROS", "5", "1")]);
         let unrelated = bc_wqi(&other, serde_json::Value::Null);
         assert!(status(&unrelated, "BORO TOTAL").suggestion.is_none());
         assert!(status(&unrelated, "FLUORURO").suggestion.is_none());
-        assert_eq!(summary.measured, 2);
+        // Only selenium has a limit: the total dissolved solids and the nitrate
+        // no longer do (Decreto 1076 agricultural table).
+        assert_eq!(summary.measured, 1);
     }
 
     #[test]

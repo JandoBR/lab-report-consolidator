@@ -1024,3 +1024,12 @@ the reuse and the discharge tables. In the efficiency table, a negative removal
 The criteria columns (1076, 1256, RAS and the most restrictive value, or the
 single discharge criterion) keep the yellow of the pivot's «Límite» column, so
 the reader tells the standard from the measured value at a glance.
+
+## 2026-10-29 — The agricultural standard follows the decree
+
+`default_limits` (used by «Uso agrícola (riego)», by `reuso_riego` and by the
+BC/CCME indices) now matches Decreto 1076 art. 2.2.3.3.9.5: lead 5,0 (it was
+0,1, taken from a discharge table) and no mercury, nitrates/nitrites or total
+dissolved solids, which the agricultural table does not list. The coliform
+criteria (5.000 / 1.000 NMP) are still not modelled. This changes the BC/CCME
+indices of the wells; the client has yet to confirm the lead value.
