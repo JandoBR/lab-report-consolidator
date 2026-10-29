@@ -2,7 +2,7 @@
 //! compliance of the effluent with the selected standards.
 
 use super::limits::{
-    active_norm, effective_limits_for, fmt, limit_label, match_limit, norm_limits,
+    active_norm, effective_limits_for, fmt, limit_key, limit_label, match_limit, norm_limits,
     read_measurement, Reading,
 };
 use super::pivot::pivot_profile;
@@ -32,10 +32,12 @@ pub(crate) fn lixiviado_profile(
         return vec![matrix];
     }
     let mut blocks = vec![efficiency(&matrix, raw, treated)];
-    if treated.is_some() {
-        if let Some(block) = compliance(&matrix, treated, &params) {
-            blocks.push(block);
-        }
+    let norms = selected_norms(&params);
+    if treated.is_some() && !norms.is_empty() {
+        blocks.push(compliance(&matrix, treated, &params, &norms));
+    }
+    if norms.iter().any(|norm| norm.starts_with("vertimiento")) {
+        blocks.push(analysis_and_report());
     }
     blocks
 }
@@ -85,18 +87,22 @@ fn efficiency(matrix: &ProfileBlock, raw: Option<usize>, treated: Option<usize>)
     )
 }
 
-fn compliance(
-    matrix: &ProfileBlock,
-    treated: Option<usize>,
-    params: &PivotParams,
-) -> Option<ProfileBlock> {
-    let norms: Vec<String> = if !params.limit_norms.is_empty() {
+fn selected_norms(params: &PivotParams) -> Vec<String> {
+    if !params.limit_norms.is_empty() {
         params.limit_norms.clone()
     } else if params.show_limits {
         vec![active_norm(&params.limits).to_string()]
     } else {
-        return None;
-    };
+        Vec::new()
+    }
+}
+
+fn compliance(
+    matrix: &ProfileBlock,
+    treated: Option<usize>,
+    params: &PivotParams,
+    norms: &[String],
+) -> ProfileBlock {
     let limits: Vec<Vec<LimitEntry>> = norms
         .iter()
         .map(|norm| effective_limits_for(&params.limits, norm, norm_limits(norm)))
@@ -120,7 +126,13 @@ fn compliance(
             vec![label, value, limit_label(&limit), state, note]
         })
         .collect();
-    Some(block(
+    let mut rows = rows;
+    if norms.iter().any(|norm| norm == "reuso_riego") {
+        if let Some(row) = ras_row(matrix, treated) {
+            rows.push(row);
+        }
+    }
+    block(
         "Cumplimiento del efluente tratado",
         vec![
             matrix.columns.first().cloned().unwrap_or_default(),
@@ -130,7 +142,88 @@ fn compliance(
             "Observación".to_string(),
         ],
         rows,
-    ))
+    )
+}
+
+/// Sodium adsorption ratio of the effluent (`Na / √((Ca + Mg) / 2)`, in
+/// meq/L), the additional criterion of the reuse standard (CRA 103 de 2008:
+/// below 20).
+fn ras_row(matrix: &ProfileBlock, treated: Option<usize>) -> Option<Vec<String>> {
+    let column = treated?;
+    let sodium = number_of(matrix, "sodio", column)?;
+    let calcium = number_of(matrix, "calcio", column)?;
+    let magnesium = number_of(matrix, "magnesio", column)?;
+    let divalent = (calcium / 20.04 + magnesium / 12.15) / 2.0;
+    if divalent <= 0.0 {
+        return None;
+    }
+    let ras = (sodium / 23.0) / divalent.sqrt();
+    let complies = ras < 20.0;
+    Some(vec![
+        "RAS".to_string(),
+        fmt(ras),
+        "< 20".to_string(),
+        if complies { "CUMPLE" } else { "NO CUMPLE" }.to_string(),
+        if complies {
+            String::new()
+        } else {
+            "Supera el criterio".to_string()
+        },
+    ])
+}
+
+fn number_of(matrix: &ProfileBlock, needle: &str, column: usize) -> Option<f64> {
+    matrix.rows.iter().find_map(|row| {
+        let label = row.first()?;
+        if limit_key(label).contains(needle) {
+            maybe_number(row.get(column)?)
+        } else {
+            None
+        }
+    })
+}
+
+/// Res. 631 de 2015, art. 14 (landfill): parameters that only require
+/// "análisis y reporte", with no maximum value.
+const ANALISIS_Y_REPORTE: &[&str] = &[
+    "Compuestos semivolátiles fenólicos",
+    "Formaldehído",
+    "Sustancias activas al azul de metileno (SAAM)",
+    "Hidrocarburos aromáticos policíclicos (HAP)",
+    "BTEX (benceno, tolueno, etilbenceno y xileno)",
+    "Compuestos orgánicos halogenados adsorbibles (AOX)",
+    "Ortofosfatos",
+    "Nitratos",
+    "Nitritos",
+    "Fósforo total (P)",
+    "Nitrógeno amoniacal",
+    "Nitrógeno total",
+    "Aluminio (Al)",
+    "Berilio (Be)",
+    "Litio (Li)",
+    "Manganeso (Mn)",
+    "Molibdeno (Mo)",
+    "Titanio (Ti)",
+    "Acidez total",
+    "Alcalinidad total",
+    "Dureza cálcica",
+    "Dureza total",
+    "Color real",
+    "Absorbancia a 436 nm, 525 nm y 620 nm",
+];
+
+fn analysis_and_report() -> ProfileBlock {
+    let rows = ANALISIS_Y_REPORTE
+        .iter()
+        .map(|name| vec![(*name).to_string()])
+        .collect();
+    let mut list = block(
+        "Parámetros que solo requieren análisis y reporte",
+        vec!["Parámetro".to_string()],
+        rows,
+    );
+    list.data_start = 0;
+    list
 }
 
 fn block(title: &str, columns: Vec<String>, rows: Vec<Vec<String>>) -> ProfileBlock {

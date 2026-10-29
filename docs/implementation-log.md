@@ -961,3 +961,12 @@ parameter, treated value, evaluation criterion, state (`CUMPLE` / `NO CUMPLE`)
 and observation. It uses the same limits as the pivot; with several standards it
 takes the strictest one (lowest maximum, highest minimum). Without a treated
 sample, or without standards, only the efficiency block is written.
+
+## 2026-10-28 — Analysis-and-report list and RAS
+
+With a discharge standard selected, the `lixiviado` profile adds the list of
+parameters that Res. 631 de 2015 only requires to analyse and report. With the
+reuse standard it adds a RAS row (`Na / √((Ca + Mg) / 2)`, in meq/L, criterion
+below 20 per CRA 103 de 2008) with its own `CUMPLE` / `NO CUMPLE`. The «Normas»
+panel now also lists the limits for the leachate profile, so they can be
+adjusted there.

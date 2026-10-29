@@ -1071,6 +1071,91 @@ mod tests {
     }
 
     #[test]
+    fn lixiviado_lists_the_analysis_and_report_parameters() {
+        let (config, output) = test_config(
+            "lixiviado",
+            serde_json::json!({"limit_norms": ["vertimiento_art14"]}),
+        );
+        let blocks = build_profile(
+            &leachate_group(),
+            &config,
+            &output,
+            &ExtractionSettings::default(),
+        );
+        assert_eq!(blocks.len(), 3);
+        assert_eq!(blocks[2].columns, vec!["Parámetro"]);
+        assert!(blocks[2].rows.iter().any(|row| row[0] == "Nitratos"));
+        assert!(blocks[2].rows.iter().any(|row| row[0] == "Color real"));
+    }
+
+    #[test]
+    fn lixiviado_omits_the_analysis_list_without_a_discharge_standard() {
+        let (config, output) = test_config(
+            "lixiviado",
+            serde_json::json!({"limit_norms": ["reuso_riego"]}),
+        );
+        let blocks = build_profile(
+            &leachate_group(),
+            &config,
+            &output,
+            &ExtractionSettings::default(),
+        );
+        assert_eq!(blocks.len(), 2);
+    }
+
+    #[test]
+    fn lixiviado_computes_the_sodium_adsorption_ratio() {
+        let entry = |name: &str, value: &str| GroupEntry {
+            metadata: vec![
+                (
+                    "Archivo".into(),
+                    "2026-04-16 Salida Planta de Osmosis 441907.pdf".into(),
+                ),
+                (
+                    "Referencia Cliente".into(),
+                    "Salida Planta de Osmosis".into(),
+                ),
+                ("Código Muestra".into(), "441907".into()),
+            ],
+            row: vec![name.into(), value.into()],
+        };
+        let group = TableGroup {
+            signature: vec!["variable".into(), "resultado".into()],
+            header: vec!["Variable".into(), "Resultado".into()],
+            metadata_keys: vec![
+                "Archivo".into(),
+                "Referencia Cliente".into(),
+                "Código Muestra".into(),
+            ],
+            is_result: true,
+            entries: vec![
+                entry("SODIO TOTAL", "2000"),
+                entry("CALCIO TOTAL", "100"),
+                entry("MAGNESIO TOTAL", "40"),
+            ],
+        };
+        let (config, output) = test_config(
+            "lixiviado",
+            serde_json::json!({"limit_norms": ["reuso_riego"]}),
+        );
+        let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
+        let ras = blocks[1]
+            .rows
+            .iter()
+            .find(|row| row[0] == "RAS")
+            .expect("the RAS row");
+        assert_eq!(ras[2], "< 20");
+        assert_eq!(ras[3], "NO CUMPLE");
+    }
+
+    #[test]
+    fn lixiviado_reports_its_limits_for_the_editor() {
+        let (_, output) = test_config("lixiviado", limit_params(50.0));
+        let summary = limit_summary(&leachate_group(), &output, &ExtractionSettings::default());
+        assert!(summary.iter().any(|item| item.parameter == "DBO5"));
+    }
+
+    #[test]
     fn lixiviado_without_the_raw_sample_leaves_the_removal_empty() {
         let mut group = leachate_group();
         group.entries.remove(0);

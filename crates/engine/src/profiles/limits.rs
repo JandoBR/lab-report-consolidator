@@ -897,7 +897,7 @@ pub fn limit_summary(
     if let Some(summary) = wqi_summary(group, output, settings) {
         return summary.limits;
     }
-    if output.profile != "pivote" {
+    if output.profile != "pivote" && output.profile != "lixiviado" {
         return Vec::new();
     }
     let params: PivotParams = serde_json::from_value(output.params.clone()).unwrap_or_default();
