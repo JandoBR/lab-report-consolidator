@@ -1113,6 +1113,20 @@ mod tests {
         assert_eq!(unit_factor("µS/cm"), 1.0);
         assert_eq!(unit_factor("Unidades de pH"), 1.0);
         assert_eq!(unit_factor("mL/L"), 1.0);
+        // The units the reports use in practice, none of them mass-scaled.
+        for unit in [
+            "mg CaCO3/L",
+            "mgHg/L",
+            "meq/L",
+            "NTU",
+            "m-1",
+            "NMP/100 mL",
+            "°C",
+            "%",
+            "-",
+        ] {
+            assert_eq!(unit_factor(unit), 1.0, "{unit}");
+        }
     }
 
     #[test]
