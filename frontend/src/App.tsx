@@ -1147,10 +1147,7 @@ export default function App() {
   const isIndexProfile =
     selectedProfile === "bc_wqi" || selectedProfile === "ccme_wqi";
   // The pivot also accepts the «Límite» column (Decreto 1076).
-  const limitsProfile =
-    isIndexProfile ||
-    selectedProfile === "pivote" ||
-    selectedProfile === "lixiviado";
+  const limitsProfile = isIndexProfile || selectedProfile === "pivote";
   const wqi = isIndexProfile ? preview?.wqi : undefined;
   const limits = limitsProfile ? (preview?.limits ?? []) : [];
   // The matrices (comparative table and indices) accept hand-written values.

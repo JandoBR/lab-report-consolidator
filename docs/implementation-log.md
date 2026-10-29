@@ -1005,3 +1005,12 @@ criterion restricts.
 components as separate standards it only duplicated the list. It is kept as an
 archived entry so configurations that still select it keep their limits and the
 interface only shows it when it is in use.
+
+## 2026-10-28 — The leachate profile writes its own tables
+
+The `lixiviado` profile no longer depends on the standards selected in «Normas»:
+it writes the efficiency table, the reuse table (a: Decreto 1076, b: RAS, c:
+Res. 1256, with the most restrictive value), the discharge table (Res. 631 art.
+14) and the analysis-and-report list. The `reuse`, `discharge` and `analysis`
+parameters (all on by default) can drop each one. The profile activates by
+itself for `agua_lixiviado` and the «Normas» panel is no longer shown for it.

@@ -597,9 +597,9 @@ pub fn registry() -> &'static [ProfileDef] {
                 info: info(
                     "lixiviado",
                     "Eficiencia de lixiviado",
-                    "Crudo contra tratado, con el porcentaje de remoción de cada parámetro (`1 − tratado/crudo × 100`).",
+                    "Crudo contra tratado, con el porcentaje de remoción de cada parámetro (`1 − tratado/crudo × 100`), las tablas de reúso y vertimiento y la lista de análisis y reporte.",
                     ProfileStatus::Active,
-                    &[],
+                    &["agua_lixiviado"],
                 ),
                 imp: lixiviado_profile,
             },
@@ -1019,7 +1019,7 @@ mod tests {
             &output,
             &ExtractionSettings::default(),
         );
-        assert_eq!(blocks.len(), 1);
+        assert_eq!(blocks.len(), 4);
         assert_eq!(
             blocks[0].columns,
             vec!["", "Lixiviado crudo", "Lixiviado tratado", "% remoción"]
@@ -1044,19 +1044,25 @@ mod tests {
             &output,
             &ExtractionSettings::default(),
         );
-        assert_eq!(blocks.len(), 2);
+        let reuse = &blocks[1];
         assert_eq!(
-            blocks[1].columns,
+            reuse.columns,
             vec![
                 "",
                 "Uso agrícola (riego)",
+                "Criterios adicionales de reúso",
+                "RAS",
+                "Más restrictivo",
                 "Resultado tratado",
                 "Estado",
                 "Observación"
             ]
         );
         // The treated sample is 50, exactly the limit: it complies.
-        assert_eq!(blocks[1].rows[0], vec!["DBO5", "50", "50", "CUMPLE", ""]);
+        assert_eq!(
+            reuse.rows[0],
+            vec!["DBO5", "50", "", "", "50", "50", "CUMPLE", ""]
+        );
     }
 
     #[test]
@@ -1067,41 +1073,49 @@ mod tests {
         let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
         assert_eq!(
             blocks[1].rows[0],
-            vec!["DBO5", "50", "80", "NO CUMPLE", "Supera el máximo"]
+            vec![
+                "DBO5",
+                "50",
+                "",
+                "",
+                "50",
+                "80",
+                "NO CUMPLE",
+                "Supera el máximo"
+            ]
         );
     }
 
     #[test]
     fn lixiviado_lists_the_analysis_and_report_parameters() {
-        let (config, output) = test_config(
-            "lixiviado",
-            serde_json::json!({"limit_norms": ["vertimiento_art14"]}),
-        );
+        let (config, output) = test_config("lixiviado", serde_json::Value::Null);
         let blocks = build_profile(
             &leachate_group(),
             &config,
             &output,
             &ExtractionSettings::default(),
         );
-        assert_eq!(blocks.len(), 3);
-        assert_eq!(blocks[2].columns, vec!["Parámetro"]);
-        assert!(blocks[2].rows.iter().any(|row| row[0] == "Nitratos"));
-        assert!(blocks[2].rows.iter().any(|row| row[0] == "Color real"));
+        assert_eq!(blocks.len(), 4);
+        assert_eq!(blocks[3].columns, vec!["Parámetro"]);
+        assert!(blocks[3].rows.iter().any(|row| row[0] == "Nitratos"));
+        assert!(blocks[3].rows.iter().any(|row| row[0] == "Color real"));
     }
 
     #[test]
-    fn lixiviado_omits_the_analysis_list_without_a_discharge_standard() {
-        let (config, output) = test_config(
-            "lixiviado",
-            serde_json::json!({"limit_norms": ["reuso_riego"]}),
-        );
+    fn lixiviado_can_skip_the_discharge_table() {
+        let (config, output) = test_config("lixiviado", serde_json::json!({"discharge": false}));
         let blocks = build_profile(
             &leachate_group(),
             &config,
             &output,
             &ExtractionSettings::default(),
         );
+        // Efficiency and reuse only: no discharge table and no analysis list.
         assert_eq!(blocks.len(), 2);
+        assert_eq!(
+            blocks[1].title.as_deref(),
+            Some("Reúso para riego agrícola")
+        );
     }
 
     #[test]

@@ -4,13 +4,44 @@
 use std::collections::HashMap;
 
 use super::limits::{
-    active_norm, effective_limits_for, fmt, limit_key, limit_label, match_limit, norm_limits,
-    norm_name, read_measurement_in, unit_factor, units_of, Reading,
+    effective_limits_for, fmt, limit_key, limit_label, match_limit, norm_limits, norm_name,
+    read_measurement_in, unit_factor, units_of, Reading,
 };
 use super::pivot::pivot_profile;
 use super::*;
 use crate::excel::maybe_number;
 use crate::models::normalize_text;
+
+/// Standards of each table: reuse (Decreto 1076 + Res. 1256) and discharge
+/// (Res. 631 art. 14).
+const REUSE_1076: &str = "agricola";
+const REUSE_1256: &str = "reuso_1256";
+const DISCHARGE: &str = "vertimiento_art14";
+
+/// Options of the profile. The three tables are written by default.
+#[derive(Debug, Clone, serde::Deserialize)]
+struct LixiviadoParams {
+    #[serde(default = "enabled")]
+    reuse: bool,
+    #[serde(default = "enabled")]
+    discharge: bool,
+    #[serde(default = "enabled")]
+    analysis: bool,
+}
+
+fn enabled() -> bool {
+    true
+}
+
+impl Default for LixiviadoParams {
+    fn default() -> Self {
+        Self {
+            reuse: true,
+            discharge: true,
+            analysis: true,
+        }
+    }
+}
 
 /// Texts that identify the influent (raw leachate) in a sample label.
 const RAW_MARKS: &[&str] = &["crudo", "entrada", "afluente", "influente"];
@@ -33,14 +64,34 @@ pub(crate) fn lixiviado_profile(
         // still the useful thing to show.
         return vec![matrix];
     }
+    let options: LixiviadoParams =
+        serde_json::from_value(output.params.clone()).unwrap_or_default();
     let mut blocks = vec![efficiency(&matrix, raw, treated)];
-    let norms = selected_norms(&params);
-    if treated.is_some() && !norms.is_empty() {
+    if treated.is_some() {
         let units = units_of(group);
-        blocks.push(compliance(&matrix, treated, &params, &norms, &units));
-    }
-    if norms.iter().any(|norm| norm.starts_with("vertimiento")) {
-        blocks.push(analysis_and_report());
+        if options.reuse {
+            blocks.push(compliance(
+                &matrix,
+                treated,
+                &params,
+                &[REUSE_1076.to_string(), REUSE_1256.to_string()],
+                &units,
+                "Reúso para riego agrícola",
+            ));
+        }
+        if options.discharge {
+            blocks.push(compliance(
+                &matrix,
+                treated,
+                &params,
+                &[DISCHARGE.to_string()],
+                &units,
+                "Vertimiento al cuerpo de agua",
+            ));
+        }
+        if options.discharge && options.analysis {
+            blocks.push(analysis_and_report());
+        }
     }
     blocks
 }
@@ -90,22 +141,13 @@ fn efficiency(matrix: &ProfileBlock, raw: Option<usize>, treated: Option<usize>)
     )
 }
 
-fn selected_norms(params: &PivotParams) -> Vec<String> {
-    if !params.limit_norms.is_empty() {
-        params.limit_norms.clone()
-    } else if params.show_limits {
-        vec![active_norm(&params.limits).to_string()]
-    } else {
-        Vec::new()
-    }
-}
-
 fn compliance(
     matrix: &ProfileBlock,
     treated: Option<usize>,
     params: &PivotParams,
     norms: &[String],
     units: &HashMap<String, String>,
+    title: &str,
 ) -> ProfileBlock {
     let sets: Vec<(String, Vec<LimitEntry>)> = norms
         .iter()
@@ -186,7 +228,7 @@ fn compliance(
         }
     }
 
-    block("Cumplimiento del efluente tratado", columns, rows)
+    block(title, columns, rows)
 }
 
 /// Sodium adsorption ratio of the effluent (`Na / √((Ca + Mg) / 2)`, in

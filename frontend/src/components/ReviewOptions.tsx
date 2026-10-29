@@ -320,11 +320,7 @@ export function ReviewOptions({
             <PanelSection key="normas" title="Normas" summary={normSummary}>
               <div className="space-y-1">
                 <span className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-                  {multiNorm
-                    ? selectedProfile === "pivote"
-                      ? "Columnas «Límite»"
-                      : "Normas a evaluar"
-                    : "Norma"}
+                  {selectedProfile === "pivote" ? "Columnas «Límite»" : "Norma"}
                 </span>
                 {visibleNorms.map((item) => (
                   <label
@@ -333,12 +329,14 @@ export function ReviewOptions({
                     title={item.source}
                   >
                     <input
-                      type={multiNorm ? "checkbox" : "radio"}
+                      type={
+                        selectedProfile === "pivote" ? "checkbox" : "radio"
+                      }
                       name="review-norm"
                       className="h-4 w-4 accent-blue-700"
                       checked={activeNorms.includes(item.id)}
                       onChange={() =>
-                        multiNorm
+                        selectedProfile === "pivote"
                           ? toggleLimitNorm(selection.signature, item.id)
                           : setNorm(selection.signature, item.id)
                       }
@@ -347,10 +345,8 @@ export function ReviewOptions({
                   </label>
                 ))}
                 <p className="text-xs text-gray-400">
-                  {multiNorm
-                    ? selectedProfile === "pivote"
-                      ? "una columna por norma marcada"
-                      : "una columna por norma; el RAS y la más restrictiva se añaden solos"
+                  {selectedProfile === "pivote"
+                    ? "una columna por norma marcada"
                     : "la norma que se evalúa"}
                 </p>
               </div>
