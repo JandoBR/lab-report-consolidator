@@ -202,11 +202,11 @@ fn one_group_can_export_two_profile_sheets() {
     let workbook = open_workbook_auto(&out.0).unwrap();
     let names = workbook.sheet_names().to_vec();
     assert!(
-        names.iter().any(|name| name.contains("BC-WQI")),
+        names.iter().any(|name| name.contains("BC WQI")),
         "{names:?}"
     );
     assert!(
-        names.iter().any(|name| name.contains("CCME-WQI")),
+        names.iter().any(|name| name.contains("CCME WQI")),
         "{names:?}"
     );
 }

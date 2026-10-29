@@ -126,16 +126,92 @@ fn file_sheet_name(source: &str) -> String {
         .unwrap_or_else(|| source.to_string())
 }
 
-fn group_sheet_name(group: &TableGroup, index: usize) -> String {
-    let parts: Vec<&String> = group
+/// Short names of the profiles, as in the app's consolidated list.
+fn profile_title(profile: &str) -> &'static str {
+    match profile {
+        "default" => "Lista de mediciones",
+        "pivote" => "Matriz de resultados",
+        "bc_wqi" => "Índice BC WQI",
+        "ccme_wqi" => "Índice CCME WQI",
+        "icomo" => "Índice ICOMO",
+        "icosus" => "Índice ICOSUS",
+        "ica" => "Índice ICA",
+        "biogas" => "Biogás",
+        "lixiviado" => "Eficiencia de lixiviado",
+        _ => "",
+    }
+}
+
+/// Reports of the subcontracted series (`R 425522 …`).
+fn is_contracted(group: &TableGroup) -> bool {
+    let sources = group.sources();
+    !sources.is_empty()
+        && sources
+            .iter()
+            .all(|source| contracted_re().is_match(source))
+}
+
+fn contracted_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"^R\s*\d").unwrap())
+}
+
+fn is_index(profile: &str) -> bool {
+    matches!(profile, "icomo" | "icosus" | "ica" | "bc_wqi" | "ccme_wqi")
+}
+
+/// Name the client sees in the consolidated list, reused for the sheet tab.
+fn group_title(group: &TableGroup, config: &TableConfig) -> String {
+    if is_contracted(group) {
+        return "Contratado".to_string();
+    }
+    let outputs: Vec<&str> = config
+        .outputs
+        .iter()
+        .filter(|output| output.enabled)
+        .map(|output| output.profile.as_str())
+        .collect();
+    if outputs.is_empty() {
+        return String::new();
+    }
+    if outputs.len() > 1
+        && outputs
+            .iter()
+            .all(|profile| *profile == "pivote" || is_index(profile))
+        && outputs.iter().any(|profile| is_index(profile))
+    {
+        return if outputs.iter().any(|profile| *profile == "pivote") {
+            "Matriz e índices".to_string()
+        } else {
+            "Índices".to_string()
+        };
+    }
+    outputs
+        .iter()
+        .map(|profile| {
+            let known = profile_title(profile);
+            if known.is_empty() {
+                crate::profiles::profile_name(profile)
+            } else {
+                known.to_string()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join(" + ")
+}
+
+fn group_sheet_name(group: &TableGroup, config: &TableConfig, index: usize) -> String {
+    let title = group_title(group, config);
+    if !title.is_empty() {
+        return title;
+    }
+    // Fallback: the first header columns.
+    let joined = group
         .header
         .iter()
-        .filter(|c| !c.is_empty())
+        .filter(|cell| !cell.is_empty())
         .take(3)
-        .collect();
-    let joined = parts
-        .iter()
-        .map(|s| s.as_str())
+        .map(String::as_str)
         .collect::<Vec<_>>()
         .join(" ");
     let slug = slug_re()
@@ -145,22 +221,8 @@ fn group_sheet_name(group: &TableGroup, index: usize) -> String {
     if slug.is_empty() {
         format!("tabla-{index}")
     } else {
-        format!("{index:02}-{slug}")
+        format!("tabla-{index}-{slug}")
     }
-}
-
-/// Name that keeps the output identifier within Excel's 31-character limit.
-/// The profile is appended at the end so that, when there is more than one
-/// output per group, both sheets remain recognizable.
-fn group_output_sheet_name(group: &TableGroup, index: usize, profile: &str) -> String {
-    let base = group_sheet_name(group, index);
-    let suffix = slug_re()
-        .replace_all(profile, "-")
-        .trim_matches('-')
-        .to_string();
-    let suffix = format!("-{suffix}");
-    let keep = 31usize.saturating_sub(suffix.chars().count());
-    format!("{}{}", base.chars().take(keep).collect::<String>(), suffix)
 }
 
 fn write_cell(
@@ -753,7 +815,7 @@ fn build_workbook_file(
             // on a single sheet (matrix + indices, like the model workbook)
             // instead of one sheet per output.
             if config.compose && outputs.len() > 1 {
-                let name = unique_name(&group_sheet_name(group, i + 1), &mut used);
+                let name = unique_name(&group_sheet_name(group, config, i + 1), &mut used);
                 let worksheet = workbook.add_worksheet();
                 worksheet
                     .set_name(&name)
@@ -810,10 +872,14 @@ fn build_workbook_file(
             // the same table type).
             for output in &outputs {
                 let base = if outputs.len() == 1 {
-                    group_sheet_name(group, i + 1)
+                    group_sheet_name(group, config, i + 1)
                 } else {
-                    let name = crate::profiles::profile_name(&output.profile);
-                    group_output_sheet_name(group, i + 1, &name)
+                    let title = profile_title(&output.profile);
+                    if title.is_empty() {
+                        crate::profiles::profile_name(&output.profile)
+                    } else {
+                        title.to_string()
+                    }
                 };
                 let name = unique_name(&base, &mut used);
                 let worksheet = workbook.add_worksheet();
@@ -1110,5 +1176,55 @@ mod limit_header_tests {
         assert_eq!(row, header_top);
         let below = &range.rows().nth(row + 1).unwrap()[column];
         assert!(matches!(below, Data::Empty));
+    }
+}
+
+#[cfg(test)]
+mod sheet_name_tests {
+    use super::*;
+    use calamine::{open_workbook_auto, Reader};
+
+    #[test]
+    fn the_subcontracted_series_is_called_contratado() {
+        let table = Table {
+            source: "R 425522 Relleno Sanitario Los Pocitos Pozo 13 Código 441566.pdf".to_string(),
+            page: 1,
+            pages_end: 1,
+            header: vec![
+                "Item".to_string(),
+                "Parámetro".to_string(),
+                "Resultado".to_string(),
+            ],
+            rows: vec![vec![
+                "1".to_string(),
+                "MOLIBDENO".to_string(),
+                "0,02".to_string(),
+            ]],
+            metadata: Vec::new(),
+            is_result: true,
+            title: String::new(),
+        };
+        let settings = ExtractionSettings::default();
+        let groups = crate::consolidate::consolidate(std::slice::from_ref(&table), &settings);
+        let out = std::env::temp_dir().join("consucaribe_test_contratado.xlsx");
+        write_workbook(
+            std::slice::from_ref(&table),
+            &groups,
+            &out,
+            &settings,
+            ExportMode::ByType,
+            &TableConfigs::new(),
+        )
+        .unwrap();
+
+        let workbook = open_workbook_auto(&out).unwrap();
+        assert!(
+            workbook
+                .sheet_names()
+                .iter()
+                .any(|name| name == "Contratado"),
+            "{:?}",
+            workbook.sheet_names()
+        );
     }
 }

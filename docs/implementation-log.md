@@ -1041,3 +1041,8 @@ named after their outputs («Matriz de resultados», «Matriz e índices», «Í
 ICOMO», «Biogás», «Eficiencia de lixiviado», …) and the reports of the
 subcontracted series (`R 425522 …`) are called «Contratado». The header stays in
 the tooltip and the search matches the new name too.
+
+The same names are used for the sheets of the consolidated Excel file: the tab
+of a group is «Contratado» (subcontracted series), «Matriz de resultados»,
+«Matriz e índices», «Índice ICOMO»…, and with several outputs each sheet takes
+its profile's name instead of the header columns.
