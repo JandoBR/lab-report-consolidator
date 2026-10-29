@@ -1026,6 +1026,50 @@ mod tests {
         assert_eq!(blocks[0].rows[0], vec!["DBO5", "500", "50", "90"]);
     }
 
+    fn limit_params(max: f64) -> serde_json::Value {
+        serde_json::json!({
+            "show_limits": true,
+            "norm": "agricola",
+            "limits": {"agricola": [{"parameter": "DBO5", "max": max}]}
+        })
+    }
+
+    #[test]
+    fn lixiviado_checks_the_effluent_against_the_standard() {
+        let (config, output) = test_config("lixiviado", limit_params(50.0));
+        let blocks = build_profile(
+            &leachate_group(),
+            &config,
+            &output,
+            &ExtractionSettings::default(),
+        );
+        assert_eq!(blocks.len(), 2);
+        assert_eq!(
+            blocks[1].columns,
+            vec![
+                "",
+                "Resultado tratado",
+                "Criterio de evaluación",
+                "Estado",
+                "Observación"
+            ]
+        );
+        // The treated sample is 50, exactly the limit: it complies.
+        assert_eq!(blocks[1].rows[0], vec!["DBO5", "50", "50", "CUMPLE", ""]);
+    }
+
+    #[test]
+    fn lixiviado_flags_the_effluent_above_the_limit() {
+        let mut group = leachate_group();
+        group.entries[1].row[1] = "80".to_string();
+        let (config, output) = test_config("lixiviado", limit_params(50.0));
+        let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
+        assert_eq!(
+            blocks[1].rows[0],
+            vec!["DBO5", "80", "50", "NO CUMPLE", "Supera el máximo"]
+        );
+    }
+
     #[test]
     fn lixiviado_without_the_raw_sample_leaves_the_removal_empty() {
         let mut group = leachate_group();

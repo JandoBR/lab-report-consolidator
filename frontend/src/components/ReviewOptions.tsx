@@ -93,16 +93,21 @@ export function ReviewOptions({
     profiles.find((item) => item.id === selectedProfile)?.name ?? selectedProfile;
   const currentNormName =
     norms.find((item) => item.id === activeNorm)?.name ?? activeNorm;
-  // Active standards: the «Límite» columns of the pivot or, in the indices, the
-  // single standard chosen.
-  const activeNorms =
-    selectedProfile === "pivote" ? limitNorms : [activeNorm];
-  const normSummary =
-    selectedProfile === "pivote"
-      ? limitNorms.length === 0
+  // The leachate profile checks several standards too (the strictest one wins).
+  const multiNorm =
+    selectedProfile === "pivote" || selectedProfile === "lixiviado";
+  // Active standards: the «Límite» columns of the pivot and the standards the
+  // leachate profile checks or, in the indices, the single standard chosen.
+  const activeNorms = multiNorm ? limitNorms : [activeNorm];
+  const normSummary = multiNorm
+    ? limitNorms.length === 0
+      ? selectedProfile === "pivote"
         ? "sin columnas de límite"
-        : `${limitNorms.length} columna${limitNorms.length === 1 ? "" : "s"} de límite`
-      : currentNormName;
+        : "sin normas marcadas"
+      : selectedProfile === "pivote"
+        ? `${limitNorms.length} columna${limitNorms.length === 1 ? "" : "s"} de límite`
+        : `${limitNorms.length} norma${limitNorms.length === 1 ? "" : "s"}`
+    : currentNormName;
   const formatSummary = (tableConfigs[selection.signature]?.decimal_point ?? false)
     ? "punto decimal (0.5)"
     : "coma decimal (0,5)";
@@ -311,7 +316,11 @@ export function ReviewOptions({
             <PanelSection key="normas" title="Normas" summary={normSummary}>
               <div className="space-y-1">
                 <span className="text-xs font-semibold uppercase tracking-wide text-gray-400">
-                  {selectedProfile === "pivote" ? "Columnas «Límite»" : "Norma"}
+                  {multiNorm
+                    ? selectedProfile === "pivote"
+                      ? "Columnas «Límite»"
+                      : "Normas a evaluar"
+                    : "Norma"}
                 </span>
                 {norms.map((item) => (
                   <label
@@ -320,14 +329,12 @@ export function ReviewOptions({
                     title={item.source}
                   >
                     <input
-                      type={
-                        selectedProfile === "pivote" ? "checkbox" : "radio"
-                      }
+                      type={multiNorm ? "checkbox" : "radio"}
                       name="review-norm"
                       className="h-4 w-4 accent-blue-700"
                       checked={activeNorms.includes(item.id)}
                       onChange={() =>
-                        selectedProfile === "pivote"
+                        multiNorm
                           ? toggleLimitNorm(selection.signature, item.id)
                           : setNorm(selection.signature, item.id)
                       }
@@ -336,8 +343,10 @@ export function ReviewOptions({
                   </label>
                 ))}
                 <p className="text-xs text-gray-400">
-                  {selectedProfile === "pivote"
-                    ? "una columna por norma marcada"
+                  {multiNorm
+                    ? selectedProfile === "pivote"
+                      ? "una columna por norma marcada"
+                      : "se evalúa la más restrictiva"
                     : "la norma que se evalúa"}
                 </p>
               </div>

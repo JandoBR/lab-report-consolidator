@@ -1,6 +1,10 @@
-//! `lixiviado` profile: efficiency of the leachate treatment plant.
+//! `lixiviado` profile: efficiency of the leachate treatment plant and
+//! compliance of the effluent with the selected standards.
 
-use super::limits::fmt;
+use super::limits::{
+    active_norm, effective_limits_for, fmt, limit_label, match_limit, norm_limits,
+    read_measurement, Reading,
+};
 use super::pivot::pivot_profile;
 use super::*;
 use crate::excel::maybe_number;
@@ -17,10 +21,8 @@ pub(crate) fn lixiviado_profile(
     output: &OutputConfig,
     settings: &ExtractionSettings,
 ) -> Vec<ProfileBlock> {
-    let Some(mut matrix) = pivot_profile(group, config, output, settings)
-        .into_iter()
-        .next()
-    else {
+    let params: PivotParams = serde_json::from_value(output.params.clone()).unwrap_or_default();
+    let Some(matrix) = matrix(group, config, &params, settings) else {
         return Vec::new();
     };
     let (raw, treated) = find_columns(&matrix);
@@ -29,7 +31,37 @@ pub(crate) fn lixiviado_profile(
         // still the useful thing to show.
         return vec![matrix];
     }
+    let mut blocks = vec![efficiency(&matrix, raw, treated)];
+    if treated.is_some() {
+        if let Some(block) = compliance(&matrix, treated, &params) {
+            blocks.push(block);
+        }
+    }
+    blocks
+}
 
+/// The pivot matrix without its own limit columns: the efficiency and the
+/// compliance tables replace them.
+fn matrix(
+    group: &TableGroup,
+    config: &TableConfig,
+    params: &PivotParams,
+    settings: &ExtractionSettings,
+) -> Option<ProfileBlock> {
+    let mut pivot_params = params.clone();
+    pivot_params.show_limits = false;
+    let output = OutputConfig {
+        id: "pivote".to_string(),
+        profile: "pivote".to_string(),
+        enabled: true,
+        params: serde_json::to_value(&pivot_params).unwrap_or(serde_json::Value::Null),
+    };
+    pivot_profile(group, config, &output, settings)
+        .into_iter()
+        .next()
+}
+
+fn efficiency(matrix: &ProfileBlock, raw: Option<usize>, treated: Option<usize>) -> ProfileBlock {
     let rows: Vec<Vec<String>> = matrix
         .rows
         .iter()
@@ -41,25 +73,128 @@ pub(crate) fn lixiviado_profile(
             vec![label, raw_value, treated_value, removal]
         })
         .collect();
+    block(
+        "Eficiencia del tratamiento de lixiviados",
+        vec![
+            matrix.columns.first().cloned().unwrap_or_default(),
+            "Lixiviado crudo".to_string(),
+            "Lixiviado tratado".to_string(),
+            "% remoción".to_string(),
+        ],
+        rows,
+    )
+}
 
-    matrix.columns = vec![
-        matrix.columns.first().cloned().unwrap_or_default(),
-        "Lixiviado crudo".to_string(),
-        "Lixiviado tratado".to_string(),
-        "% remoción".to_string(),
-    ];
-    matrix.rows = rows;
-    matrix.data_start = 1;
-    matrix.extra_header_rows.clear();
-    matrix.highlights.clear();
-    matrix.limit_columns.clear();
-    matrix.manual.clear();
-    matrix.below_detection.clear();
-    matrix.tinted_columns.clear();
-    matrix.accent_rows.clear();
-    matrix.dedup_key = None;
-    matrix.title = Some("Eficiencia del tratamiento de lixiviados".to_string());
-    vec![matrix]
+fn compliance(
+    matrix: &ProfileBlock,
+    treated: Option<usize>,
+    params: &PivotParams,
+) -> Option<ProfileBlock> {
+    let norms: Vec<String> = if !params.limit_norms.is_empty() {
+        params.limit_norms.clone()
+    } else if params.show_limits {
+        vec![active_norm(&params.limits).to_string()]
+    } else {
+        return None;
+    };
+    let limits: Vec<Vec<LimitEntry>> = norms
+        .iter()
+        .map(|norm| effective_limits_for(&params.limits, norm, norm_limits(norm)))
+        .collect();
+    let rows: Vec<Vec<String>> = matrix
+        .rows
+        .iter()
+        .map(|row| {
+            let label = row.first().cloned().unwrap_or_default();
+            let value = cell(row, treated);
+            let matched: Vec<&LimitEntry> = limits
+                .iter()
+                .filter_map(|list| {
+                    match_limit(&label, list, &params.limits).map(|index| &list[index])
+                })
+                .collect();
+            let Some(limit) = tightest(&matched) else {
+                return vec![label, value, String::new(), String::new(), String::new()];
+            };
+            let (state, note) = verdict(&value, &limit);
+            vec![label, value, limit_label(&limit), state, note]
+        })
+        .collect();
+    Some(block(
+        "Cumplimiento del efluente tratado",
+        vec![
+            matrix.columns.first().cloned().unwrap_or_default(),
+            "Resultado tratado".to_string(),
+            "Criterio de evaluación".to_string(),
+            "Estado".to_string(),
+            "Observación".to_string(),
+        ],
+        rows,
+    ))
+}
+
+fn block(title: &str, columns: Vec<String>, rows: Vec<Vec<String>>) -> ProfileBlock {
+    ProfileBlock {
+        title: Some(title.to_string()),
+        columns,
+        data_start: 1,
+        rows,
+        extra_header_rows: Vec::new(),
+        highlights: Vec::new(),
+        limit_columns: Vec::new(),
+        manual: Vec::new(),
+        below_detection: Vec::new(),
+        tinted_columns: Vec::new(),
+        accent_rows: Vec::new(),
+        dedup_key: None,
+    }
+}
+
+/// The strictest of the matched limits: the lowest maximum and the highest
+/// minimum. With a single standard its own label is kept.
+fn tightest(entries: &[&LimitEntry]) -> Option<LimitEntry> {
+    let first = *entries.first()?;
+    if entries.len() == 1 {
+        return Some(first.clone());
+    }
+    Some(LimitEntry {
+        parameter: first.parameter.clone(),
+        min: entries
+            .iter()
+            .filter_map(|entry| entry.min)
+            .reduce(f64::max),
+        max: entries
+            .iter()
+            .filter_map(|entry| entry.max)
+            .reduce(f64::min),
+        unit: first.unit.clone(),
+        ..LimitEntry::default()
+    })
+}
+
+fn verdict(value: &str, limit: &LimitEntry) -> (String, String) {
+    if value.trim().is_empty() {
+        return (String::new(), "Sin dato".to_string());
+    }
+    match read_measurement(value, limit) {
+        Some(Reading::Value(number)) => {
+            if limit.max.is_some_and(|max| number > max) {
+                ("NO CUMPLE".to_string(), "Supera el máximo".to_string())
+            } else if limit.min.is_some_and(|min| number < min) {
+                ("NO CUMPLE".to_string(), "Por debajo del mínimo".to_string())
+            } else {
+                ("CUMPLE".to_string(), String::new())
+            }
+        }
+        Some(Reading::Violation(_)) => {
+            ("NO CUMPLE".to_string(), "No cumple el criterio".to_string())
+        }
+        Some(Reading::Unknown) => (
+            "NO CUMPLE".to_string(),
+            "El laboratorio no mide por debajo del límite".to_string(),
+        ),
+        None => (String::new(), "Sin dato".to_string()),
+    }
 }
 
 /// The influent and effluent columns. A label that names the influent wins over

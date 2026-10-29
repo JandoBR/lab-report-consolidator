@@ -953,3 +953,11 @@ neither is recognised it shows the matrix.
 
 First table of the leachate-treatment guide; the reuse and discharge tables come
 next.
+
+## 2026-10-28 — Effluent compliance in the leachate profile
+
+With standards marked in «Normas», the `lixiviado` profile adds a second block:
+parameter, treated value, evaluation criterion, state (`CUMPLE` / `NO CUMPLE`)
+and observation. It uses the same limits as the pivot; with several standards it
+takes the strictest one (lowest maximum, highest minimum). Without a treated
+sample, or without standards, only the efficiency block is written.
