@@ -967,6 +967,10 @@ sample, or without standards, only the efficiency block is written.
 With a discharge standard selected, the `lixiviado` profile adds the list of
 parameters that Res. 631 de 2015 only requires to analyse and report. With the
 reuse standard it adds a RAS row (`Na / √((Ca + Mg) / 2)`, in meq/L, criterion
-below 20 per CRA 103 de 2008) with its own `CUMPLE` / `NO CUMPLE`. The «Normas»
+below 20 per CRA 103 de 2008) with its own `CUMPLE` / `NO CUMPLE`. The sodium
+usually comes in µg/L while calcium and magnesium come in mg/L, so the row
+normalises the units from the report's `UNIDADES` column (mg/L, µg/L or meq/L)
+before converting to meq/L; the reference values of the model workbook (42,98
+for the treated sample) are checked in the tests. The «Normas»
 panel now also lists the limits for the leachate profile, so they can be
 adjusted there.

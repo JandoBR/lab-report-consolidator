@@ -1105,23 +1105,25 @@ mod tests {
 
     #[test]
     fn lixiviado_computes_the_sodium_adsorption_ratio() {
-        let entry = |name: &str, value: &str| GroupEntry {
+        // Reference values of the model workbook: RAS 42.98 for the treated
+        // sample (sodium in µg/L; calcium and magnesium in mg/L).
+        let entry = |name: &str, unit: &str, value: &str| GroupEntry {
             metadata: vec![
                 (
                     "Archivo".into(),
-                    "2026-04-16 Salida Planta de Osmosis 441907.pdf".into(),
+                    "2026-03-09 Salida Planta de Osmosis 436641.pdf".into(),
                 ),
                 (
                     "Referencia Cliente".into(),
                     "Salida Planta de Osmosis".into(),
                 ),
-                ("Código Muestra".into(), "441907".into()),
+                ("Código Muestra".into(), "436641".into()),
             ],
-            row: vec![name.into(), value.into()],
+            row: vec![name.into(), unit.into(), value.into()],
         };
         let group = TableGroup {
-            signature: vec!["variable".into(), "resultado".into()],
-            header: vec!["Variable".into(), "Resultado".into()],
+            signature: vec!["variable".into(), "unidades".into(), "resultado".into()],
+            header: vec!["Variable".into(), "Unidades".into(), "Resultado".into()],
             metadata_keys: vec![
                 "Archivo".into(),
                 "Referencia Cliente".into(),
@@ -1129,9 +1131,9 @@ mod tests {
             ],
             is_result: true,
             entries: vec![
-                entry("SODIO TOTAL", "2000"),
-                entry("CALCIO TOTAL", "100"),
-                entry("MAGNESIO TOTAL", "40"),
+                entry("SODIO TOTAL", "µg Na/L", "2137000"),
+                entry("CALCIO TOTAL", "mg Ca/L", "49,95"),
+                entry("MAGNESIO TOTAL", "mg Mg/L", "83,39"),
             ],
         };
         let (config, output) = test_config(
@@ -1144,7 +1146,8 @@ mod tests {
             .iter()
             .find(|row| row[0] == "RAS")
             .expect("the RAS row");
-        assert_eq!(ras[2], "< 20");
+        let value: f64 = ras[1].replace(',', ".").parse().unwrap();
+        assert!((value - 42.98).abs() < 0.1, "RAS {value}");
         assert_eq!(ras[3], "NO CUMPLE");
     }
 

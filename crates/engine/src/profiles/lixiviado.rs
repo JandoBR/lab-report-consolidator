@@ -1,6 +1,8 @@
 //! `lixiviado` profile: efficiency of the leachate treatment plant and
 //! compliance of the effluent with the selected standards.
 
+use std::collections::HashMap;
+
 use super::limits::{
     active_norm, effective_limits_for, fmt, limit_key, limit_label, match_limit, norm_limits,
     read_measurement, Reading,
@@ -34,7 +36,8 @@ pub(crate) fn lixiviado_profile(
     let mut blocks = vec![efficiency(&matrix, raw, treated)];
     let norms = selected_norms(&params);
     if treated.is_some() && !norms.is_empty() {
-        blocks.push(compliance(&matrix, treated, &params, &norms));
+        let units = units_of(group);
+        blocks.push(compliance(&matrix, treated, &params, &norms, &units));
     }
     if norms.iter().any(|norm| norm.starts_with("vertimiento")) {
         blocks.push(analysis_and_report());
@@ -102,6 +105,7 @@ fn compliance(
     treated: Option<usize>,
     params: &PivotParams,
     norms: &[String],
+    units: &HashMap<String, String>,
 ) -> ProfileBlock {
     let limits: Vec<Vec<LimitEntry>> = norms
         .iter()
@@ -128,7 +132,7 @@ fn compliance(
         .collect();
     let mut rows = rows;
     if norms.iter().any(|norm| norm == "reuso_riego") {
-        if let Some(row) = ras_row(matrix, treated) {
+        if let Some(row) = ras_row(matrix, treated, units) {
             rows.push(row);
         }
     }
@@ -148,16 +152,23 @@ fn compliance(
 /// Sodium adsorption ratio of the effluent (`Na / √((Ca + Mg) / 2)`, in
 /// meq/L), the additional criterion of the reuse standard (CRA 103 de 2008:
 /// below 20).
-fn ras_row(matrix: &ProfileBlock, treated: Option<usize>) -> Option<Vec<String>> {
+fn ras_row(
+    matrix: &ProfileBlock,
+    treated: Option<usize>,
+    units: &HashMap<String, String>,
+) -> Option<Vec<String>> {
     let column = treated?;
     let sodium = number_of(matrix, "sodio", column)?;
     let calcium = number_of(matrix, "calcio", column)?;
     let magnesium = number_of(matrix, "magnesio", column)?;
-    let divalent = (calcium / 20.04 + magnesium / 12.15) / 2.0;
+    let sodium = meq(sodium.1, unit_of(units, &sodium.0), 23.0);
+    let calcium = meq(calcium.1, unit_of(units, &calcium.0), 20.04);
+    let magnesium = meq(magnesium.1, unit_of(units, &magnesium.0), 12.15);
+    let divalent = (calcium + magnesium) / 2.0;
     if divalent <= 0.0 {
         return None;
     }
-    let ras = (sodium / 23.0) / divalent.sqrt();
+    let ras = sodium / divalent.sqrt();
     let complies = ras < 20.0;
     Some(vec![
         "RAS".to_string(),
@@ -172,11 +183,57 @@ fn ras_row(matrix: &ProfileBlock, treated: Option<usize>) -> Option<Vec<String>>
     ])
 }
 
-fn number_of(matrix: &ProfileBlock, needle: &str, column: usize) -> Option<f64> {
+fn unit_of<'a>(units: &'a HashMap<String, String>, label: &str) -> &'a str {
+    units
+        .get(&limit_key(label))
+        .map(String::as_str)
+        .unwrap_or("")
+}
+
+/// Milliequivalents per litre. The laboratory reports the cations in mg/L, but
+/// sodium usually comes in µg/L (`µg Na/L`).
+fn meq(value: f64, unit: &str, equivalent: f64) -> f64 {
+    let unit = normalize_text(unit, true);
+    if unit.contains("meq") {
+        value
+    } else if unit.contains("µg") || unit.contains("ug") {
+        value / 1000.0 / equivalent
+    } else {
+        value / equivalent
+    }
+}
+
+/// Unit of each parameter (`mg Na/L`) by its normalized name.
+fn units_of(group: &TableGroup) -> HashMap<String, String> {
+    let mut units = HashMap::new();
+    let Some(variable) = column_index(&group.header, &["variable", "parametro"]) else {
+        return units;
+    };
+    let Some(unit) = column_index(&group.header, &["unidad"]) else {
+        return units;
+    };
+    for entry in &group.entries {
+        if let (Some(name), Some(value)) = (entry.row.get(variable), entry.row.get(unit)) {
+            units
+                .entry(limit_key(name))
+                .or_insert_with(|| value.clone());
+        }
+    }
+    units
+}
+
+fn column_index(header: &[String], hints: &[&str]) -> Option<usize> {
+    header.iter().position(|cell| {
+        let text = normalize_text(cell, true);
+        hints.iter().any(|hint| text.contains(hint))
+    })
+}
+
+fn number_of(matrix: &ProfileBlock, needle: &str, column: usize) -> Option<(String, f64)> {
     matrix.rows.iter().find_map(|row| {
         let label = row.first()?;
         if limit_key(label).contains(needle) {
-            maybe_number(row.get(column)?)
+            maybe_number(row.get(column)?).map(|value| (label.clone(), value))
         } else {
             None
         }
