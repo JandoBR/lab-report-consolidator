@@ -1033,3 +1033,11 @@ BC/CCME indices) now matches Decreto 1076 art. 2.2.3.3.9.5: lead 5,0 (it was
 dissolved solids, which the agricultural table does not list. The coliform
 criteria (5.000 / 1.000 NMP) are still not modelled. This changes the BC/CCME
 indices of the wells; the client has yet to confirm the lead value.
+
+## 2026-10-29 — Names in the consolidated list
+
+The groups of the consolidated list no longer show their raw header. They are
+named after their outputs («Matriz de resultados», «Matriz e índices», «Índice
+ICOMO», «Biogás», «Eficiencia de lixiviado», …) and the reports of the
+subcontracted series (`R 425522 …`) are called «Contratado». The header stays in
+the tooltip and the search matches the new name too.

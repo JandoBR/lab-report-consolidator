@@ -67,6 +67,62 @@ type Selection = { kind: "group" | "table"; id: string; label: string; signature
 type View = "consolidado" | "archivo";
 type ViewState = { selection: Selection | null; preview: RowsResult | null };
 
+
+/// Friendly names for the groups of the consolidated list. The profile id maps
+/// to the name the client reads; unknown profiles fall back to the engine name.
+const GROUP_TITLES: Record<string, string> = {
+  default: "Lista de mediciones",
+  pivote: "Matriz de resultados",
+  bc_wqi: "Índice BC WQI",
+  ccme_wqi: "Índice CCME WQI",
+  icomo: "Índice ICOMO",
+  icosus: "Índice ICOSUS",
+  ica: "Índice ICA",
+  biogas: "Biogás",
+  lixiviado: "Eficiencia de lixiviado",
+};
+
+const INDEX_PROFILES = new Set(["icomo", "icosus", "ica", "bc_wqi", "ccme_wqi"]);
+
+/// Name of a group: the subcontracted series (`R 425522 …`) is «Contratado»;
+/// the rest is named after its outputs. Empty when there is nothing better than
+/// the header.
+function groupTitle(
+  group: GroupInfo,
+  config: TableConfig | undefined,
+  profiles: ProfileInfo[],
+): string {
+  if (
+    group.sources.length > 0 &&
+    group.sources.every((name) => /^R\s*\d/.test(name))
+  ) {
+    return "Contratado";
+  }
+  const outputs = (config?.outputs ?? []).filter((output) => output.enabled);
+  if (outputs.length === 0) return "";
+  if (
+    outputs.length > 1 &&
+    outputs.every(
+      (output) => output.profile === "pivote" || INDEX_PROFILES.has(output.profile),
+    ) &&
+    outputs.some((output) => INDEX_PROFILES.has(output.profile))
+  ) {
+    return outputs.some((output) => output.profile === "pivote")
+      ? "Matriz e índices"
+      : "Índices";
+  }
+  return outputs
+    .map((output) => {
+      const known = GROUP_TITLES[output.profile];
+      if (known) return known;
+      return (
+        profiles.find((profile) => profile.id === output.profile)?.name ??
+        output.profile
+      );
+    })
+    .join(" + ");
+}
+
 const EMPTY_VIEW_STATES: Record<View, ViewState> = {
   archivo: { selection: null, preview: null },
   consolidado: { selection: null, preview: null },
@@ -643,8 +699,9 @@ export default function App() {
     const map = new Map<string, GroupInfo[]>();
     for (const group of groups) {
       if (q !== "") {
+        const title = groupTitle(group, tableConfigs[group.signature], profiles);
         const haystack =
-          `${group.header.filter(Boolean).join(" ")} ${programLabel(group.program ?? "", programLabels)}`.toLowerCase();
+          `${group.header.filter(Boolean).join(" ")} ${title} ${programLabel(group.program ?? "", programLabels)}`.toLowerCase();
         if (!haystack.includes(q)) continue;
       }
       const key = group.program ?? "";
@@ -657,7 +714,7 @@ export default function App() {
       label: programLabel(program, programLabels),
       groups: list,
     }));
-  }, [groups, programLabels]);
+  }, [groups, programLabels, tableConfigs, profiles]);
 
   const exportPerFile = exportMode === "por_archivo" || exportMode === "ambos";
   const exportConsolidated =
@@ -1767,10 +1824,15 @@ export default function App() {
                                     }
                                     title={group.header.filter(Boolean).join(" · ")}
                                   >
-                                    {group.header
-                                      .filter(Boolean)
-                                      .slice(0, 3)
-                                      .join(" · ")}{" "}
+                                    {groupTitle(
+                                      group,
+                                      tableConfigs[group.signature],
+                                      profiles,
+                                    ) ||
+                                      group.header
+                                        .filter(Boolean)
+                                        .slice(0, 3)
+                                        .join(" · ")}{" "}
                                     · {group.row_count} filas
                                   </Button>
                                   <button
