@@ -714,7 +714,8 @@ fn normalized(value: &str) -> String {
 mod tests {
     use super::indices::ica_iph;
     use super::limits::{
-        limit_key, norm_limits, parse_measurement, BELOW_DETECTION_LABEL, BELOW_DETECTION_TITLE,
+        limit_key, norm_limits, parse_measurement, unit_factor, BELOW_DETECTION_LABEL,
+        BELOW_DETECTION_TITLE,
     };
     use super::pivot::{guess_row_key, sample_point_key};
     use super::*;
@@ -1101,6 +1102,49 @@ mod tests {
             &ExtractionSettings::default(),
         );
         assert_eq!(blocks.len(), 2);
+    }
+
+    #[test]
+    fn unit_factor_brings_the_mass_units_to_mg() {
+        assert_eq!(unit_factor("mg Ca/L"), 1.0);
+        assert_eq!(unit_factor("µg Na/L"), 0.001);
+        assert_eq!(unit_factor("ug/L"), 0.001);
+        assert_eq!(unit_factor("ng/L"), 0.000001);
+        assert_eq!(unit_factor("µS/cm"), 1.0);
+        assert_eq!(unit_factor("Unidades de pH"), 1.0);
+        assert_eq!(unit_factor("mL/L"), 1.0);
+    }
+
+    #[test]
+    fn limits_use_the_unit_of_the_report() {
+        let group = TableGroup {
+            signature: vec!["variable".into(), "unidades".into(), "resultado".into()],
+            header: vec!["Variable".into(), "Unidades".into(), "Resultado".into()],
+            metadata_keys: vec!["Archivo".into(), "Pagina".into()],
+            is_result: true,
+            entries: vec![GroupEntry {
+                metadata: vec![
+                    ("Archivo".into(), "a.pdf".into()),
+                    ("Pagina".into(), "1".into()),
+                ],
+                row: vec!["PLOMO TOTAL".into(), "µg Pb/L".into(), "30".into()],
+            }],
+        };
+        let (config, output) = test_config(
+            "pivote",
+            serde_json::json!({
+                "show_limits": true,
+                "norm": "agricola",
+                "limits": {"agricola": [{"parameter": "PLOMO TOTAL", "max": 0.05}]}
+            }),
+        );
+        let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
+        let row = &blocks[0].rows[0];
+        assert_eq!(row[0], "PLOMO TOTAL");
+        assert_eq!(row[1], "0,05");
+        // 30 µg/L = 0,03 mg/L, below the 0,05 mg/L limit.
+        assert_eq!(row[2], "30");
+        assert!(!blocks[0].highlights[0][2]);
     }
 
     #[test]

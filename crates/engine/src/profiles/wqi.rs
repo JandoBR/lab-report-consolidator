@@ -5,8 +5,8 @@ use std::collections::{HashMap, HashSet};
 use super::limits::{
     active_norm, base_limits, ccme_rating, effective_limits, fmt, fmt4, insert_matrix_column,
     limit_key, limit_label, limit_statuses, looks_like, match_limit, parse_measurement,
-    push_matrix_column, rating, read_measurement, Reading, WqiKind, BELOW_DETECTION_LABEL,
-    BELOW_DETECTION_TITLE,
+    push_matrix_column, rating, read_measurement, read_measurement_in, unit_factor, units_of,
+    Reading, WqiKind, BELOW_DETECTION_LABEL, BELOW_DETECTION_TITLE,
 };
 use super::pivot::{apply_manual, apply_supplement, sort_matrix_rows};
 use super::*;
@@ -72,6 +72,7 @@ pub(crate) fn wqi_compute(
     kind: WqiKind,
 ) -> Option<(Vec<ProfileBlock>, WqiSummary)> {
     let params: WqiParams = serde_json::from_value(output.params.clone()).unwrap_or_default();
+    let units = units_of(group);
 
     // Base matrix (variable × sample), reusing the pivot.
     let mut pivot_params = params.pivot.clone();
@@ -191,10 +192,11 @@ pub(crate) fn wqi_compute(
         let mut excursion_sum = 0.0f64;
         let mut row_below: Vec<(String, String)> = Vec::new();
         excursions[0] = label.clone();
+        let factor = unit_factor(units.get(&limit_key(&label)).map_or("", String::as_str));
 
         for (index, cell) in row.iter().enumerate().skip(1) {
             let (value, forced) = match limit {
-                Some((_, limit)) => match read_measurement(cell, limit) {
+                Some((_, limit)) => match read_measurement_in(cell, limit, factor) {
                     Some(Reading::Value(value)) => (value, false),
                     Some(Reading::Violation(value)) => (value, true),
                     // `<0,50` with a limit of 0.2 (or `>9` with a maximum of 9):

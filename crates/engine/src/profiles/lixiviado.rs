@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use super::limits::{
     active_norm, effective_limits_for, fmt, limit_key, limit_label, match_limit, norm_limits,
-    read_measurement, Reading,
+    read_measurement_in, unit_factor, units_of, Reading,
 };
 use super::pivot::pivot_profile;
 use super::*;
@@ -126,7 +126,8 @@ fn compliance(
             let Some(limit) = tightest(&matched) else {
                 return vec![label, value, String::new(), String::new(), String::new()];
             };
-            let (state, note) = verdict(&value, &limit);
+            let factor = unit_factor(units.get(&limit_key(&label)).map_or("", String::as_str));
+            let (state, note) = verdict(&value, &limit, factor);
             vec![label, value, limit_label(&limit), state, note]
         })
         .collect();
@@ -190,43 +191,13 @@ fn unit_of<'a>(units: &'a HashMap<String, String>, label: &str) -> &'a str {
         .unwrap_or("")
 }
 
-/// Milliequivalents per litre. The laboratory reports the cations in mg/L, but
-/// sodium usually comes in µg/L (`µg Na/L`).
+/// Milliequivalents per litre, from the value in the unit of the report.
 fn meq(value: f64, unit: &str, equivalent: f64) -> f64 {
-    let unit = normalize_text(unit, true);
-    if unit.contains("meq") {
+    if normalize_text(unit, true).contains("meq") {
         value
-    } else if unit.contains("µg") || unit.contains("ug") {
-        value / 1000.0 / equivalent
     } else {
-        value / equivalent
+        value * unit_factor(unit) / equivalent
     }
-}
-
-/// Unit of each parameter (`mg Na/L`) by its normalized name.
-fn units_of(group: &TableGroup) -> HashMap<String, String> {
-    let mut units = HashMap::new();
-    let Some(variable) = column_index(&group.header, &["variable", "parametro"]) else {
-        return units;
-    };
-    let Some(unit) = column_index(&group.header, &["unidad"]) else {
-        return units;
-    };
-    for entry in &group.entries {
-        if let (Some(name), Some(value)) = (entry.row.get(variable), entry.row.get(unit)) {
-            units
-                .entry(limit_key(name))
-                .or_insert_with(|| value.clone());
-        }
-    }
-    units
-}
-
-fn column_index(header: &[String], hints: &[&str]) -> Option<usize> {
-    header.iter().position(|cell| {
-        let text = normalize_text(cell, true);
-        hints.iter().any(|hint| text.contains(hint))
-    })
 }
 
 fn number_of(matrix: &ProfileBlock, needle: &str, column: usize) -> Option<(String, f64)> {
@@ -322,11 +293,11 @@ fn tightest(entries: &[&LimitEntry]) -> Option<LimitEntry> {
     })
 }
 
-fn verdict(value: &str, limit: &LimitEntry) -> (String, String) {
+fn verdict(value: &str, limit: &LimitEntry, factor: f64) -> (String, String) {
     if value.trim().is_empty() {
         return (String::new(), "Sin dato".to_string());
     }
-    match read_measurement(value, limit) {
+    match read_measurement_in(value, limit, factor) {
         Some(Reading::Value(number)) => {
             if limit.max.is_some_and(|max| number > max) {
                 ("NO CUMPLE".to_string(), "Supera el máximo".to_string())

@@ -1,5 +1,7 @@
 //! Water quality standards by water use and their limit machinery.
 
+use std::collections::HashMap;
+
 use super::*;
 
 pub fn default_limits() -> Vec<LimitEntry> {
@@ -364,10 +366,16 @@ pub(crate) enum Reading {
 
 /// `None` if the cell is not a number (it is ignored).
 pub(crate) fn read_measurement(value: &str, limit: &LimitEntry) -> Option<Reading> {
+    read_measurement_in(value, limit, 1.0)
+}
+
+/// Like [`read_measurement`], with the factor that brings the value to the unit
+/// of the limit (see [`unit_factor`]).
+pub(crate) fn read_measurement_in(value: &str, limit: &LimitEntry, factor: f64) -> Option<Reading> {
     let text = value.trim();
     let below = text.starts_with(['<', '≤']);
     let above = text.starts_with(['>', '≥']);
-    let number = parse_measurement(value)?;
+    let number = parse_measurement(value)? * factor;
     if !below && !above {
         return Some(Reading::Value(number));
     }
@@ -798,6 +806,7 @@ pub(crate) fn apply_limit_columns(
     block: &mut ProfileBlock,
     norms: &[(String, Vec<LimitEntry>, Vec<LimitEntry>)],
     params: &LimitParams,
+    units: &HashMap<String, String>,
 ) -> Vec<LimitStatus> {
     let mut statuses: Vec<LimitStatus> = Vec::new();
     let mut texts: Vec<Vec<String>> = Vec::new();
@@ -810,6 +819,10 @@ pub(crate) fn apply_limit_columns(
         let mut norm_flags: Vec<Vec<bool>> = Vec::new();
         for row in &block.rows {
             let label = row.first().cloned().unwrap_or_default();
+            let factor = units
+                .get(&limit_key(&label))
+                .map(|unit| unit_factor(unit))
+                .unwrap_or(1.0);
             // A limit without bounds means "no restriction".
             let matched = match_limit(&label, limits, params)
                 .filter(|&index| limits[index].min.is_some() || limits[index].max.is_some());
@@ -826,7 +839,7 @@ pub(crate) fn apply_limit_columns(
                 let mut violations = 0usize;
                 let mut below = 0usize;
                 for (column, cell) in row.iter().enumerate().skip(1) {
-                    match read_measurement(cell, limit) {
+                    match read_measurement_in(cell, limit, factor) {
                         Some(Reading::Violation(_)) => {
                             highlight[column] = true;
                             violations += 1;
@@ -923,4 +936,51 @@ pub fn limit_summary(
             .then_with(|| alpha_cmp(&a.parameter, &b.parameter))
     });
     statuses
+}
+
+/// Unit of each parameter as the reports write it (`mg Ca/L`), by its
+/// normalized name.
+pub(crate) fn units_of(group: &TableGroup) -> HashMap<String, String> {
+    let mut units = HashMap::new();
+    let Some(variable) = column_index(&group.header, &["variable", "parametro"]) else {
+        return units;
+    };
+    let Some(unit) = column_index(&group.header, &["unidad"]) else {
+        return units;
+    };
+    for entry in &group.entries {
+        if let (Some(name), Some(value)) = (entry.row.get(variable), entry.row.get(unit)) {
+            units
+                .entry(limit_key(name))
+                .or_insert_with(|| value.clone());
+        }
+    }
+    units
+}
+
+fn column_index(header: &[String], hints: &[&str]) -> Option<usize> {
+    header.iter().position(|cell| {
+        let text = normalize_text(cell, true);
+        hints.iter().any(|hint| text.contains(hint))
+    })
+}
+
+/// Factor that brings a measured value to the unit the limits use (`mg/L`):
+/// `µg/L` → 0.001, `ng/L` → 0.000001, `g/L` → 1000. pH, conductivity and the
+/// rest are left as they are.
+pub(crate) fn unit_factor(unit: &str) -> f64 {
+    let text = normalize_text(unit, true);
+    if text.contains("mg") {
+        1.0
+    } else if text.contains("µg") || text.contains("μg") || text.contains("ug") {
+        0.001
+    } else if text.contains("ng") {
+        0.000001
+    } else if text.contains("kg") {
+        1_000_000.0
+    } else if text.contains("g/") || text.starts_with("g ") {
+        1000.0
+    } else {
+        1.0
+    }
 }

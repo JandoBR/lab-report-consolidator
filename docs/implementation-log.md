@@ -974,3 +974,11 @@ before converting to meq/L; the reference values of the model workbook (42,98
 for the treated sample) are checked in the tests. The «Normas»
 panel now also lists the limits for the leachate profile, so they can be
 adjusted there.
+
+## 2026-10-28 — Limits are compared in the unit of the report
+
+The reports write each parameter in its own unit (`mg/L`, `µg/L`, `µS/cm`, …)
+while the limits are in mg/L, but the comparisons used the raw numbers. The
+pivot's «Límite» columns, the WQI indices and the leachate compliance now read
+the `UNIDADES` column and convert the value (`µg/L` → ×0,001, `ng/L` → ×0,000001,
+`g/L` → ×1000) before comparing. The matrix still shows the value as reported.

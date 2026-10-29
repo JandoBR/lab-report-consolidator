@@ -5,7 +5,8 @@ use std::collections::HashMap;
 use regex::Regex;
 
 use super::limits::{
-    active_norm, apply_limit_columns, effective_limits_for, limit_key, norm_limits, WqiKind,
+    active_norm, apply_limit_columns, effective_limits_for, limit_key, norm_limits, units_of,
+    WqiKind,
 };
 use super::*;
 
@@ -753,7 +754,8 @@ pub(crate) fn pivot_profile(
                 (norm.clone(), limits, base)
             })
             .collect();
-        apply_limit_columns(&mut block, &norms, &params.limits);
+        let units = units_of(group);
+        apply_limit_columns(&mut block, &norms, &params.limits, &units);
     }
     // The variables go in alphabetical order, like the model workbook (by the
     // renamed label if there is one).
