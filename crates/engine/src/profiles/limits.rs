@@ -109,14 +109,6 @@ pub fn list_norms() -> Vec<NormInfo> {
                 .to_string(),
         },
         NormInfo {
-            id: "vertimiento_art15".to_string(),
-            name: "Vertimiento directo — otras actividades".to_string(),
-            description:
-                "Valores máximos permisibles para las actividades no contempladas en los artículos 9 a 14; no aplica a rellenos sanitarios, que van por el art. 14."
-                    .to_string(),
-            source: "Resolución 631 de 2015, art. 15 (categoría «Otros»)".to_string(),
-        },
-        NormInfo {
             id: "reuso_riego".to_string(),
             name: "Reúso para riego agrícola".to_string(),
             description:
@@ -146,7 +138,6 @@ pub(crate) fn norm_limits(norm: &str) -> Vec<LimitEntry> {
     match norm {
         "pecuario" => pecuario_limits(),
         "vertimiento_art14" => vertimiento_art14_limits(),
-        "vertimiento_art15" => vertimiento_art15_limits(),
         "reuso_riego" => reuso_riego_limits(),
         // Unknown or agricultural: the base of the model workbook.
         _ => default_limits(),
@@ -241,66 +232,6 @@ pub(crate) fn vertimiento_art14_limits() -> Vec<LimitEntry> {
         limit("SOLIDOS SEDIMENTABLES", 5.0),
         limit("SOLIDOS SUSPENDIDOS TOTALES", 400.0),
         limit("SULFATOS", 600.0),
-        limit("VANADIO TOTAL", 1.0),
-    ]
-}
-
-/// Maximum permissible values for the discharge of ARnD into surface water
-/// bodies from the activities **not** covered by articles 9 to 14
-/// (Resolución 631 de 2015, art. 15, category «Otros»). It is the table the
-/// client's file carried wrongly labelled as «reúso en riego».
-pub(crate) fn vertimiento_art15_limits() -> Vec<LimitEntry> {
-    let limit = |parameter: &str, max: f64| LimitEntry {
-        parameter: parameter.to_string(),
-        max: Some(max),
-        aliases: parameter
-            .strip_suffix(" TOTAL")
-            .map(|short| vec![short.to_string()])
-            .unwrap_or_default(),
-        ..LimitEntry::default()
-    };
-    let named = |entry: LimitEntry, aliases: &[&str]| LimitEntry {
-        aliases: aliases.iter().map(|alias| alias.to_string()).collect(),
-        ..entry
-    };
-    vec![
-        LimitEntry {
-            parameter: "pH".to_string(),
-            min: Some(6.0),
-            max: Some(9.0),
-            aliases: vec!["POTENCIAL DE HIDROGENO".to_string()],
-            ..LimitEntry::default()
-        },
-        limit("ANTIMONIO TOTAL", 0.3),
-        limit("ARSENICO TOTAL", 0.1),
-        limit("BARIO TOTAL", 1.0),
-        limit("CADMIO TOTAL", 0.01),
-        named(limit("CIANURO TOTAL", 0.1), &["CIANURO"]),
-        named(limit("CINC TOTAL", 3.0), &["ZINC", "ZINC TOTAL"]),
-        limit("CLORUROS", 250.0),
-        limit("COBALTO TOTAL", 0.1),
-        limit("COBRE TOTAL", 1.0),
-        limit("CROMO TOTAL", 0.1),
-        limit("DBO5", 50.0),
-        limit("DQO", 150.0),
-        limit("ESTAÑO TOTAL", 2.0),
-        named(limit("FENOLES", 0.2), &["FENOLES TOTALES"]),
-        named(limit("FLUORURO", 5.0), &["FLUORUROS"]),
-        named(limit("GRASAS Y ACEITES", 10.0), &["GRASAS Y ACEITE"]),
-        named(
-            limit("HIDROCARBUROS TOTALES", 10.0),
-            &["HIDROCARBUROS", "HTP"],
-        ),
-        limit("HIERRO TOTAL", 1.0),
-        limit("MERCURIO TOTAL", 0.002),
-        limit("NIQUEL TOTAL", 0.1),
-        limit("PLATA TOTAL", 0.2),
-        limit("PLOMO TOTAL", 0.1),
-        limit("SELENIO TOTAL", 0.2),
-        limit("SOLIDOS SEDIMENTABLES", 1.0),
-        limit("SOLIDOS SUSPENDIDOS TOTALES", 50.0),
-        limit("SULFATOS", 250.0),
-        limit("SULFUROS", 1.0),
         limit("VANADIO TOTAL", 1.0),
     ]
 }

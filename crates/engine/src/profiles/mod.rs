@@ -2032,7 +2032,7 @@ mod tests {
 
     #[test]
     fn norms_change_the_limits_used() {
-        assert_eq!(list_norms().len(), 5);
+        assert_eq!(list_norms().len(), 4);
         let group = lab_group(&[("BORO TOTAL", "4,5", "1"), ("MERCURIO TOTAL", "0,02", "1")]);
         // Agricultural (by default): boron violates above 4.0.
         let agricola = bc_wqi(&group, serde_json::Value::Null);
@@ -2058,10 +2058,6 @@ mod tests {
         assert_eq!(max(&art14, "CIANURO TOTAL"), Some(1.0));
         assert_eq!(max(&art14, "DBO5"), Some(800.0));
         assert_eq!(max(&art14, "SOLIDOS SUSPENDIDOS TOTALES"), Some(400.0));
-        // Res. 631/15 art. 15 (other activities).
-        let art15 = norm_limits("vertimiento_art15");
-        assert_eq!(max(&art15, "DBO5"), Some(50.0));
-        assert_eq!(max(&art15, "CLORUROS"), Some(250.0));
         // Reuse = agricultural standard (Decreto 1076) + Res. 1256/21 art. 5.
         let reuso = norm_limits("reuso_riego");
         assert_eq!(
@@ -2079,23 +2075,26 @@ mod tests {
     fn lixiviado_norms_recognize_the_lab_names() {
         let group = lab_group(&[
             ("ZINC TOTAL", "4", "1"),
-            ("GRASAS Y ACEITE", "20", "1"),
-            ("CIANURO TOTAL", "0,6", "1"),
+            ("GRASAS Y ACEITE", "60", "1"),
+            ("CIANURO TOTAL", "1,2", "1"),
         ]);
-        let art15 = bc_wqi(&group, serde_json::json!({ "norm": "vertimiento_art15" }));
+        let art14 = bc_wqi(&group, serde_json::json!({ "norm": "vertimiento_art14" }));
         // `ZINC TOTAL` is matched with `CINC TOTAL` through the alternative name.
-        assert_eq!(status(&art15, "CINC TOTAL").violations, 1);
-        assert_eq!(status(&art15, "GRASAS Y ACEITES").violations, 1);
-        // Cyanide 0,6 exceeds the 0,1 of art. 15.
-        assert_eq!(status(&art15, "CIANURO TOTAL").violations, 1);
+        assert_eq!(status(&art14, "CINC TOTAL").violations, 1);
+        assert_eq!(status(&art14, "GRASAS Y ACEITES").violations, 1);
+        // Cyanide 1,2 exceeds the 1,0 of art. 14.
+        assert_eq!(status(&art14, "CIANURO TOTAL").violations, 1);
     }
 
     #[test]
     fn pivot_can_show_several_limit_columns() {
-        let group = lab_group(&[("DBO5", "300", "1"), ("CADMIO TOTAL", "0,03", "1")]);
+        let group = lab_group(&[
+            ("CADMIO TOTAL", "0,03", "1"),
+            ("MERCURIO TOTAL", "0,002", "1"),
+        ]);
         let (config, output) = test_config(
             "pivote",
-            serde_json::json!({ "limit_norms": ["vertimiento_art14", "vertimiento_art15"] }),
+            serde_json::json!({ "limit_norms": ["vertimiento_art14", "reuso_riego"] }),
         );
         let blocks = build_profile(&group, &config, &output, &ExtractionSettings::default());
         let block = &blocks[0];
@@ -2103,30 +2102,26 @@ mod tests {
         assert_eq!(block.columns, vec!["", "Límite", "Límite", "1"]);
         assert_eq!(block.limit_columns, vec![1, 2]);
         let row = |label: &str| block.rows.iter().find(|row| row[0] == label).unwrap();
-        assert_eq!(row("DBO5")[1], "800", "art. 14");
-        assert_eq!(row("DBO5")[2], "50", "art. 15");
-        assert_eq!(row("CADMIO TOTAL")[1], "0,05");
-        assert_eq!(row("CADMIO TOTAL")[2], "0,01");
-        // The sample is highlighted if it violates any of the standards.
-        let dbo5 = block.rows.iter().position(|row| row[0] == "DBO5").unwrap();
-        assert!(block.highlights[dbo5][3], "300 exceeds the 50 of art. 15");
+        assert_eq!(row("CADMIO TOTAL")[1], "0,05", "art. 14");
+        assert_eq!(row("CADMIO TOTAL")[2], "0,01", "reuse");
+        assert_eq!(row("MERCURIO TOTAL")[1], "0,01", "art. 14");
+        assert_eq!(row("MERCURIO TOTAL")[2], "0,001", "reuse");
+        // The sample is highlighted if it violates any of the standards: 0,03
+        // exceeds the 0,01 of the reuse criteria but not the 0,05 of art. 14.
         let cadmio = block
             .rows
             .iter()
             .position(|row| row[0] == "CADMIO TOTAL")
             .unwrap();
-        assert!(
-            block.highlights[cadmio][3],
-            "0,03 exceeds the 0,01 of art. 15"
-        );
+        assert!(block.highlights[cadmio][3]);
         // The editor receives the limits of both standards, labelled.
         let summary = limit_summary(&group, &output, &ExtractionSettings::default());
         assert!(summary
             .iter()
-            .any(|limit| limit.norm == "vertimiento_art14" && limit.parameter == "DBO5"));
+            .any(|limit| limit.norm == "vertimiento_art14" && limit.parameter == "CADMIO TOTAL"));
         assert!(summary
             .iter()
-            .any(|limit| limit.norm == "vertimiento_art15" && limit.parameter == "DBO5"));
+            .any(|limit| limit.norm == "reuso_riego" && limit.parameter == "CADMIO TOTAL"));
     }
 
     #[test]

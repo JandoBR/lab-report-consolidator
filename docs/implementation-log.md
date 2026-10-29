@@ -982,3 +982,9 @@ while the limits are in mg/L, but the comparisons used the raw numbers. The
 pivot's «Límite» columns, the WQI indices and the leachate compliance now read
 the `UNIDADES` column and convert the value (`µg/L` → ×0,001, `ng/L` → ×0,000001,
 `g/L` → ×1000) before comparing. The matrix still shows the value as reported.
+
+## 2026-10-28 — Drop the «other activities» standard
+
+`vertimiento_art15` is not used here: the landfill is activity «9.2 Tratamiento
+y disposición de residuos», inside art. 14. Keeping it only made the list
+confusing. The discharge standard is now art. 14 alone (4 standards in total).
