@@ -1054,3 +1054,14 @@ reused, not discharged) and that lead is 5,0 under Decreto 1076. The leachate
 profile now writes only the efficiency and reuse tables by default; the
 discharge table (631 art. 14) and the analysis-and-report list stay available
 from a «Lixiviado» section in the options panel.
+
+## 2026-11-03 — The raw leachate joins the treated one
+
+The leachate corpus now has the raw sample (`Lixiviado Crudo`) next to the
+osmosis outlet. The bundled rules only classified `lixiviado`, so a report
+labelled `Salida Planta de Osmosis` stayed unclassified and could not share a
+group with the raw one; `osmosis` now maps to `agua_lixiviado` too. The client
+rules get the mirrored rule (`lixiviado`), and the program label drops the
+«(osmosis inversa)» suffix because the group holds both ends of the treatment.
+With both reports in the same group, the efficiency table fills its two columns
+and computes the removal.

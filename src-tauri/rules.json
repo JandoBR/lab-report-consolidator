@@ -4,6 +4,7 @@
     { "contains": "superficial", "program": "agua_superficial" },
     { "contains": "escorrentia", "program": "agua_escorrentia" },
     { "contains": "lixiviado", "program": "agua_lixiviado" },
+    { "contains": "osmosis", "program": "agua_lixiviado" },
     { "contains": "colector", "program": "agua_colector" },
     { "contains": "biogas", "program": "biogas" }
   ],
@@ -11,7 +12,7 @@
     "agua_subterranea": "Agua subterránea",
     "agua_superficial": "Agua superficial",
     "agua_escorrentia": "Agua de escorrentía",
-    "agua_lixiviado": "Lixiviado (osmosis inversa)",
+    "agua_lixiviado": "Lixiviado",
     "agua_colector": "Colector",
     "biogas": "Biogás"
   }

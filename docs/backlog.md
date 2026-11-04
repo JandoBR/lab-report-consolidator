@@ -107,9 +107,9 @@ Missing:
       check it (`bc_wqi` already includes the matrix).
 - [ ] Confirm the **boron limit**: today `0,3 - 4,0` is used (only what exceeds
       4,0 fails) as in the reference report; the user will confirm it.
-- [x] **Leachate (9.4)**: the `agua_lixiviado` program (output of the osmosis
-      plant) and the discharge standards (Res. 631/15 arts. 14 and 15) and the
-      reuse one (Decreto 1076 + Res. 1256/21 art. 5) are done. Still to confirm
+- [x] **Leachate (9.4)**: the `agua_lixiviado` program (raw leachate and the
+      osmosis outlet) and the discharge standards (Res. 631/15 arts. 14 and 15)
+      and the reuse one (Decreto 1076 + Res. 1256/21 art. 5) are done. Still to confirm
       with the client the differences in the restrictions file (see
       `implementation-log.md`, 2026-10-11).
 - [ ] Define the set of real profiles. For now only `BC_WQI` (groundwater/

@@ -86,9 +86,9 @@ with a corpus of real PDFs in `tests/fixtures/`.
 
 **Program**: `program_for(source, metadata, group_rules)` classifies the sample
 (by `Referencia Cliente` and file name) e.g. `agua_subterranea`,
-`agua_superficial`, `agua_escorrentia`, `agua_lixiviado` (output of the osmosis
-plant), `agua_colector` or `biogas` (biogas reports from the stacks). The group
-signature is **header + program**, so two tables with the same header but from
+`agua_superficial`, `agua_escorrentia`, `agua_lixiviado` (raw and treated
+leachate), `agua_colector` or `biogas` (biogas reports from the stacks). The
+group signature is **header + program**, so two tables with the same header but from
 different programs **are not mixed** (and the column/profile configuration is per
 program).
 

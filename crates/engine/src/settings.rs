@@ -159,6 +159,7 @@ mod tests {
             ("superficial", "agua_superficial"),
             ("escorrentia", "agua_escorrentia"),
             ("lixiviado", "agua_lixiviado"),
+            ("osmosis", "agua_lixiviado"),
             ("colector", "agua_colector"),
             ("biogas", "biogas"),
         ];
