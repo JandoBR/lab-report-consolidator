@@ -1976,6 +1976,7 @@ export default function App() {
                         orderedColumns={orderedColumns}
                         toggleColumn={toggleColumn}
                         toggleDecimalPoint={toggleDecimalPoint}
+                        setParams={setMatrixParams}
                       />
                     ) : null}
                     <div className="min-h-0 flex-1">

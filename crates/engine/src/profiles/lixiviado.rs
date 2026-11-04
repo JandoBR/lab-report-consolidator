@@ -23,7 +23,7 @@ const DISCHARGE: &str = "vertimiento_art14";
 struct LixiviadoParams {
     #[serde(default = "enabled")]
     reuse: bool,
-    #[serde(default = "enabled")]
+    #[serde(default)]
     discharge: bool,
     #[serde(default = "enabled")]
     analysis: bool,
@@ -37,7 +37,7 @@ impl Default for LixiviadoParams {
     fn default() -> Self {
         Self {
             reuse: true,
-            discharge: true,
+            discharge: false,
             analysis: true,
         }
     }

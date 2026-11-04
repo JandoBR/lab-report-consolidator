@@ -1019,7 +1019,8 @@ mod tests {
             &output,
             &ExtractionSettings::default(),
         );
-        assert_eq!(blocks.len(), 4);
+        // By default: efficiency and reuse; the discharge tables are off.
+        assert_eq!(blocks.len(), 2);
         assert_eq!(
             blocks[0].columns,
             vec!["", "Lixiviado crudo", "Lixiviado tratado", "% remoción"]
@@ -1095,8 +1096,6 @@ mod tests {
         assert!(blocks[1].highlights[0][state_column]);
         // The criteria columns (1076, 1256, RAS, most restrictive) are yellow.
         assert_eq!(blocks[1].limit_columns, vec![1, 2, 3, 4]);
-        // The discharge table has a single criterion column.
-        assert_eq!(blocks[2].limit_columns, vec![1]);
     }
 
     #[test]
@@ -1112,7 +1111,7 @@ mod tests {
 
     #[test]
     fn lixiviado_lists_the_analysis_and_report_parameters() {
-        let (config, output) = test_config("lixiviado", serde_json::Value::Null);
+        let (config, output) = test_config("lixiviado", serde_json::json!({"discharge": true}));
         let blocks = build_profile(
             &leachate_group(),
             &config,

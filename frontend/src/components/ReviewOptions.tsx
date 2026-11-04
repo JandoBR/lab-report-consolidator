@@ -6,6 +6,7 @@ import type {
   TableConfig,
   WqiSummary,
 } from "../lib/types";
+import { asObject } from "../lib/appUtils";
 import { NormLimits } from "./NormLimits";
 import { OutputChoices } from "./OutputChoices";
 import { PanelSection } from "./PanelSection";
@@ -48,6 +49,7 @@ export function ReviewOptions({
   orderedColumns,
   toggleColumn,
   toggleDecimalPoint,
+  setParams,
 }: {
   selection: { kind: "group" | "table"; id: string; label: string; signature: string };
   onClose: () => void;
@@ -88,6 +90,7 @@ export function ReviewOptions({
   orderedColumns: (signature: string) => { key: string; name: string }[];
   toggleColumn: (signature: string, key: string) => void;
   toggleDecimalPoint: (signature: string) => void;
+  setParams: (signature: string, patch: Record<string, unknown>) => void;
 }) {
   const profileName =
     profiles.find((item) => item.id === selectedProfile)?.name ?? selectedProfile;
@@ -112,6 +115,16 @@ export function ReviewOptions({
         ? `${limitNorms.length} columna${limitNorms.length === 1 ? "" : "s"} de límite`
         : `${limitNorms.length} norma${limitNorms.length === 1 ? "" : "s"}`
     : currentNormName;
+  const lixiviadoParams = asObject(
+    (tableConfigs[selection.signature]?.outputs ?? []).find(
+      (output) => output.profile === "lixiviado",
+    )?.params,
+  );
+  const lixiviadoFlag = (key: string, fallback: boolean): boolean =>
+    typeof lixiviadoParams[key] === "boolean"
+      ? (lixiviadoParams[key] as boolean)
+      : fallback;
+
   const formatSummary = (tableConfigs[selection.signature]?.decimal_point ?? false)
     ? "punto decimal (0.5)"
     : "coma decimal (0,5)";
@@ -315,6 +328,40 @@ export function ReviewOptions({
               </>
             )}
           </PanelSection>
+
+          {selectedProfile === "lixiviado" ? (
+            <PanelSection key="lixiviado" title="Lixiviado" summary="tablas del informe">
+              {[
+                ["reuse", "Reúso para riego agrícola"],
+                ["discharge", "Vertimiento al cuerpo de agua"],
+                ["analysis", "Parámetros de análisis y reporte"],
+              ].map(([key, label]) => {
+                const fallback = key !== "discharge";
+                const value = lixiviadoFlag(key, fallback);
+                return (
+                  <label
+                    key={key}
+                    className="flex cursor-pointer items-center gap-2 text-sm text-gray-700"
+                  >
+                    <input
+                      type="checkbox"
+                      className="h-4 w-4 accent-blue-700"
+                      checked={value}
+                      disabled={key === "analysis" && !lixiviadoFlag("discharge", false)}
+                      onChange={() =>
+                        setParams(selection.signature, { [key]: !value })
+                      }
+                    />
+                    {label}
+                  </label>
+                );
+              })}
+              <p className="text-xs text-gray-400">
+                el vertimiento y la lista de análisis están apagados: la 631 no
+                aplica a este caso
+              </p>
+            </PanelSection>
+          ) : null}
 
           {limitsProfile && visibleNorms.length > 0 ? (
             <PanelSection key="normas" title="Normas" summary={normSummary}>

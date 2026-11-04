@@ -1046,3 +1046,11 @@ The same names are used for the sheets of the consolidated Excel file: the tab
 of a group is «Contratado» (subcontracted series), «Matriz de resultados»,
 «Matriz e índices», «Índice ICOMO»…, and with several outputs each sheet takes
 its profile's name instead of the header columns.
+
+## 2026-11-03 — The discharge tables are off by default
+
+The client confirmed that Res. 631 does not apply to this site (the leachate is
+reused, not discharged) and that lead is 5,0 under Decreto 1076. The leachate
+profile now writes only the efficiency and reuse tables by default; the
+discharge table (631 art. 14) and the analysis-and-report list stay available
+from a «Lixiviado» section in the options panel.
