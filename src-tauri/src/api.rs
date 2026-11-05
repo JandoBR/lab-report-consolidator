@@ -4,10 +4,11 @@ use std::sync::Mutex;
 
 use consucaribe_engine::{
     build_profile, consolidate, correct_table, dot_to_comma, group_signature, limit_summary,
-    list_norms, list_profiles, maybe_number, meta_get, program_for, program_of_signature,
+    list_norms, list_profiles, maybe_number, meta_get, program_for_table, program_of_signature,
     supplement_values, tables_by_document, wqi_summary, write_workbook, ExportMode,
     ExtractionSettings, GroupEntry, LimitStatus, ManualEntry, NormInfo, OutputConfig, ProfileBlock,
-    ProfileInfo, SettingsField, Table, TableConfig, TableConfigs, TableGroup, WqiSummary,
+    ProfileInfo, ProfileStatus, SettingsField, Table, TableConfig, TableConfigs, TableGroup,
+    WqiSummary,
 };
 use serde::Serialize;
 use tauri::Emitter;
@@ -206,7 +207,12 @@ fn signature_key(signature: &[String]) -> String {
 }
 
 fn table_signature(table: &Table, settings: &ExtractionSettings) -> Vec<String> {
-    let program = program_for(&table.source, &table.metadata, &settings.group_rules);
+    let program = program_for_table(
+        &table.source,
+        &table.metadata,
+        &table.header,
+        &settings.group_rules,
+    );
     group_signature(&table.header, &program, settings)
 }
 
@@ -614,9 +620,51 @@ fn decimal_point_signatures(configs: &TableConfigs) -> HashSet<&String> {
 /// Recalculates the corrected tables and their groups (when opening or when a
 /// hand-written value changes). It does not change how many tables or rows there
 /// are, only values.
+/// Configuration the engine declares for a program (the same profiles the
+/// interface activates by itself: e.g. `agua_subterranea` → BC/CCME WQI,
+/// `material_particulado` → material particulado).
+fn auto_config(program: &str) -> Option<TableConfig> {
+    let profiles: Vec<ProfileInfo> = list_profiles()
+        .into_iter()
+        .filter(|profile| {
+            profile.status == ProfileStatus::Active
+                && profile.programs.iter().any(|item| item == program)
+        })
+        .collect();
+    if profiles.is_empty() {
+        return None;
+    }
+    Some(TableConfig {
+        outputs: profiles
+            .into_iter()
+            .map(|profile| OutputConfig::new(profile.id.clone(), profile.id))
+            .collect(),
+        // The model workbook stacks the surface-water and runoff indices.
+        compose: program == "agua_superficial" || program == "agua_escorrentia",
+        ..TableConfig::default()
+    })
+}
+
+/// Gives every group without a saved configuration the profiles its program
+/// activates by itself. Without this the backend preview/export would fall back
+/// to `default` while the interface already shows the profile as selected.
+fn add_auto_configs(job: &mut Job) {
+    for group in &job.groups {
+        let signature = signature_key(&group.signature);
+        if job.configs.contains_key(&signature) {
+            continue;
+        }
+        let program = program_of_signature(&group.signature).unwrap_or_default();
+        if let Some(config) = auto_config(&program) {
+            job.configs.insert(signature, config);
+        }
+    }
+}
+
 fn refresh_tables(job: &mut Job) {
     job.tables = corrected_tables(job);
     job.groups = consolidate(&job.tables, &job.settings);
+    add_auto_configs(job);
 }
 
 /// The configuration of a table with the project's hand-written values. Only
@@ -773,6 +821,7 @@ pub async fn apply_settings(
         if reread {
             refresh_tables(job);
         }
+        add_auto_configs(job);
         return Ok(job_result(job_id, job));
     }
 
@@ -821,6 +870,7 @@ pub fn set_visibility(
     if reread {
         refresh_tables(job);
     }
+    add_auto_configs(job);
     job.hidden_rows = hidden_rows_map(hidden_rows);
     // What is unchecked is remembered in the project.
     crate::project::write_selection(&app, &job.project_id, &capture_selection(job))?;
@@ -877,8 +927,13 @@ pub fn get_group(
         .collect();
 
     let signature = signature_key(&group.signature);
+    let program = program_of_signature(&group.signature).unwrap_or_default();
     let config = with_manual(
-        &job.configs.get(&signature).cloned().unwrap_or_default(),
+        &job.configs
+            .get(&signature)
+            .cloned()
+            .or_else(|| auto_config(&program))
+            .unwrap_or_default(),
         &signature,
         &job.manual,
     );
@@ -1574,5 +1629,22 @@ mod tests {
                 "{profile} must receive the hand-written values"
             );
         }
+    }
+
+    #[test]
+    fn auto_config_uses_the_profiles_of_the_program() {
+        let air = auto_config("material_particulado").expect("air profiles");
+        assert_eq!(air.outputs.len(), 1);
+        assert_eq!(air.outputs[0].profile, "material_particulado");
+        assert!(!air.compose);
+
+        let runoff = auto_config("agua_escorrentia").expect("runoff profiles");
+        assert!(runoff.compose);
+        assert!(runoff
+            .outputs
+            .iter()
+            .any(|output| output.profile == "icomo"));
+
+        assert!(auto_config("sin-perfil").is_none());
     }
 }
