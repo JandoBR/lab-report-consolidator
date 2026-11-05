@@ -184,6 +184,15 @@ export async function removeSource(
   return invoke("remove_source", { id, name, settings, configs });
 }
 
+export async function removeSources(
+  id: string,
+  names: string[],
+  settings: SettingsValues,
+  configs: Record<string, TableConfig>,
+): Promise<ProjectView> {
+  return invoke("remove_sources", { id, names, settings, configs });
+}
+
 export async function pickOutputPath(): Promise<string | null> {
   const stamp = new Date().toISOString().slice(0, 10);
   const path = await save({

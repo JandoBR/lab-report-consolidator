@@ -431,10 +431,17 @@ pub fn copy_sources(
 }
 
 pub fn remove_source(app: &tauri::AppHandle, id: &str, name: &str) -> Result<(), String> {
+    remove_sources(app, id, &[name.to_string()])
+}
+
+/// Removes several PDF copies from the project in one pass.
+pub fn remove_sources(app: &tauri::AppHandle, id: &str, names: &[String]) -> Result<(), String> {
     let dir = dir_for(app, id)?;
-    let path = sources_dir(&dir).join(name);
-    if path.is_file() {
-        fs::remove_file(path).map_err(|e| e.to_string())?;
+    for name in names {
+        let path = sources_dir(&dir).join(name);
+        if path.is_file() {
+            fs::remove_file(path).map_err(|e| e.to_string())?;
+        }
     }
     Ok(())
 }

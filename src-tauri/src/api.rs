@@ -1264,6 +1264,22 @@ pub async fn remove_source(
     .await
 }
 
+#[tauri::command]
+pub async fn remove_sources(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, AppState>,
+    id: String,
+    names: Vec<String>,
+    settings: Option<serde_json::Value>,
+    configs: Option<serde_json::Value>,
+) -> Result<ProjectView, String> {
+    open_as_job(app, &state, id, settings, configs, true, move |app, id| {
+        crate::project::remove_sources(app, id, &names)?;
+        crate::project::touch(app, id)
+    })
+    .await
+}
+
 /// Saves the hand-written values of a table in the open project.
 #[tauri::command]
 pub fn set_manual(

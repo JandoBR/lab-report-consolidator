@@ -85,6 +85,7 @@ pub fn run() {
             api::open_project,
             api::add_sources,
             api::remove_source,
+            api::remove_sources,
             api::set_manual,
         ])
         .run(tauri::generate_context!())

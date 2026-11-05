@@ -1095,3 +1095,16 @@ as the missing PDFs are added. The warning can be hidden for the session; a
 small «Faltan N» chip stays in the header, and the list returns when the project
 is reopened. A future annual project type can carry its own list without
 changing this one.
+
+
+## 2026-11-04 — Removing PDFs with confirmation and in bulk
+
+The project's report list now has a checkbox per file, «Seleccionar todos» and a
+single «Quitar seleccionados» action. Removing one or several reports asks for
+confirmation first; the PDF copies are deleted in one backend pass and the
+project is re-read once.
+
+The list is grouped by program (with a count and a checkbox per group) and can
+be filtered by file name. The groups collapse, so a project with dozens of PDFs
+no longer turns step 1 into an endless page; there is also a bounded scroll area
+for an expanded group.

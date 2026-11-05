@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  ChevronDown,
   ChevronRight,
   ChevronsDown,
   ChevronsUp,
   ExternalLink,
   FileText,
+  Search,
   SlidersHorizontal,
   Trash2,
   X,
@@ -175,6 +177,9 @@ export default function App() {
   const [programLabels, setProgramLabels] = useState<Record<string, string>>({});
   const [expectedPrograms, setExpectedPrograms] = useState<string[]>([]);
   const [missingDismissed, setMissingDismissed] = useState(false);
+  const [selectedSources, setSelectedSources] = useState<string[]>([]);
+  const [sourceQuery, setSourceQuery] = useState("");
+  const [expandedSourceGroups, setExpandedSourceGroups] = useState<string[]>([]);
   const [previewOutputIds, setPreviewOutputIds] = useState<Record<string, string>>({});
   const [hiddenRows, setHiddenRows] = useState<Record<string, number[]>>({});
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
@@ -188,6 +193,9 @@ export default function App() {
 
   useEffect(() => {
     setMissingDismissed(false);
+    setSelectedSources([]);
+    setSourceQuery("");
+    setExpandedSourceGroups([]);
   }, [currentProject?.id]);
 
   useEffect(() => {
@@ -517,20 +525,21 @@ export default function App() {
     void refreshProjects();
   }, [refreshProjects]);
 
-  const removeProjectSource = useCallback(
-    async (name: string) => {
-      if (!currentProject) return;
+  const removeProjectSources = useCallback(
+    async (names: string[]) => {
+      if (!currentProject || names.length === 0) return;
       setProjectBusy(true);
       setError(null);
       try {
-        const view = await api.removeSource(
+        const view = await api.removeSources(
           currentProject.id,
-          name,
+          names,
           valuesRef.current,
           tableConfigsRef.current,
         );
         setCurrentProject(view.project);
         setResult(view.result);
+        setSelectedSources([]);
         setViewStates(EMPTY_VIEW_STATES);
         adoptSelection(view.result);
       } catch (err) {
@@ -541,6 +550,35 @@ export default function App() {
     },
     [currentProject],
   );
+
+  const removeProjectSource = useCallback(
+    (name: string) => {
+      if (
+        !window.confirm(
+          `¿Quitar "${name}" del proyecto? Se borra la copia del PDF. El Excel ya generado no se borra.`,
+        )
+      ) {
+        return;
+      }
+      void removeProjectSources([name]);
+    },
+    [removeProjectSources],
+  );
+
+  const removeSelectedSources = useCallback(() => {
+    if (selectedSources.length === 0) return;
+    const count = selectedSources.length;
+    if (
+      !window.confirm(
+        `¿Quitar ${count} ${
+          count === 1 ? "informe" : "informes"
+        } del proyecto? Se borran las copias de los PDF. El Excel ya generado no se borra.`,
+      )
+    ) {
+      return;
+    }
+    void removeProjectSources(selectedSources);
+  }, [selectedSources, removeProjectSources]);
 
   const openSelection = useCallback(
     async (next: Selection) => {
@@ -697,6 +735,54 @@ export default function App() {
     () => new Set(projectSources.map((source) => source.name)),
     [projectSources],
   );
+  const sourcePrograms = useMemo(() => {
+    const programs = new Map<string, string>();
+    for (const group of result?.groups ?? []) {
+      if (!group.program) continue;
+      for (const source of group.sources) {
+        if (!programs.has(source)) programs.set(source, group.program);
+      }
+    }
+    return programs;
+  }, [result]);
+  const sourceGroups = useMemo(() => {
+    const order = [...expectedPrograms];
+    for (const source of projectSources) {
+      const program = sourcePrograms.get(source.name) ?? "sin_clasificar";
+      if (!order.includes(program)) order.push(program);
+    }
+    return order
+      .map((program) => ({
+        program,
+        sources: projectSources.filter(
+          (source) =>
+            (sourcePrograms.get(source.name) ?? "sin_clasificar") === program,
+        ),
+      }))
+      .filter((group) => group.sources.length > 0);
+  }, [projectSources, sourcePrograms, expectedPrograms]);
+  const visibleSourceGroups = useMemo(() => {
+    const query = sourceQuery.trim().toLowerCase();
+    if (!query) return sourceGroups;
+    return sourceGroups
+      .map((group) => ({
+        ...group,
+        sources: group.sources.filter((source) =>
+          source.name.toLowerCase().includes(query),
+        ),
+      }))
+      .filter((group) => group.sources.length > 0);
+  }, [sourceGroups, sourceQuery]);
+  const allSourcesSelected =
+    projectSources.length > 0 &&
+    selectedSources.length === projectSources.length;
+  useEffect(() => {
+    const names = new Set(projectSources.map((source) => source.name));
+    setSelectedSources((current) => {
+      const next = current.filter((name) => names.has(name));
+      return next.length === current.length ? current : next;
+    });
+  }, [projectSources]);
   const tableCountByName = useMemo(
     () =>
       new Map(
@@ -1548,48 +1634,190 @@ export default function App() {
                 />
                 {projectSources.length > 0 ? (
                   <Card className="p-4">
-                    <div className="mb-2 text-sm font-semibold text-gray-500">
-                      Informes en el proyecto ({projectSources.length})
-                    </div>
-                    <ul className="space-y-2">
-                      {projectSources.map((source) => (
-                        <li
-                          key={source.name}
-                          className="flex items-center gap-2 rounded-lg border border-gray-100 bg-white px-3 py-2"
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-sm font-semibold text-gray-500">
+                        Informes en el proyecto ({projectSources.length})
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedSources(
+                              allSourcesSelected
+                                ? []
+                                : projectSources.map((source) => source.name),
+                            )
+                          }
+                          className="text-sm font-medium text-blue-700 hover:underline"
                         >
-                          <FileText className="h-4 w-4 shrink-0 text-red-600" />
-                          <button
-                            type="button"
-                            onClick={() => openSource(source.name)}
-                            title="Abrir PDF"
-                            className="min-w-0 flex-1 truncate text-left text-sm text-gray-700 hover:underline"
-                          >
-                            {source.name}
-                          </button>
-                          {source.note ? (
-                            <span
-                              className="min-w-0 shrink truncate text-xs text-amber-700"
-                              title={source.note}
+                          {allSourcesSelected
+                            ? "Quitar selección"
+                            : "Seleccionar todos"}
+                        </button>
+                        <Button
+                          variant="danger"
+                          className="px-3 py-1.5 text-sm"
+                          onClick={removeSelectedSources}
+                          disabled={selectedSources.length === 0 || projectBusy}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                          Quitar seleccionados ({selectedSources.length})
+                        </Button>
+                      </div>
+                    </div>
+                    <div className="relative mb-2">
+                      <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-gray-400" />
+                      <input
+                        type="search"
+                        value={sourceQuery}
+                        onChange={(event) => setSourceQuery(event.target.value)}
+                        placeholder="Buscar PDF…"
+                        className="w-full rounded-lg border border-gray-300 bg-white py-2 pl-9 pr-3 text-sm text-gray-800 outline-none focus:border-blue-400"
+                      />
+                    </div>
+                    {visibleSourceGroups.length === 0 ? (
+                      <p className="rounded-lg border border-dashed border-gray-200 px-3 py-4 text-sm text-gray-500">
+                        No hay PDFs que coincidan con la búsqueda.
+                      </p>
+                    ) : (
+                      <div className="max-h-[30rem] space-y-2 overflow-y-auto pr-1">
+                        {visibleSourceGroups.map((group) => {
+                          const label =
+                            group.program === "sin_clasificar"
+                              ? "Sin clasificar"
+                              : programLabel(group.program, programLabels);
+                          const open =
+                            sourceQuery.trim() !== "" ||
+                            expandedSourceGroups.includes(group.program);
+                          const allInGroup = group.sources.every((source) =>
+                            selectedSources.includes(source.name),
+                          );
+                          return (
+                            <div
+                              key={group.program}
+                              className="overflow-hidden rounded-lg border border-gray-200"
                             >
-                              {source.note}
-                            </span>
-                          ) : (
-                            <span className="shrink-0 text-xs text-gray-400">
-                              {tableCountByName.get(source.name) ?? 0} tablas
-                            </span>
-                          )}
-                          <button
-                            type="button"
-                            title="Quitar del proyecto"
-                            onClick={() => void removeProjectSource(source.name)}
-                            disabled={projectBusy}
-                            className="shrink-0 rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
+                              <div className="flex items-center gap-2 bg-gray-50 px-3 py-2">
+                                <input
+                                  type="checkbox"
+                                  checked={allInGroup}
+                                  onChange={() =>
+                                    setSelectedSources((current) => {
+                                      const names = group.sources.map(
+                                        (source) => source.name,
+                                      );
+                                      const all = names.every((name) =>
+                                        current.includes(name),
+                                      );
+                                      return all
+                                        ? current.filter(
+                                            (name) => !names.includes(name),
+                                          )
+                                        : [...new Set([...current, ...names])];
+                                    })
+                                  }
+                                  aria-label={`Seleccionar ${label}`}
+                                  className="h-4 w-4 shrink-0 accent-blue-700"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    if (sourceQuery.trim() !== "") return;
+                                    setExpandedSourceGroups((current) =>
+                                      current.includes(group.program)
+                                        ? current.filter(
+                                            (program) =>
+                                              program !== group.program,
+                                          )
+                                        : [...current, group.program],
+                                    );
+                                  }}
+                                  className="flex min-w-0 flex-1 items-center gap-2 text-left"
+                                >
+                                  {open ? (
+                                    <ChevronDown className="h-4 w-4 shrink-0 text-gray-500" />
+                                  ) : (
+                                    <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" />
+                                  )}
+                                  <span className="truncate text-sm font-semibold text-gray-700">
+                                    {label}
+                                  </span>
+                                  <span className="text-xs text-gray-400">
+                                    ({group.sources.length})
+                                  </span>
+                                </button>
+                              </div>
+                              {open ? (
+                                <ul className="space-y-1 border-t border-gray-100 p-2">
+                                  {group.sources.map((source) => (
+                                    <li
+                                      key={source.name}
+                                      className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${
+                                        selectedSources.includes(source.name)
+                                          ? "bg-blue-50"
+                                          : "bg-white"
+                                      }`}
+                                    >
+                                      <input
+                                        type="checkbox"
+                                        checked={selectedSources.includes(
+                                          source.name,
+                                        )}
+                                        onChange={() =>
+                                          setSelectedSources((current) =>
+                                            current.includes(source.name)
+                                              ? current.filter(
+                                                  (name) =>
+                                                    name !== source.name,
+                                                )
+                                              : [...current, source.name],
+                                          )
+                                        }
+                                        aria-label={`Seleccionar ${source.name}`}
+                                        className="h-4 w-4 shrink-0 accent-blue-700"
+                                      />
+                                      <FileText className="h-4 w-4 shrink-0 text-red-600" />
+                                      <button
+                                        type="button"
+                                        onClick={() => openSource(source.name)}
+                                        title="Abrir PDF"
+                                        className="min-w-0 flex-1 truncate text-left text-sm text-gray-700 hover:underline"
+                                      >
+                                        {source.name}
+                                      </button>
+                                      {source.note ? (
+                                        <span
+                                          className="min-w-0 shrink truncate text-xs text-amber-700"
+                                          title={source.note}
+                                        >
+                                          {source.note}
+                                        </span>
+                                      ) : (
+                                        <span className="shrink-0 text-xs text-gray-400">
+                                          {tableCountByName.get(source.name) ?? 0}{" "}
+                                          tablas
+                                        </span>
+                                      )}
+                                      <button
+                                        type="button"
+                                        title="Quitar del proyecto"
+                                        onClick={() =>
+                                          removeProjectSource(source.name)
+                                        }
+                                        disabled={projectBusy}
+                                        className="shrink-0 rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
+                                      >
+                                        <Trash2 className="h-4 w-4" />
+                                      </button>
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : null}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
                   </Card>
                 ) : null}
                 {paths.length > 0 ? (
