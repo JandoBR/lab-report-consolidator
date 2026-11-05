@@ -27,11 +27,19 @@ pub fn default_program_labels() -> BTreeMap<String, String> {
     defaults().labels.clone()
 }
 
+/// Programs every project is expected to contain, used to warn about missing
+/// reports when a project is opened.
+pub fn default_expected_programs() -> Vec<String> {
+    defaults().expected_programs.clone()
+}
+
 #[derive(Deserialize)]
 struct Defaults {
     rules: Vec<GroupRule>,
     #[serde(default)]
     labels: BTreeMap<String, String>,
+    #[serde(default)]
+    expected_programs: Vec<String>,
 }
 
 fn defaults() -> &'static Defaults {
@@ -168,6 +176,17 @@ mod tests {
             ("material particulado", "material_particulado"),
         ];
         assert_eq!(actual, expected);
+    }
+
+    #[test]
+    fn bundled_expected_programs_cover_every_program() {
+        let expected = default_expected_programs();
+        for program in default_program_labels().keys() {
+            assert!(
+                expected.contains(program),
+                "missing expected program {program}"
+            );
+        }
     }
 
     #[test]

@@ -75,9 +75,13 @@ The integration tests run over small **synthetic** PDFs in `tests/fixtures`
   ```json
   {
     "rules": [{ "contains": "superficial", "program": "agua_superficial" }],
-    "labels": { "agua_superficial": "Agua superficial" }
+    "labels": { "agua_superficial": "Agua superficial" },
+    "expected_programs": ["agua_subterranea", "agua_superficial", "agua_lixiviado"]
   }
   ```
+
+  `expected_programs` is the checklist shown when a project is opened: the
+  application lists the programs with no reports yet.
 
   An invalid or unreadable file falls back to the bundled defaults.
 - Program ids and profile ids are stable; only labels are display strings.

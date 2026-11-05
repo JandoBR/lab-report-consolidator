@@ -18,6 +18,7 @@ export async function getSettingsDefaults(): Promise<{
   values: SettingsValues;
   fields: SettingsField[];
   labels: Record<string, string>;
+  expected_programs: string[];
 }> {
   return invoke("settings_defaults");
 }

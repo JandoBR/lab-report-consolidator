@@ -20,5 +20,14 @@
     "agua_colector": "Colector",
     "biogas": "Biogás",
     "material_particulado": "Material particulado"
-  }
+  },
+  "expected_programs": [
+    "agua_subterranea",
+    "agua_superficial",
+    "agua_escorrentia",
+    "agua_lixiviado",
+    "agua_colector",
+    "biogas",
+    "material_particulado"
+  ]
 }

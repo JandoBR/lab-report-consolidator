@@ -7,6 +7,7 @@ import {
   FileText,
   SlidersHorizontal,
   Trash2,
+  X,
 } from "lucide-react";
 import {
   basename,
@@ -172,6 +173,8 @@ export default function App() {
   const [profiles, setProfiles] = useState<ProfileInfo[]>([]);
   const [norms, setNorms] = useState<NormInfo[]>([]);
   const [programLabels, setProgramLabels] = useState<Record<string, string>>({});
+  const [expectedPrograms, setExpectedPrograms] = useState<string[]>([]);
+  const [missingDismissed, setMissingDismissed] = useState(false);
   const [previewOutputIds, setPreviewOutputIds] = useState<Record<string, string>>({});
   const [hiddenRows, setHiddenRows] = useState<Record<string, number[]>>({});
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
@@ -184,12 +187,17 @@ export default function App() {
   }, [scale]);
 
   useEffect(() => {
+    setMissingDismissed(false);
+  }, [currentProject?.id]);
+
+  useEffect(() => {
     const saved = loadSettings();
     api
       .getSettingsDefaults()
       .then((data) => {
         setFields(data.fields);
         setProgramLabels(data.labels ?? {});
+        setExpectedPrograms(data.expected_programs ?? []);
         const savedValues: Record<string, unknown> = { ...(saved.values ?? {}) };
         // The program rules are data (`rules.json`), not a preference: the
         // current ones always win over whatever an older run saved.
@@ -607,6 +615,14 @@ export default function App() {
       (result?.groups ?? []).filter((group) => showAll || group.is_result),
     [result, showAll],
   );
+  const missingPrograms = useMemo(() => {
+    const present = new Set(
+      (result?.groups ?? [])
+        .map((group) => group.program)
+        .filter((program): program is string => Boolean(program)),
+    );
+    return expectedPrograms.filter((program) => !present.has(program));
+  }, [result, expectedPrograms]);
 
   // When new groups appear, the profiles the engine declares for each group's
   // program activate by themselves (e.g. biogas → biogas profile). If the
@@ -1455,9 +1471,21 @@ export default function App() {
     <div className="flex h-full flex-col overflow-hidden">
       <header className="flex items-center justify-between gap-4 border-b border-gray-200 bg-white px-6 py-4">
         <div className="min-w-0">
-          <h1 className="truncate text-xl font-bold text-gray-900">
-            {currentProject.name}
-          </h1>
+          <div className="flex items-center gap-2">
+            <h1 className="truncate text-xl font-bold text-gray-900">
+              {currentProject.name}
+            </h1>
+            {missingDismissed && missingPrograms.length > 0 ? (
+              <button
+                type="button"
+                onClick={() => setMissingDismissed(false)}
+                className="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-900 hover:bg-amber-200"
+                title="Ver los informes que faltan"
+              >
+                Faltan {missingPrograms.length}
+              </button>
+            ) : null}
+          </div>
           <p className="truncate text-sm text-gray-500">Consucaribe · {currentProject.output}</p>
         </div>
         <div className="flex shrink-0 items-center gap-3">
@@ -1485,6 +1513,27 @@ export default function App() {
       {error ? (
         <div className="border-b border-red-200 bg-red-50 px-6 py-3 text-red-800">
           {error}
+        </div>
+      ) : null}
+
+      {result && missingPrograms.length > 0 && !missingDismissed ? (
+        <div className="flex items-start justify-between gap-4 border-b border-amber-200 bg-amber-50 px-6 py-3 text-sm text-amber-900">
+          <div>
+            <span className="font-semibold">No hay informes cargados de:</span>{" "}
+            {missingPrograms
+              .map((program) => programLabel(program, programLabels))
+              .join(", ")}
+            .
+          </div>
+          <button
+            type="button"
+            onClick={() => setMissingDismissed(true)}
+            className="shrink-0 rounded p-1 text-amber-700 hover:bg-amber-100"
+            title="Ocultar por ahora"
+            aria-label="Ocultar por ahora"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       ) : null}
 

@@ -15,9 +15,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use consucaribe_engine::{
-    default_group_rules, default_program_labels, extract_raw_cancellable, header_signature,
-    merge_by_signature, process_raw, EngineError, ExtractionSettings, GroupRule, ManualEntry,
-    Table,
+    default_expected_programs, default_group_rules, default_program_labels,
+    extract_raw_cancellable, header_signature, merge_by_signature, process_raw, EngineError,
+    ExtractionSettings, GroupRule, ManualEntry, Table,
 };
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -157,6 +157,20 @@ pub fn app_program_labels(app: &tauri::AppHandle) -> BTreeMap<String, String> {
         .get("labels")
         .cloned()
         .and_then(|labels| serde_json::from_value(labels).ok())
+        .unwrap_or(bundled)
+}
+
+/// Active expected-program list: `expected_programs` from the site
+/// `rules.json`, otherwise the bundled defaults.
+pub fn app_expected_programs(app: &tauri::AppHandle) -> Vec<String> {
+    let bundled = default_expected_programs();
+    let Some(value) = rules_value(app) else {
+        return bundled;
+    };
+    value
+        .get("expected_programs")
+        .cloned()
+        .and_then(|programs| serde_json::from_value(programs).ok())
         .unwrap_or(bundled)
 }
 

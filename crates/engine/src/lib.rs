@@ -28,5 +28,6 @@ pub use profiles::{
     WqiParams, WqiSummary, DEFAULT_NORM,
 };
 pub use settings::{
-    default_group_rules, default_program_labels, ExtractionSettings, GroupRule, SettingsField,
+    default_expected_programs, default_group_rules, default_program_labels, ExtractionSettings,
+    GroupRule, SettingsField,
 };

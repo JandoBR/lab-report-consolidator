@@ -54,6 +54,7 @@ pub struct SettingsDefaults {
     pub values: ExtractionSettings,
     pub fields: Vec<SettingsField>,
     pub labels: std::collections::BTreeMap<String, String>,
+    pub expected_programs: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -754,6 +755,7 @@ pub fn settings_defaults(app: tauri::AppHandle) -> SettingsDefaults {
         values,
         fields: ExtractionSettings::describe(),
         labels: crate::project::app_program_labels(&app),
+        expected_programs: crate::project::app_expected_programs(&app),
     }
 }
 

@@ -1084,3 +1084,14 @@ category. The automatic profiles are also registered in the backend job (and
 `get_group` uses them as a fallback), so the preview and the Excel export do not
 stay on the previous configuration when the interface has already selected the
 profile.
+
+
+## 2026-11-04 — Missing reports when a project is opened
+
+The project screen now shows the programs that have no reports yet. The list is
+fixed per report type (`expected_programs` in `rules.json`; all quarterly
+projects share it for now), and the warning uses the site labels. It disappears
+as the missing PDFs are added. The warning can be hidden for the session; a
+small «Faltan N» chip stays in the header, and the list returns when the project
+is reopened. A future annual project type can carry its own list without
+changing this one.
