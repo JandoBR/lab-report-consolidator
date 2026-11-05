@@ -43,15 +43,38 @@ pub fn canonical_header(header: &[String]) -> Option<Vec<String>> {
 /// `Referencia Cliente` and in the file name. Returns `""` if no rule matches
 /// (in which case the group is not split by program).
 pub fn program_for(source: &str, metadata: &[(String, String)], rules: &[GroupRule]) -> String {
+    program_for_table(source, metadata, &[], rules)
+}
+
+/// Same as [`program_for`], but also looks at the table header and at the
+/// table caption (`_tabla`). Some reports have no `Referencia Cliente` and a
+/// generic file name, so the table itself is the only way to classify them.
+pub fn program_for_table(
+    source: &str,
+    metadata: &[(String, String)],
+    header: &[String],
+    rules: &[GroupRule],
+) -> String {
     if rules.is_empty() {
         return String::new();
     }
-    let referencia = metadata
-        .iter()
-        .find(|(key, _)| key == "Referencia Cliente")
-        .map(|(_, value)| value.as_str())
-        .unwrap_or("");
-    let haystack = normalize_text(&format!("{referencia} {source}"), true);
+    let mut parts = vec![source.to_string()];
+    for (key, value) in metadata {
+        if key == "Referencia Cliente" || key == "_tabla" {
+            parts.push(value.clone());
+        }
+    }
+    if !header.is_empty() {
+        parts.push(
+            header
+                .iter()
+                .filter(|cell| !cell.trim().is_empty())
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(" "),
+        );
+    }
+    let haystack = normalize_text(&parts.join(" "), true);
     for rule in rules {
         let needle = normalize_text(&rule.contains, true);
         if !needle.is_empty() && haystack.contains(&needle) {
@@ -94,7 +117,12 @@ pub fn consolidate(tables: &[Table], settings: &ExtractionSettings) -> Vec<Table
 
     for (position, table) in tables.iter().enumerate() {
         let key = if settings.merge_same_headers {
-            let program = program_for(&table.source, &table.metadata, &settings.group_rules);
+            let program = program_for_table(
+                &table.source,
+                &table.metadata,
+                &table.header,
+                &settings.group_rules,
+            );
             group_signature(&table.header, &program, settings)
         } else {
             vec![format!("#{position}")]
@@ -155,7 +183,12 @@ pub fn merge_by_signature(tables: &[Table], settings: &ExtractionSettings) -> Ve
     let mut index: HashMap<Vec<String>, usize> = HashMap::new();
 
     for table in tables {
-        let program = program_for(&table.source, &table.metadata, &settings.group_rules);
+        let program = program_for_table(
+            &table.source,
+            &table.metadata,
+            &table.header,
+            &settings.group_rules,
+        );
         let key = group_signature(&table.header, &program, settings);
         match index.get(&key) {
             Some(&position) => {

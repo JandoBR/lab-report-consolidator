@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use regex::Regex;
 use rust_xlsxwriter::{Color, Format, FormatAlign, Workbook, Worksheet};
 
-use crate::consolidate::{group_signature, program_for};
+use crate::consolidate::{group_signature, program_for_table};
 use crate::error::EngineError;
 use crate::flatten::tables_by_document;
 use crate::models::{meta_get, signature_key, Table, TableGroup};
@@ -138,6 +138,7 @@ fn profile_title(profile: &str) -> &'static str {
         "ica" => "Índice ICA",
         "biogas" => "Biogás",
         "lixiviado" => "Eficiencia de lixiviado",
+        "material_particulado" => "Material particulado (ICA IDEAM)",
         _ => "",
     }
 }
@@ -771,7 +772,12 @@ fn build_workbook_file(
             let mut total = 0usize;
             let mut columns = 1usize;
             for table in &doc_tables {
-                let program = program_for(&table.source, &table.metadata, &settings.group_rules);
+                let program = program_for_table(
+                    &table.source,
+                    &table.metadata,
+                    &table.header,
+                    &settings.group_rules,
+                );
                 let sig = signature_key(&group_signature(&table.header, &program, settings));
                 let config = configs.get(&sig).unwrap_or(&default_config);
                 columns = columns.max(columns_count(

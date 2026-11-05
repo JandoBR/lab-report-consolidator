@@ -80,6 +80,7 @@ const GROUP_TITLES: Record<string, string> = {
   ica: "Índice ICA",
   biogas: "Biogás",
   lixiviado: "Eficiencia de lixiviado",
+  material_particulado: "Material particulado (ICA IDEAM)",
 };
 
 const INDEX_PROFILES = new Set(["icomo", "icosus", "ica", "bc_wqi", "ccme_wqi"]);

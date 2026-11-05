@@ -11,9 +11,11 @@ legal-limit checks used in Colombian environmental reporting.
 
 - Extracts results tables from PDF lab reports — deterministic, no LLM.
 - Groups tables by monitoring program (groundwater, surface water, runoff,
-  leachate, collectors, biogas), keyed by **header + program**.
-- Computes water-quality indices (BC WQI, CCME WQI, ICOMO, ICOSUS, ICA) and the
-  biogas greenhouse-gas calculation.
+  leachate, collectors, biogas, particulate matter), keyed by **header +
+  program**.
+- Computes water-quality indices (BC WQI, CCME WQI, ICOMO, ICOSUS, ICA), the
+  air-quality index of PM10/PM2.5 (Res. 2254) and the biogas greenhouse-gas
+  calculation.
 - Checks values against the applicable norms (Decreto 1076, Res. 631/2015,
   Res. 1256/2021), with per-site overridable limits.
 - Exports to Excel: one sheet per file or per table type, with provenance
@@ -54,10 +56,11 @@ The integration tests run over small **synthetic** PDFs in `tests/fixtures`
 2. The engine applies the extraction settings and merges tables that continue
    across pages of the same document.
 3. Tables are grouped by **header + program**; the program is classified from
-   the client reference or the file name with ordered keyword rules (first match
-   wins, so order matters).
+   the client reference, the file name, the table header and the table caption
+   with ordered keyword rules (first match wins, so order matters).
 4. A **profile** turns a group into one or more sheets: plain list, pivot
-   matrix, water-quality indices, or the biogas emissions block.
+   matrix, water-quality indices, the PM10/PM2.5 air index, or the biogas
+   emissions block.
 5. The workbook is written with provenance and, optionally, numeric cells.
 
 ![Reviewing an extracted table, with its source file and page](docs/review.png)

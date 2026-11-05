@@ -1,3 +1,4 @@
+mod air;
 pub mod consolidate;
 pub mod error;
 pub mod excel;
@@ -9,7 +10,7 @@ pub mod settings;
 
 pub use consolidate::{
     canonical_header, consolidate, group_signature, merge_by_signature, program_for,
-    program_of_signature,
+    program_for_table, program_of_signature,
 };
 pub use error::EngineError;
 pub use excel::{dot_to_comma, maybe_number, write_workbook, ExportMode};

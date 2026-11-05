@@ -84,13 +84,14 @@ with a corpus of real PDFs in `tests/fixtures/`.
    without merging two different programs).
 4. `consolidate` groups all the tables by **signature**.
 
-**Program**: `program_for(source, metadata, group_rules)` classifies the sample
-(by `Referencia Cliente` and file name) e.g. `agua_subterranea`,
-`agua_superficial`, `agua_escorrentia`, `agua_lixiviado` (raw and treated
-leachate), `agua_colector` or `biogas` (biogas reports from the stacks). The
-group signature is **header + program**, so two tables with the same header but from
-different programs **are not mixed** (and the column/profile configuration is per
-program).
+**Program**: `program_for_table(source, metadata, header, group_rules)`
+classifies the sample by `Referencia Cliente`, file name, table header and table
+caption (`_tabla`): `agua_subterranea`, `agua_superficial`,
+`agua_escorrentia`, `agua_lixiviado` (raw and treated leachate), `agua_colector`,
+`biogas` (biogas reports from the stacks) or `material_particulado` (PM10/PM2.5
+air reports). The group signature is **header + program**, so two tables with
+the same header but from different programs **are not mixed** (and the
+column/profile configuration is per program).
 
 ## 6. Consolidation profiles
 
@@ -102,6 +103,9 @@ Registry in `engine::profiles`, split into modules by responsibility:
 - `limits.rs`: quality standards and the limit machinery.
 - `wqi.rs`: the BC WQI and CCME WQI indices.
 - `indices.rs`: the ICOMO, ICOSUS and ICA indices.
+- `material_particulado.rs`: the PM10/PM2.5 air report and its ICA.
+- `air.rs` (outside `profiles`): joins the daily PM10/PM2.5 tables of an air
+  report and computes the ICA with the Res. 2254 cut points.
 
 - `ProfileInfo` + `ProfileStatus` (active/archived).
 - Each profile is a native Rust function (`ProfileDef.imp: NativeFn`).
@@ -120,6 +124,7 @@ Current profiles:
 | `icosus` | Índice ICOSUS | Self-contained report: the matrix + suspended solids pollution (Ramírez & Viña): TSS, the index and its classification. One value per sample. |
 | `ica` | Índice ICA (IDEAM) | Self-contained report: the matrix + water quality in surface streams (IDEAM): DO, TSS, COD, EC and pH sub-indices, the index and its classification. One value per sample. |
 | `biogas` | Biogás: matriz y emisiones GEI | Biogas report: the table by monitoring point (stack) in the rows and, when it carries mass concentrations (mg/m³), the GHG emissions calculation (`CARGA = gas × caudal / 1e6` in Kg/h → Kg/d → Ton/year; `GEI = CO2(Ton/year) + 28 × CH4(Ton/year)`), with a TOTAL row. The table in % only writes the matrix. |
+| `material_particulado` | Material particulado (ICA IDEAM) | Air report: PM10 and PM2.5 daily by station, the ICA calculated from each concentration (Res. 2254 de 2017), and the summary of compliance and categories. |
 
 All the reports (`bc_wqi`, `ccme_wqi`, `icomo`, `icosus`, `ica`) are
 **self-contained**: they carry the parameter matrix up front. When **composing**

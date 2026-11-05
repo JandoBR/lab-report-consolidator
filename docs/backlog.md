@@ -128,10 +128,11 @@ Missing:
       biogas. The indices already carry the matrix, so the pivot is not checked
       separately. (Assumptions to be confirmed: the wells do not carry
       ICOMO/ICOSUS and the collector only the matrix.)
-- [ ] **Classify the program by name and by signature** (hybrid, 2026-10-18):
-      `program_for` only looks at `Referencia Cliente` and the file name, so a
-      biogas report without the word «biogás» is not classified. The table
-      signature (the biogas columns) could work as a fallback.
+- [x] **Classify the program by name and by signature** (hybrid, 2026-10-18):
+      `program_for_table` now also looks at the table header and the caption
+      above it (`_tabla`), not only at `Referencia Cliente` and the file name.
+      The first air-quality report is classified as `material_particulado`
+      without renaming the file.
 - [ ] **Program rules editor** in the settings: today the rules
       (`group_rules`) are built in (pozo → agua_subterranea; superficial →
       agua_superficial; escorrentia → agua_escorrentia; lixiviado →

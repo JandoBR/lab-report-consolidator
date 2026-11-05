@@ -6,7 +6,11 @@
     { "contains": "lixiviado", "program": "agua_lixiviado" },
     { "contains": "osmosis", "program": "agua_lixiviado" },
     { "contains": "colector", "program": "agua_colector" },
-    { "contains": "biogas", "program": "biogas" }
+    { "contains": "biogas", "program": "biogas" },
+    { "contains": "pm10", "program": "material_particulado" },
+    { "contains": "pm2.5", "program": "material_particulado" },
+    { "contains": "estacion 1", "program": "material_particulado" },
+    { "contains": "material particulado", "program": "material_particulado" }
   ],
   "labels": {
     "agua_subterranea": "Agua subterránea",
@@ -14,6 +18,7 @@
     "agua_escorrentia": "Agua de escorrentía",
     "agua_lixiviado": "Lixiviado",
     "agua_colector": "Colector",
-    "biogas": "Biogás"
+    "biogas": "Biogás",
+    "material_particulado": "Material particulado"
   }
 }

@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
-use pdfsink_rs::{PdfDocument, TableSettings, TableStrategy};
+use pdfsink_rs::{BBox, PdfDocument, TableSettings, TableStrategy};
 use regex::Regex;
 
 use crate::error::EngineError;
@@ -15,6 +15,8 @@ const RUNNING_HEADER_MIN_PAGES: usize = 3;
 pub struct RawTable {
     pub page: usize,
     pub rows: Vec<Vec<String>>,
+    /// Caption printed above the table (`Tabla 11. Resultados diarios – PM10`).
+    pub caption: Option<String>,
 }
 
 /// All the raw tables of a document.
@@ -249,15 +251,15 @@ fn fingerprint(rows: &[Vec<String>]) -> Vec<Vec<String>> {
 }
 
 fn drop_running_headers(
-    tables: Vec<(usize, Vec<Vec<String>>)>,
+    tables: Vec<(usize, Vec<Vec<String>>, Option<String>)>,
     page_count: usize,
     settings: &ExtractionSettings,
-) -> Vec<(usize, Vec<Vec<String>>)> {
+) -> Vec<(usize, Vec<Vec<String>>, Option<String>)> {
     if !settings.detect_running_headers || page_count < RUNNING_HEADER_MIN_PAGES {
         return tables;
     }
     let mut counts: Vec<(Vec<Vec<String>>, usize)> = Vec::new();
-    for (_, rows) in &tables {
+    for (_, rows, _) in &tables {
         let fp = fingerprint(rows);
         if let Some(entry) = counts.iter_mut().find(|(k, _)| k == &fp) {
             entry.1 += 1;
@@ -268,7 +270,7 @@ fn drop_running_headers(
     let threshold = settings.running_header_min_pages.max(page_count / 2 + 1);
     tables
         .into_iter()
-        .filter(|(_, rows)| {
+        .filter(|(_, rows, _)| {
             let fp = fingerprint(rows);
             let count = counts
                 .iter()
@@ -305,6 +307,27 @@ pub fn is_result_table(header: &[String]) -> bool {
     RESULT_PATTERNS
         .iter()
         .any(|pattern| joined.contains(pattern))
+}
+
+/// Caption immediately above a table (`Tabla 11. …`). The table captions are
+/// the only text that says whether a table is PM10, PM2.5 or an ICA, so they
+/// are kept as `_tabla` metadata.
+fn caption_above(page: &pdfsink_rs::Page, bbox: BBox) -> Option<String> {
+    let top = bbox.top - 2.0;
+    let bottom = (top - 120.0).max(page.bbox.top);
+    if bottom >= top {
+        return None;
+    }
+    let text = page
+        .extract_text_in_bbox(BBox::new(bbox.x0, bottom, bbox.x1, top))
+        .ok()?;
+    let pattern = Regex::new(r"(?i)^\s*tabla\s+\d+").unwrap();
+    text.lines()
+        .map(str::trim)
+        .filter(|line| pattern.is_match(line))
+        .last()
+        .map(collapse)
+        .filter(|line| !line.is_empty())
 }
 
 fn strategy_for(value: &str) -> TableStrategy {
@@ -347,8 +370,9 @@ pub fn extract_raw_cancellable(
             horizontal_strategy: strategy.clone(),
             ..Default::default()
         };
-        for table in page.extract_tables(table_settings).unwrap_or_default() {
+        for table in page.find_tables(table_settings.clone()).unwrap_or_default() {
             let rows: Vec<Vec<String>> = table
+                .extract(&page, &table_settings.text_options)
                 .iter()
                 .map(|row| {
                     row.iter()
@@ -359,6 +383,7 @@ pub fn extract_raw_cancellable(
             tables.push(RawTable {
                 page: page.page_number,
                 rows: rectangular(&rows),
+                caption: caption_above(&page, table.bbox),
             });
         }
     }
@@ -497,8 +522,20 @@ fn add_field_measurements(tables: &mut [Table], text: &str) {
 }
 
 /// Applies the processing settings to the raw tables of a document.
+/// A daily PM or ICA table is a result table even though its header only says
+/// `Fecha / Estación 1…`.
+fn caption_is_result(caption: Option<&str>) -> bool {
+    let Some(caption) = caption else {
+        return false;
+    };
+    let caption = normalize_text(caption, true);
+    caption.contains("resultados diarios")
+        || caption.contains("indices de calidad de aire")
+        || caption.contains("indice de calidad de aire")
+}
+
 pub fn process_raw(document: &RawDocument, settings: &ExtractionSettings) -> Vec<Table> {
-    let mut kept: Vec<(usize, Vec<Vec<String>>)> = Vec::new();
+    let mut kept: Vec<(usize, Vec<Vec<String>>, Option<String>)> = Vec::new();
     for table in &document.tables {
         let rows = if settings.drop_empty_rows_cols {
             drop_empty(&table.rows)
@@ -515,13 +552,13 @@ pub fn process_raw(document: &RawDocument, settings: &ExtractionSettings) -> Vec
         if width < settings.min_cols {
             continue;
         }
-        kept.push((table.page, rows));
+        kept.push((table.page, rows, table.caption.clone()));
     }
 
     let kept = drop_running_headers(kept, document.page_count, settings);
 
     let mut result = Vec::new();
-    for (index, (page, rows)) in kept.iter().enumerate() {
+    for (index, (page, rows, caption)) in kept.iter().enumerate() {
         let header_idx = detect_header_row(rows, settings.header_scan_limit);
         let mut header: Vec<String> = rows[header_idx].iter().map(|c| collapse(c)).collect();
         let width = header.len();
@@ -556,6 +593,9 @@ pub fn process_raw(document: &RawDocument, settings: &ExtractionSettings) -> Vec
         }
 
         let mut metadata = split_metadata(&rows[..metadata_end]);
+        if let Some(caption) = caption {
+            metadata.push(("_tabla".to_string(), caption.clone()));
+        }
 
         let mut data: Vec<Vec<String>> = Vec::new();
         // The units row that follows a multi-line header (e.g. `mg/m3` under
@@ -644,15 +684,17 @@ pub fn process_raw(document: &RawDocument, settings: &ExtractionSettings) -> Vec
             source: document.source.clone(),
             page: *page,
             pages_end: *page,
-            is_result: is_result_table(&final_header),
+            is_result: is_result_table(&final_header) || caption_is_result(caption.as_deref()),
             header: final_header,
             rows: final_rows,
             metadata,
-            title: format!("Tabla {} (pág. {})", index + 1, page),
+            title: caption
+                .clone()
+                .unwrap_or_else(|| format!("Tabla {} (pág. {})", index + 1, page)),
         });
     }
     add_field_measurements(&mut result, &document.text);
-    result
+    crate::air::combine_air_report(result)
 }
 
 pub fn extract_document(

@@ -79,6 +79,7 @@ fn programs_with_the_same_header_stay_apart() {
         ("collector-01.pdf", "agua_colector"),
         ("leachate-01.pdf", "agua_lixiviado"),
         ("biogas-01.pdf", "biogas"),
+        ("air-01.pdf", "material_particulado"),
     ] {
         let tables = extract(file, &settings);
         let groups = consolidate(&tables, &settings);
@@ -440,4 +441,45 @@ fn multi_row_header_keeps_the_first_column() {
         .expect("mg/m3 table");
     assert_eq!(mass.header[0], "Fuentes");
     assert!(mass.metadata.is_empty(), "no spurious metadata");
+}
+
+#[test]
+fn air_report_joins_pm10_and_pm25_and_calculates_the_ica() {
+    let settings = ExtractionSettings::default();
+    let tables = extract("air-01.pdf", &settings);
+    assert_eq!(tables.len(), 1);
+    assert_eq!(
+        tables[0].header,
+        vec![
+            "Fecha",
+            "PM10 · Punto A",
+            "PM10 · Punto B",
+            "PM10 · Punto C",
+            "PM2.5 · Punto A",
+            "PM2.5 · Punto B",
+            "PM2.5 · Punto C",
+        ]
+    );
+    let groups = consolidate(&tables, &settings);
+    assert_eq!(groups.len(), 1);
+    assert_eq!(
+        program_of_signature(&groups[0].signature).as_deref(),
+        Some("material_particulado")
+    );
+    let output = OutputConfig::new("material_particulado", "material_particulado");
+    let blocks = build_profile(&groups[0], &TableConfig::default(), &output, &settings);
+    assert_eq!(blocks.len(), 5);
+    let ica = blocks
+        .iter()
+        .find(|block| block.title.as_deref() == Some("ICA PM10 — índice de calidad del aire"))
+        .unwrap();
+    // 30,00 µg/m³ → ICA 27,78; 26,00 → 24,07.
+    assert_eq!(ica.rows[0][1], "27,78");
+    assert_eq!(ica.rows[0][3], "24,07");
+    // 6,00 µg/m³ of PM2.5 → ICA 25,00.
+    let ica25 = blocks
+        .iter()
+        .find(|block| block.title.as_deref() == Some("ICA PM2.5 — índice de calidad del aire"))
+        .unwrap();
+    assert_eq!(ica25.rows[0][1], "25");
 }

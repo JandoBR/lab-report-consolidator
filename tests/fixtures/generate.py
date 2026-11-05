@@ -133,6 +133,37 @@ def extra(path, sample_code, client_ref):
     )
 
 
+
+
+def air(path):
+    """Air report: two daily tables whose captions say PM10 and PM2.5."""
+    styles = getSampleStyleSheet()
+    pm10 = [
+        ["Fecha", "Estación 1. Punto A", "Estación 2. Punto B", "Estación 3. Punto C"],
+        ["12/03/2026", "30,00", "40,00", "26,00"],
+        ["13/03/2026", "25,00", "47,00", "44,00"],
+    ]
+    pm25 = [
+        ["Fecha", "Estación 1. Punto A", "Estación 2. Punto B", "Estación 3. Punto C"],
+        ["12/03/2026", "6,00", "4,00", "5,00"],
+        ["13/03/2026", "4,00", "5,00", "4,00"],
+    ]
+    doc = SimpleDocTemplate(path, pagesize=A4)
+    doc.build(
+        [
+            Paragraph("INFORME TÉCNICO DE ESTUDIO DE CALIDAD DE AIRE", styles["Heading2"]),
+            Spacer(1, 6),
+            Paragraph("Tabla 11. Resultados diarios – PM10", styles["Normal"]),
+            Spacer(1, 4),
+            grid(pm10),
+            Spacer(1, 18),
+            Paragraph("Tabla 15. Resultados diarios – PM2.5", styles["Normal"]),
+            Spacer(1, 4),
+            grid(pm25),
+        ]
+    )
+
+
 def main():
     lab("tests/fixtures/lab-01.pdf", "1001", "pozo 1", LAB_ROWS)
     extra("tests/fixtures/lab-01-extra.pdf", "1001", "pozo 1")
@@ -144,6 +175,7 @@ def main():
     lab("tests/fixtures/pozo-split-01.pdf", "6001", "pozo 6", LAB_ROWS, pages=2)
     biogas("tests/fixtures/biogas-01.pdf", BIOGAS_HEAD, BIOGAS_ROWS)
     sections("tests/fixtures/sections-01.pdf")
+    air("tests/fixtures/air-01.pdf")
 
 
 if __name__ == "__main__":

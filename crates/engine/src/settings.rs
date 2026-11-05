@@ -162,6 +162,10 @@ mod tests {
             ("osmosis", "agua_lixiviado"),
             ("colector", "agua_colector"),
             ("biogas", "biogas"),
+            ("pm10", "material_particulado"),
+            ("pm2.5", "material_particulado"),
+            ("estacion 1", "material_particulado"),
+            ("material particulado", "material_particulado"),
         ];
         assert_eq!(actual, expected);
     }
@@ -176,6 +180,7 @@ mod tests {
             "agua_lixiviado",
             "agua_colector",
             "biogas",
+            "material_particulado",
         ] {
             assert!(labels.contains_key(program), "missing label for {program}");
         }

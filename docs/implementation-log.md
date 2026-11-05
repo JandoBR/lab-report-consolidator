@@ -1065,3 +1065,22 @@ rules get the mirrored rule (`lixiviado`), and the program label drops the
 «(osmosis inversa)» suffix because the group holds both ends of the treatment.
 With both reports in the same group, the efficiency table fills its two columns
 and computes the removal.
+
+
+## 2026-11-04 — Material particulado and the air ICA
+
+The client delivered the first air-quality report (PM10/PM2.5, March 2026).
+It has no `Referencia Cliente` and its file name says nothing about air, so the
+classification now also reads the table header and the caption above the table
+(`_tabla`, e.g. «Tabla 11. Resultados diarios – PM10»). The captions tell the
+four tables apart even when they share the `Fecha / Estación 1…` header.
+
+The four tables are joined into one `material_particulado` table (date, PM10 by
+station, PM2.5 by station); the report's own ICA tables are not copied because
+the profile recalculates the index from the concentrations with the Res. 2254
+cut points. The profile writes, on one sheet, the PM10 and PM2.5 daily matrices,
+the two ICA matrices and a summary of maximum, average, norm compliance and
+category. The automatic profiles are also registered in the backend job (and
+`get_group` uses them as a fallback), so the preview and the Excel export do not
+stay on the previous configuration when the interface has already selected the
+profile.

@@ -23,6 +23,7 @@ mod biogas;
 mod indices;
 mod limits;
 mod lixiviado;
+mod material_particulado;
 mod pivot;
 mod wqi;
 
@@ -35,6 +36,7 @@ pub use wqi::{wqi_summary, WqiSummary};
 
 use indices::{ica_profile, icomo_profile, icosus_profile};
 use lixiviado::lixiviado_profile;
+use material_particulado::material_particulado_profile;
 use pivot::{apply_row_renames, normalized_renames, pivot_profile};
 use wqi::{bc_wqi_profile, ccme_wqi_profile};
 
@@ -652,6 +654,16 @@ pub fn registry() -> &'static [ProfileDef] {
                     &["agua_escorrentia"],
                 ),
                 imp: ica_profile,
+            },
+            ProfileDef {
+                info: info(
+                    "material_particulado",
+                    "Material particulado (ICA IDEAM)",
+                    "PM10 y PM2.5 diarios por estación, el índice de calidad del aire (Res. 2254 de 2017) calculado desde las concentraciones y el resumen de cumplimiento y categorías.",
+                    ProfileStatus::Active,
+                    &["material_particulado"],
+                ),
+                imp: material_particulado_profile,
             },
             ProfileDef {
                 info: info(
@@ -2398,6 +2410,10 @@ mod tests {
                 .unwrap_or_default()
         };
         assert_eq!(programs("biogas"), vec!["biogas"]);
+        assert_eq!(
+            programs("material_particulado"),
+            vec!["material_particulado"]
+        );
         assert_eq!(programs("bc_wqi"), vec!["agua_subterranea"]);
         assert_eq!(programs("ccme_wqi"), vec!["agua_subterranea"]);
         assert!(programs("icomo").contains(&"agua_superficial".to_string()));
