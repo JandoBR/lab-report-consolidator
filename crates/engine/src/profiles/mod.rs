@@ -1064,6 +1064,16 @@ mod tests {
             reuse.rows[0],
             vec!["DBO5", "50", "", "", "50", "50", "CUMPLE", ""]
         );
+        // Without sodium, calcium and magnesium the RAS row still appears,
+        // with the criterion and the reason why it has no value.
+        let ras = reuse.rows.last().expect("the RAS row");
+        assert_eq!(ras[0], "RAS");
+        assert_eq!(ras[5], "");
+        assert_eq!(ras[6], "");
+        assert_eq!(
+            ras[7],
+            "Sin dato: falta sodio, calcio o magnesio en el efluente"
+        );
     }
 
     #[test]

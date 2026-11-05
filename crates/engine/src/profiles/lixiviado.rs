@@ -17,6 +17,8 @@ use crate::models::normalize_text;
 const REUSE_1076: &str = "agricola";
 const REUSE_1256: &str = "reuso_1256";
 const DISCHARGE: &str = "vertimiento_art14";
+/// Criterion b of the guide: sodium adsorption ratio below 20.
+const RAS_CRITERION: &str = "< 20";
 
 /// Options of the profile. The three tables are written by default.
 #[derive(Debug, Clone, serde::Deserialize)]
@@ -242,24 +244,31 @@ fn compliance(
     }
 
     if reuse {
-        if let Some((value, criterion, state, note)) = ras(matrix, treated, units) {
-            let mut cells = vec!["RAS".to_string()];
-            cells.extend(sets.iter().map(|_| String::new()));
-            cells.push(criterion.clone());
-            if show_best {
-                cells.push(criterion);
-            }
-            let mut flags = vec![false; columns.len()];
-            if state == "NO CUMPLE" {
-                flags[value_column] = true;
-                flags[state_column] = true;
-            }
-            cells.push(value);
-            cells.push(state);
-            cells.push(note);
-            rows.push(cells);
-            marks.push(flags);
+        let (value, criterion, state, note) = ras(matrix, treated, units).unwrap_or_else(|| {
+            (
+                String::new(),
+                RAS_CRITERION.to_string(),
+                String::new(),
+                "Sin dato: falta sodio, calcio o magnesio en el efluente".to_string(),
+            )
+        });
+        let fails = state == "NO CUMPLE";
+        let mut cells = vec!["RAS".to_string()];
+        cells.extend(sets.iter().map(|_| String::new()));
+        cells.push(criterion.clone());
+        if show_best {
+            cells.push(criterion);
         }
+        cells.push(value);
+        cells.push(state);
+        cells.push(note);
+        let mut flags = vec![false; columns.len()];
+        if fails {
+            flags[value_column] = true;
+            flags[state_column] = true;
+        }
+        rows.push(cells);
+        marks.push(flags);
     }
 
     let mut result = block(title, columns, rows);
@@ -292,7 +301,7 @@ fn ras(
     let complies = value < 20.0;
     Some((
         fmt(value),
-        "< 20".to_string(),
+        RAS_CRITERION.to_string(),
         if complies { "CUMPLE" } else { "NO CUMPLE" }.to_string(),
         if complies {
             String::new()
