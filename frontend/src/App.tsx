@@ -84,6 +84,7 @@ const GROUP_TITLES: Record<string, string> = {
   biogas: "Biogás",
   lixiviado: "Eficiencia de lixiviado",
   material_particulado: "Material particulado (ICA IDEAM)",
+  estabilidad: "Estabilidad",
 };
 
 const INDEX_PROFILES = new Set(["icomo", "icosus", "ica", "bc_wqi", "ccme_wqi"]);
@@ -165,7 +166,7 @@ export default function App() {
   const { selection, preview } = viewStates[view];
   const [exportMode, setExportMode] = useState<ExportMode>("por_archivo");
   const [exportSeparate, setExportSeparate] = useState(false);
-  const [savedPath, setSavedPath] = useState<string | null>(null);
+  const [savedFiles, setSavedFiles] = useState<string[]>([]);
   const [scale, setScale] = useState(() => loadScale());
   const [hiddenTables, setHiddenTables] = useState<string[]>([]);
   const [hiddenGroups, setHiddenGroups] = useState<string[]>([]);
@@ -178,6 +179,7 @@ export default function App() {
   const [expectedPrograms, setExpectedPrograms] = useState<string[]>([]);
   const [missingDismissed, setMissingDismissed] = useState(false);
   const [selectedSources, setSelectedSources] = useState<string[]>([]);
+  const [dismissedSourceNotes, setDismissedSourceNotes] = useState<string[]>([]);
   const [sourceQuery, setSourceQuery] = useState("");
   const [expandedSourceGroups, setExpandedSourceGroups] = useState<string[]>([]);
   const [previewOutputIds, setPreviewOutputIds] = useState<Record<string, string>>({});
@@ -194,6 +196,7 @@ export default function App() {
   useEffect(() => {
     setMissingDismissed(false);
     setSelectedSources([]);
+    setDismissedSourceNotes([]);
     setSourceQuery("");
     setExpandedSourceGroups([]);
   }, [currentProject?.id]);
@@ -266,6 +269,7 @@ export default function App() {
     setPaths((current) => {
       const merged = [...current];
       for (const path of incoming) {
+        if (!/\.(pdf|xlsx)$/i.test(path)) continue;
         if (!merged.includes(path)) merged.push(path);
       }
       return merged;
@@ -276,7 +280,11 @@ export default function App() {
     let unlisten = () => {};
     api
       .onFileDrop({
-        onDrop: (dropped) => addPaths(dropped),
+        onDrop: (dropped) =>
+          void api
+            .expandPaths(dropped)
+            .then(addPaths)
+            .catch((err: unknown) => setError(String(err))),
         onDrag: setDragging,
       })
       .then((fn) => {
@@ -555,7 +563,7 @@ export default function App() {
     (name: string) => {
       if (
         !window.confirm(
-          `¿Quitar "${name}" del proyecto? Se borra la copia del PDF. El Excel ya generado no se borra.`,
+          `¿Quitar "${name}" del proyecto? Se borra la copia del archivo. El Excel ya generado no se borra.`,
         )
       ) {
         return;
@@ -572,7 +580,7 @@ export default function App() {
       !window.confirm(
         `¿Quitar ${count} ${
           count === 1 ? "informe" : "informes"
-        } del proyecto? Se borran las copias de los PDF. El Excel ya generado no se borra.`,
+        } del proyecto? Se borran las copias de los archivos. El Excel ya generado no se borra.`,
       )
     ) {
       return;
@@ -630,14 +638,14 @@ export default function App() {
         );
         await api.exportAll(result.job_id, "por_archivo", perFilePath);
         await api.exportAll(result.job_id, "por_tipo", consolidatedPath);
-        setSavedPath(`${perFilePath}  +  ${consolidatedPath}`);
+        setSavedFiles([perFilePath, consolidatedPath]);
       } else {
         const path = await api.exportAll(
           result.job_id,
           exportMode,
           currentProject.output,
         );
-        setSavedPath(path);
+        setSavedFiles([path]);
       }
     } catch (err) {
       setError(String(err));
@@ -779,6 +787,10 @@ export default function App() {
   useEffect(() => {
     const names = new Set(projectSources.map((source) => source.name));
     setSelectedSources((current) => {
+      const next = current.filter((name) => names.has(name));
+      return next.length === current.length ? current : next;
+    });
+    setDismissedSourceNotes((current) => {
       const next = current.filter((name) => names.has(name));
       return next.length === current.length ? current : next;
     });
@@ -1597,8 +1609,17 @@ export default function App() {
       </header>
 
       {error ? (
-        <div className="border-b border-red-200 bg-red-50 px-6 py-3 text-red-800">
-          {error}
+        <div className="flex items-start justify-between gap-4 border-b border-red-200 bg-red-50 px-6 py-3 text-red-800">
+          <div>{error}</div>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            className="shrink-0 rounded p-1 text-red-700 hover:bg-red-100"
+            title="Cerrar aviso"
+            aria-label="Cerrar aviso"
+          >
+            <X className="h-4 w-4" />
+          </button>
         </div>
       ) : null}
 
@@ -1671,13 +1692,13 @@ export default function App() {
                         type="search"
                         value={sourceQuery}
                         onChange={(event) => setSourceQuery(event.target.value)}
-                        placeholder="Buscar PDF…"
+                        placeholder="Buscar informe…"
                         className="w-full rounded-lg border border-gray-300 bg-white py-2 pl-9 pr-3 text-sm text-gray-800 outline-none focus:border-blue-400"
                       />
                     </div>
                     {visibleSourceGroups.length === 0 ? (
                       <p className="rounded-lg border border-dashed border-gray-200 px-3 py-4 text-sm text-gray-500">
-                        No hay PDFs que coincidan con la búsqueda.
+                        No hay informes que coincidan con la búsqueda.
                       </p>
                     ) : (
                       <div className="max-h-[30rem] space-y-2 overflow-y-auto pr-1">
@@ -1780,17 +1801,34 @@ export default function App() {
                                       <button
                                         type="button"
                                         onClick={() => openSource(source.name)}
-                                        title="Abrir PDF"
+                                        title="Abrir archivo"
                                         className="min-w-0 flex-1 truncate text-left text-sm text-gray-700 hover:underline"
                                       >
                                         {source.name}
                                       </button>
-                                      {source.note ? (
-                                        <span
-                                          className="min-w-0 shrink truncate text-xs text-amber-700"
-                                          title={source.note}
-                                        >
-                                          {source.note}
+                                      {source.note &&
+                                      !dismissedSourceNotes.includes(source.name) ? (
+                                        <span className="flex min-w-0 shrink items-center gap-1 rounded bg-amber-50 px-1.5 py-0.5 text-xs text-amber-800">
+                                          <span
+                                            className="min-w-0 truncate"
+                                            title={source.note}
+                                          >
+                                            {source.note}
+                                          </span>
+                                          <button
+                                            type="button"
+                                            onClick={() =>
+                                              setDismissedSourceNotes((current) => [
+                                                ...current,
+                                                source.name,
+                                              ])
+                                            }
+                                            className="shrink-0 rounded p-0.5 text-amber-700 hover:bg-amber-100"
+                                            title="Ocultar aviso"
+                                            aria-label="Ocultar aviso"
+                                          >
+                                            <X className="h-3 w-3" />
+                                          </button>
                                         </span>
                                       ) : (
                                         <span className="shrink-0 text-xs text-gray-400">
@@ -2420,8 +2458,38 @@ export default function App() {
               >
                 Exportar a Excel
               </Button>
-              {savedPath ? (
-                <p className="text-green-700">Guardado en: {savedPath}</p>
+              {savedFiles.length > 0 ? (
+                <div className="space-y-2 text-green-700">
+                  <p>Guardado en:</p>
+                  {savedFiles.map((file) => (
+                    <div key={file} className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        className="min-w-0 truncate text-left underline hover:text-green-900"
+                        title="Mostrar en la carpeta"
+                        onClick={() =>
+                          void api
+                            .revealExported(file)
+                            .catch((err: unknown) => setError(String(err)))
+                        }
+                      >
+                        {file}
+                      </button>
+                      <Button
+                        variant="secondary"
+                        className="shrink-0"
+                        onClick={() =>
+                          void api
+                            .openExported(file)
+                            .catch((err: unknown) => setError(String(err)))
+                        }
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                        Abrir Excel
+                      </Button>
+                    </div>
+                  ))}
+                </div>
               ) : null}
             </div>
           ) : null}

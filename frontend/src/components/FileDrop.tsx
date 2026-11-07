@@ -19,7 +19,7 @@ export function FileDrop({
       <Upload className="h-16 w-16 text-blue-700" />
       <div>
         <p className="text-3xl font-semibold text-gray-800">
-          Arrastra aquí los archivos PDF
+          Arrastra aquí tus archivos
         </p>
         <p className="mt-2 text-lg text-gray-500">o búscalos en tu computador</p>
       </div>

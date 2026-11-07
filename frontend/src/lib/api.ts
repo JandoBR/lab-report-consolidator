@@ -80,13 +80,25 @@ export async function openSource(jobId: string, name: string): Promise<void> {
   await invoke("open_source", { jobId, name });
 }
 
+export async function openExported(path: string): Promise<void> {
+  await invoke("open_exported", { path });
+}
+
+export async function revealExported(path: string): Promise<void> {
+  await invoke("reveal_exported", { path });
+}
+
 export async function pickPdfFiles(): Promise<string[]> {
   const result = await open({
     multiple: true,
-    filters: [{ name: "PDF", extensions: ["pdf"] }],
+    filters: [{ name: "Informes", extensions: ["pdf", "xlsx"] }],
   });
   if (!result) return [];
   return Array.isArray(result) ? result : [result];
+}
+
+export async function expandPaths(paths: string[]): Promise<string[]> {
+  return invoke<string[]>("expand_paths", { paths });
 }
 
 export async function onFileDrop(handlers: {
@@ -102,9 +114,7 @@ export async function onFileDrop(handlers: {
       handlers.onDrag?.(false);
     } else if (type === "drop") {
       handlers.onDrag?.(false);
-      handlers.onDrop(
-        event.payload.paths.filter((p) => p.toLowerCase().endsWith(".pdf")),
-      );
+      handlers.onDrop(event.payload.paths);
     }
   });
   return unlisten;

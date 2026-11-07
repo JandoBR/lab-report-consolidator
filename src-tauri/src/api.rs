@@ -1475,6 +1475,94 @@ fn launch_path(path: &str) -> Result<(), String> {
         .map_err(|e| format!("No se pudo abrir el archivo: {e}"))
 }
 
+fn collect_sources(path: &std::path::Path, out: &mut Vec<String>, depth: usize) {
+    if path.is_dir() {
+        if depth > 8 {
+            return;
+        }
+        let Ok(entries) = std::fs::read_dir(path) else {
+            return;
+        };
+        let mut children: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+        children.sort();
+        for child in children {
+            let hidden = child
+                .file_name()
+                .map(|n| {
+                    n.to_string_lossy().starts_with('.') || n.to_string_lossy().starts_with("~$")
+                })
+                .unwrap_or(false);
+            if !hidden {
+                collect_sources(&child, out, depth + 1);
+            }
+        }
+    } else if path
+        .extension()
+        .map(|ext| ext.eq_ignore_ascii_case("pdf") || ext.eq_ignore_ascii_case("xlsx"))
+        .unwrap_or(false)
+    {
+        out.push(path.to_string_lossy().to_string());
+    }
+}
+
+/// Expands folders into the PDF and `.xlsx` files they contain (recursively).
+/// Plain files pass through unchanged.
+#[tauri::command]
+pub fn expand_paths(paths: Vec<String>) -> Vec<String> {
+    let mut out = Vec::new();
+    for path in paths {
+        collect_sources(std::path::Path::new(&path), &mut out, 0);
+    }
+    out
+}
+
+/// Opens an exported file with the default application.
+#[tauri::command]
+pub fn open_exported(path: String) -> Result<(), String> {
+    launch_path(&path)
+}
+
+/// Shows the folder of an exported file in the file manager (selecting the
+/// file where the platform supports it).
+#[tauri::command]
+pub fn reveal_exported(path: String) -> Result<(), String> {
+    let file = PathBuf::from(&path);
+    if !file.exists() {
+        return Err("El archivo ya no está disponible".to_string());
+    }
+
+    #[cfg(target_os = "windows")]
+    let spawned = std::process::Command::new("explorer")
+        .arg(format!("/select,{path}"))
+        .spawn();
+
+    #[cfg(target_os = "macos")]
+    let spawned = std::process::Command::new("open")
+        .args(["-R", &path])
+        .spawn();
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let spawned = {
+        let dir = file
+            .parent()
+            .map(|p| p.to_string_lossy().to_string())
+            .unwrap_or_else(|| ".".to_string());
+        std::process::Command::new("xdg-open")
+            .arg(&dir)
+            .env_remove("NIXOS_XDG_OPEN_USE_PORTAL")
+            .spawn()
+            .or_else(|_| {
+                std::process::Command::new("gio")
+                    .args(["open", &dir])
+                    .spawn()
+            })
+    };
+
+    spawned
+        .map(|_| ())
+        .map_err(|e| format!("No se pudo abrir la carpeta: {e}"))
+}
+
 /// Opens the source PDF by its name with the system default application. The
 /// file is the copy saved in the project, so the frontend does not know the
 /// path; we resolve it from the job's sources.
@@ -1499,7 +1587,7 @@ pub fn open_source(
             })
             .cloned()
     };
-    let path = path.ok_or_else(|| "No se encontró el PDF de origen".to_string())?;
+    let path = path.ok_or_else(|| "No se encontró el archivo de origen".to_string())?;
     launch_path(&path)
 }
 
