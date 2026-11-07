@@ -77,7 +77,9 @@ with a corpus of real PDFs in `tests/fixtures/`.
 
 ## 5. Extraction and grouping
 
-1. `pdfsink-rs` reads the tables of each page (`extract_raw`).
+1. `pdfsink-rs` reads the tables of each PDF page (`extract_raw`); the
+   stability `.xlsx` annexes take a separate path (`stability.rs`, with
+   `calamine`) that flattens the mesh and piezometer sheets into one table.
 2. `process_raw` applies the settings (minimums, repeated headers, etc.).
 3. `merge_by_signature` merges, within a document, the tables that share a
    signature (**header + program**; e.g. a table split across several pages,
@@ -88,8 +90,8 @@ with a corpus of real PDFs in `tests/fixtures/`.
 classifies the sample by `Referencia Cliente`, file name, table header and table
 caption (`_tabla`): `agua_subterranea`, `agua_superficial`,
 `agua_escorrentia`, `agua_lixiviado` (raw and treated leachate), `agua_colector`,
-`biogas` (biogas reports from the stacks) or `material_particulado` (PM10/PM2.5
-air reports). The group signature is **header + program**, so two tables with
+`biogas` (biogas reports from the stacks), `material_particulado` (PM10/PM2.5
+air reports) or `estabilidad` (stability `.xlsx` annexes). The group signature is **header + program**, so two tables with
 the same header but from different programs **are not mixed** (and the
 column/profile configuration is per program).
 
@@ -104,6 +106,8 @@ Registry in `engine::profiles`, split into modules by responsibility:
 - `wqi.rs`: the BC WQI and CCME WQI indices.
 - `indices.rs`: the ICOMO, ICOSUS and ICA indices.
 - `material_particulado.rs`: the PM10/PM2.5 air report and its ICA.
+- `estabilidad.rs`: the topographic mesh against the baseline, the monthly
+  maximum weekly difference and the piezometer readings.
 - `air.rs` (outside `profiles`): joins the daily PM10/PM2.5 tables of an air
   report and computes the ICA with the Res. 2254 cut points.
 
@@ -125,6 +129,7 @@ Current profiles:
 | `ica` | Índice ICA (IDEAM) | Self-contained report: the matrix + water quality in surface streams (IDEAM): DO, TSS, COD, EC and pH sub-indices, the index and its classification. One value per sample. |
 | `biogas` | Biogás: matriz y emisiones GEI | Biogas report: the table by monitoring point (stack) in the rows and, when it carries mass concentrations (mg/m³), the GHG emissions calculation (`CARGA = gas × caudal / 1e6` in Kg/h → Kg/d → Ton/year; `GEI = CO2(Ton/year) + 28 × CH4(Ton/year)`), with a TOTAL row. The table in % only writes the matrix. |
 | `material_particulado` | Material particulado (ICA IDEAM) | Air report: PM10 and PM2.5 daily by station, the ICA calculated from each concentration (Res. 2254 de 2017), and the summary of compliance and categories. |
+| `estabilidad` | Estabilidad de la masa de residuos | Stability annex: the mesh points against the baseline, the maximum weekly difference per month (3A–3C) and the piezometer readings. Tables 5–7 stay pending until the previous quarter and the inclinometers are available. |
 
 All the reports (`bc_wqi`, `ccme_wqi`, `icomo`, `icosus`, `ica`) are
 **self-contained**: they carry the parameter matrix up front. When **composing**

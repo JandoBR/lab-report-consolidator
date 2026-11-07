@@ -174,6 +174,7 @@ mod tests {
             ("pm2.5", "material_particulado"),
             ("estacion 1", "material_particulado"),
             ("material particulado", "material_particulado"),
+            ("estabilidad", "estabilidad"),
         ];
         assert_eq!(actual, expected);
     }
@@ -200,6 +201,7 @@ mod tests {
             "agua_colector",
             "biogas",
             "material_particulado",
+            "estabilidad",
         ] {
             assert!(labels.contains_key(program), "missing label for {program}");
         }

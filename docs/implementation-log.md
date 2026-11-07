@@ -1108,3 +1108,20 @@ The list is grouped by program (with a count and a checkbox per group) and can
 be filtered by file name. The groups collapse, so a project with dozens of PDFs
 no longer turns step 1 into an endless page; there is also a bounded scroll area
 for an expanded group.
+
+A source note such as «No se encontraron tablas» has its own dismiss button, and
+the top error banner can be closed too. The source note returns when the project
+is reopened; the file itself stays in the project.
+
+
+## 2026-11-05 — Stability annexes
+
+The project can now ingest the stability `.xlsx` annexes as well as the PDFs.
+`calamine` reads the topographic-mesh and piezometer sheets and flattens them
+into one `estabilidad` table, so the same project/list/export machinery applies.
+The profile calculates the first and last reading against the baseline, the
+maximum weekly difference for each month (tables 3A–3C) and the piezometer
+readings (table 4). Points are compared by their row in the mesh grid, not by
+their name, because the names change with the `B`/`'` convention. Tables 5–7
+remain pending: the previous-quarter readings and the inclinometers are not in
+the workbook. A difference above 20 mm marks the point red.

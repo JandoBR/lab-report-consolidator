@@ -8,6 +8,8 @@ rust-version = "1.77"
 [dependencies]
 pdfsink-rs = "0.2"
 rust_xlsxwriter = "0.99"
+calamine = { version = "0.30.1", features = ["dates"] }
+chrono = "0.4"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 regex = "1"
@@ -15,4 +17,3 @@ thiserror = "2"
 unicode-normalization = "0.1"
 
 [dev-dependencies]
-calamine = "0.30.1"

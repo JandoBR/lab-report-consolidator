@@ -16,8 +16,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use consucaribe_engine::{
     default_expected_programs, default_group_rules, default_program_labels,
-    extract_raw_cancellable, header_signature, merge_by_signature, process_raw, EngineError,
-    ExtractionSettings, GroupRule, ManualEntry, Table,
+    extract_raw_cancellable, extract_stability, header_signature, merge_by_signature, process_raw,
+    EngineError, ExtractionSettings, GroupRule, ManualEntry, Table,
 };
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -58,7 +58,7 @@ pub struct Selection {
 pub struct Opened {
     pub meta: ProjectMeta,
     pub data: ProjectData,
-    /// Paths of the PDF copies.
+    /// Paths of the project's source copies.
     pub paths: Vec<String>,
     pub manual: ManualStore,
     pub selection: Selection,
@@ -68,7 +68,7 @@ pub struct Opened {
 struct SourceEntry {
     name: String,
     hash: String,
-    /// Why the PDF could not be read (if it failed). It is remembered so it is
+    /// Why the file could not be read (if it failed). It is remembered so it is
     /// not retried on every open nor blocks the project.
     #[serde(default)]
     error: Option<String>,
@@ -96,7 +96,8 @@ pub struct ProjectData {
 ///
 /// v5: the tables include the field measurements (DO, conductivity, pH) that the
 /// report carries as text.
-const CACHE_VERSION: u32 = 6;
+/// v7: the stability `.xlsx` annexes are part of the ingestion.
+const CACHE_VERSION: u32 = 7;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct Cache {
@@ -361,7 +362,13 @@ pub fn delete(app: &tauri::AppHandle, id: &str) -> Result<(), String> {
     fs::remove_dir_all(dir).map_err(|e| e.to_string())
 }
 
-/// Names of the project's PDF copies (sorted).
+fn is_source_file(path: &Path) -> bool {
+    path.extension()
+        .map(|ext| ext.eq_ignore_ascii_case("pdf") || ext.eq_ignore_ascii_case("xlsx"))
+        .unwrap_or(false)
+}
+
+/// Names of the project's source copies (PDF and stability `.xlsx`, sorted).
 fn source_names(dir: &Path) -> Result<Vec<String>, String> {
     let sources = sources_dir(dir);
     if !sources.is_dir() {
@@ -371,11 +378,7 @@ fn source_names(dir: &Path) -> Result<Vec<String>, String> {
         .map_err(|e| e.to_string())?
         .filter_map(|entry| {
             let path = entry.ok()?.path();
-            let is_pdf = path
-                .extension()
-                .map(|ext| ext.eq_ignore_ascii_case("pdf"))
-                .unwrap_or(false);
-            if is_pdf {
+            if is_source_file(&path) {
                 path.file_name().map(|n| n.to_string_lossy().to_string())
             } else {
                 None
@@ -386,7 +389,7 @@ fn source_names(dir: &Path) -> Result<Vec<String>, String> {
     Ok(names)
 }
 
-/// Does the list of sources on disk match the one in the cache? If a PDF was
+/// Does the list of sources on disk match the one in the cache? If a source was
 /// added or removed (even if a re-extraction failed), it has to be rebuilt.
 fn sources_match(dir: &Path, cache: &Cache) -> bool {
     let disk = match source_names(dir) {
@@ -398,7 +401,7 @@ fn sources_match(dir: &Path, cache: &Cache) -> bool {
     disk == cached
 }
 
-/// Paths of the project's PDF copies (sorted).
+/// Paths of the project's source copies (sorted).
 pub fn source_paths(app: &tauri::AppHandle, id: &str) -> Result<Vec<String>, String> {
     let dir = dir_for(app, id)?;
     let sources = sources_dir(&dir);
@@ -408,7 +411,7 @@ pub fn source_paths(app: &tauri::AppHandle, id: &str) -> Result<Vec<String>, Str
         .collect())
 }
 
-/// Copies the given PDFs into `sources/` (the same name replaces).
+/// Copies the given source files into `sources/` (the same name replaces).
 pub fn copy_sources(
     app: &tauri::AppHandle,
     id: &str,
@@ -602,6 +605,21 @@ fn extract_source(
     settings: &ExtractionSettings,
     cancel: &AtomicBool,
 ) -> Result<Result<Vec<Table>, String>, String> {
+    let is_xlsx = path
+        .extension()
+        .map(|ext| ext.eq_ignore_ascii_case("xlsx"))
+        .unwrap_or(false);
+    if is_xlsx {
+        let outcome =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| extract_stability(path)));
+        return match outcome {
+            Ok(Ok(tables)) => Ok(Ok(merge_by_signature(&tables, settings))),
+            Ok(Err(error)) => Ok(Err(error.to_string())),
+            Err(_) => Ok(Err(
+                "el archivo está dañado o no es un Excel válido".to_string()
+            )),
+        };
+    }
     let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
         extract_raw_cancellable(path, &settings.table_strategy, cancel)
     }));
@@ -637,11 +655,7 @@ fn rebuild_dir(
     if sources.is_dir() {
         for entry in fs::read_dir(&sources).map_err(|e| e.to_string())? {
             let path = entry.map_err(|e| e.to_string())?.path();
-            let is_pdf = path
-                .extension()
-                .map(|ext| ext.eq_ignore_ascii_case("pdf"))
-                .unwrap_or(false);
-            if !is_pdf {
+            if !is_source_file(&path) {
                 continue;
             }
             let name = path
@@ -770,6 +784,31 @@ mod tests {
             "a multi-table report must keep them all (got {})",
             tables.len()
         );
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn rebuild_reads_a_stability_xlsx() {
+        let dir =
+            std::env::temp_dir().join(format!("consucaribe-stability-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(sources_dir(&dir)).unwrap();
+        fs::copy(
+            muestras("stability-01.xlsx"),
+            sources_dir(&dir).join("stability.xlsx"),
+        )
+        .unwrap();
+
+        let settings = ExtractionSettings::default();
+        let cancel = AtomicBool::new(false);
+        let tables = rebuild_dir(&dir, &settings, &cancel, &|_, _, _| {})
+            .unwrap()
+            .tables;
+        assert_eq!(tables.len(), 1);
+        assert_eq!(tables[0].header[0], "Tipo");
+        assert!(tables[0].rows.iter().any(|row| row[0] == "Malla"));
+        assert!(tables[0].rows.iter().any(|row| row[0] == "Piezómetro"));
 
         let _ = fs::remove_dir_all(&dir);
     }

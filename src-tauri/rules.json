@@ -10,7 +10,8 @@
     { "contains": "pm10", "program": "material_particulado" },
     { "contains": "pm2.5", "program": "material_particulado" },
     { "contains": "estacion 1", "program": "material_particulado" },
-    { "contains": "material particulado", "program": "material_particulado" }
+    { "contains": "material particulado", "program": "material_particulado" },
+    { "contains": "estabilidad", "program": "estabilidad" }
   ],
   "labels": {
     "agua_subterranea": "Agua subterránea",
@@ -19,7 +20,8 @@
     "agua_lixiviado": "Lixiviado",
     "agua_colector": "Colector",
     "biogas": "Biogás",
-    "material_particulado": "Material particulado"
+    "material_particulado": "Material particulado",
+    "estabilidad": "Estabilidad"
   },
   "expected_programs": [
     "agua_subterranea",
@@ -28,6 +30,7 @@
     "agua_lixiviado",
     "agua_colector",
     "biogas",
-    "material_particulado"
+    "material_particulado",
+    "estabilidad"
   ]
 }

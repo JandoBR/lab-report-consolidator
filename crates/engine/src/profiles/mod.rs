@@ -20,6 +20,7 @@ use crate::models::{meta_get, normalize_text, TableGroup};
 use crate::settings::ExtractionSettings;
 
 mod biogas;
+mod estabilidad;
 mod indices;
 mod limits;
 mod lixiviado;
@@ -34,6 +35,7 @@ pub use limits::{
 pub use pivot::{correct_table, supplement_values};
 pub use wqi::{wqi_summary, WqiSummary};
 
+use estabilidad::estabilidad_profile;
 use indices::{ica_profile, icomo_profile, icosus_profile};
 use lixiviado::lixiviado_profile;
 use material_particulado::material_particulado_profile;
@@ -664,6 +666,16 @@ pub fn registry() -> &'static [ProfileDef] {
                     &["material_particulado"],
                 ),
                 imp: material_particulado_profile,
+            },
+            ProfileDef {
+                info: info(
+                    "estabilidad",
+                    "Estabilidad de la masa de residuos",
+                    "Malla topográfica contra la línea base, diferencia semanal máxima por mes (3A–3C) y lecturas de piezómetros. Las tablas 5–7 quedan pendientes hasta tener el trimestre anterior y los inclinómetros.",
+                    ProfileStatus::Active,
+                    &["estabilidad"],
+                ),
+                imp: estabilidad_profile,
             },
             ProfileDef {
                 info: info(
@@ -2414,6 +2426,7 @@ mod tests {
             programs("material_particulado"),
             vec!["material_particulado"]
         );
+        assert_eq!(programs("estabilidad"), vec!["estabilidad"]);
         assert_eq!(programs("bc_wqi"), vec!["agua_subterranea"]);
         assert_eq!(programs("ccme_wqi"), vec!["agua_subterranea"]);
         assert!(programs("icomo").contains(&"agua_superficial".to_string()));

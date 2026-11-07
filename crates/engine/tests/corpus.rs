@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use calamine::{open_workbook_auto, DataType, Reader};
 use consucaribe_engine::{
-    build_profile, consolidate, extract_document, is_result_table, maybe_number,
+    build_profile, consolidate, extract_document, extract_stability, is_result_table, maybe_number,
     merge_by_signature, program_of_signature, signature_key, write_workbook, ExportMode,
     ExtractionSettings, OutputConfig, Table, TableConfig, TableConfigs, TableGroup,
 };
@@ -482,4 +482,62 @@ fn air_report_joins_pm10_and_pm25_and_calculates_the_ica() {
         .find(|block| block.title.as_deref() == Some("ICA PM2.5 — índice de calidad del aire"))
         .unwrap();
     assert_eq!(ica25.rows[0][1], "25");
+}
+
+#[test]
+fn stability_annex_calculates_the_mesh_and_piezometers() {
+    let settings = ExtractionSettings::default();
+    let tables = extract_stability(&fixture("stability-01.xlsx")).unwrap();
+    assert_eq!(tables.len(), 1);
+    let groups = consolidate(&tables, &settings);
+    assert_eq!(groups.len(), 1);
+    assert_eq!(
+        program_of_signature(&groups[0].signature).as_deref(),
+        Some("estabilidad")
+    );
+    let output = OutputConfig::new("estabilidad", "estabilidad");
+    let blocks = build_profile(&groups[0], &TableConfig::default(), &output, &settings);
+    let table2 = blocks
+        .iter()
+        .find(|block| {
+            block
+                .title
+                .as_deref()
+                .is_some_and(|title| title.starts_with("Tabla 2"))
+        })
+        .expect("table 2");
+    let point = table2
+        .rows
+        .iter()
+        .find(|row| row[0] == "M # 1")
+        .expect("point 1");
+    assert_eq!(point[6], "Sí");
+    assert!(blocks.iter().any(|block| {
+        block
+            .title
+            .as_deref()
+            .is_some_and(|title| title.starts_with("Tabla 3A"))
+    }));
+    assert!(blocks.iter().any(|block| {
+        block
+            .title
+            .as_deref()
+            .is_some_and(|title| title.starts_with("Tabla 3B"))
+    }));
+    let table4 = blocks
+        .iter()
+        .find(|block| {
+            block
+                .title
+                .as_deref()
+                .is_some_and(|title| title.starts_with("Tabla 4"))
+        })
+        .expect("table 4");
+    assert_eq!(table4.rows[0], vec!["PZ-1", "44,4", "1,43", "1,59"]);
+    assert!(blocks.iter().any(|block| {
+        block
+            .title
+            .as_deref()
+            .is_some_and(|title| title == "Pendientes y notas")
+    }));
 }

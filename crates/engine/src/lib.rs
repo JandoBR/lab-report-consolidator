@@ -7,6 +7,7 @@ pub mod flatten;
 pub mod models;
 pub mod profiles;
 pub mod settings;
+mod stability;
 
 pub use consolidate::{
     canonical_header, consolidate, group_signature, merge_by_signature, program_for,
@@ -31,3 +32,4 @@ pub use settings::{
     default_expected_programs, default_group_rules, default_program_labels, ExtractionSettings,
     GroupRule, SettingsField,
 };
+pub use stability::extract_stability;

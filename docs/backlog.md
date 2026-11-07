@@ -112,6 +112,10 @@ Missing:
       and the reuse one (Decreto 1076 + Res. 1256/21 art. 5) are done. Still to confirm
       with the client the differences in the restrictions file (see
       `implementation-log.md`, 2026-10-11).
+- [x] **Stability (9.5)**: the `.xlsx` stability annexes are ingested as the
+      `estabilidad` program. Tables 1, 2, 3A–3C and 4 are calculated; tables 5–7
+      stay pending until the previous quarter and the inclinometers arrive.
+      Points are compared by their row in the mesh, not by name.
 - [ ] Define the set of real profiles. For now only `BC_WQI` (groundwater/
       laboratory), the leachate pivot and the **biogas** one
       (`biogas`). For the rest (9.1.A,

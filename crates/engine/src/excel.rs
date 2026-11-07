@@ -139,6 +139,7 @@ fn profile_title(profile: &str) -> &'static str {
         "biogas" => "Biogás",
         "lixiviado" => "Eficiencia de lixiviado",
         "material_particulado" => "Material particulado (ICA IDEAM)",
+        "estabilidad" => "Estabilidad",
         _ => "",
     }
 }

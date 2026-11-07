@@ -9,13 +9,14 @@ legal-limit checks used in Colombian environmental reporting.
 
 ## What it does
 
-- Extracts results tables from PDF lab reports — deterministic, no LLM.
+- Extracts results tables from PDF lab reports and the stability `.xlsx`
+  annexes — deterministic, no LLM.
 - Groups tables by monitoring program (groundwater, surface water, runoff,
-  leachate, collectors, biogas, particulate matter), keyed by **header +
-  program**.
+  leachate, collectors, biogas, particulate matter, stability), keyed by
+  **header + program**.
 - Computes water-quality indices (BC WQI, CCME WQI, ICOMO, ICOSUS, ICA), the
-  air-quality index of PM10/PM2.5 (Res. 2254) and the biogas greenhouse-gas
-  calculation.
+  air-quality index of PM10/PM2.5 (Res. 2254), the biogas greenhouse-gas
+  calculation and the stability tables (mesh differences and piezometers).
 - Checks values against the applicable norms (Decreto 1076, Res. 631/2015,
   Res. 1256/2021), with per-site overridable limits.
 - Exports to Excel: one sheet per file or per table type, with provenance
@@ -46,21 +47,23 @@ nix develop -c cargo test
 npm --prefix frontend run build
 ```
 
-The integration tests run over small **synthetic** PDFs in `tests/fixtures`
-(regenerate them with
-`uv run --with reportlab python tests/fixtures/generate.py`).
+The integration tests run over small **synthetic** PDFs and an `.xlsx` stability
+annex in `tests/fixtures` (regenerate them with
+`uv run --with reportlab --with openpyxl python tests/fixtures/generate.py`
+and `uv run --with openpyxl python tests/fixtures/generate_stability.py`).
 
 ## How it works
 
-1. `pdfsink-rs` reads the tables on each page.
+1. `pdfsink-rs` reads the tables on each PDF page; the stability `.xlsx`
+   annexes are read with `calamine` and flattened to one table.
 2. The engine applies the extraction settings and merges tables that continue
    across pages of the same document.
 3. Tables are grouped by **header + program**; the program is classified from
    the client reference, the file name, the table header and the table caption
    with ordered keyword rules (first match wins, so order matters).
 4. A **profile** turns a group into one or more sheets: plain list, pivot
-   matrix, water-quality indices, the PM10/PM2.5 air index, or the biogas
-   emissions block.
+   matrix, water-quality indices, the PM10/PM2.5 air index, the stability
+   tables, or the biogas emissions block.
 5. The workbook is written with provenance and, optionally, numeric cells.
 
 ![Reviewing an extracted table, with its source file and page](docs/review.png)
@@ -76,7 +79,7 @@ The integration tests run over small **synthetic** PDFs in `tests/fixtures`
   {
     "rules": [{ "contains": "superficial", "program": "agua_superficial" }],
     "labels": { "agua_superficial": "Agua superficial" },
-    "expected_programs": ["agua_subterranea", "agua_superficial", "agua_lixiviado"]
+    "expected_programs": ["agua_subterranea", "agua_superficial", "agua_lixiviado", "estabilidad"]
   }
   ```
 
