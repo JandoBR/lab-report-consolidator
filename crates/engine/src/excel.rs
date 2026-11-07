@@ -153,6 +153,92 @@ fn is_contracted(group: &TableGroup) -> bool {
             .all(|source| contracted_re().is_match(source))
 }
 
+/// Caption of the tables of a group (without the «Tabla N.» numbering), when
+/// they all share one.
+pub fn group_caption(group: &TableGroup) -> Option<String> {
+    let mut found: Option<String> = None;
+    for entry in &group.entries {
+        let Some((_, caption)) = entry.metadata.iter().find(|(key, _)| key == "_tabla") else {
+            continue;
+        };
+        let caption = clean_caption(caption);
+        if caption.is_empty() {
+            continue;
+        }
+        match &found {
+            None => found = Some(caption),
+            Some(current) if *current == caption => {}
+            Some(_) => return None,
+        }
+    }
+    found
+}
+
+fn clean_caption(caption: &str) -> String {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r"^(?i)tabla\s+\d+[a-z]?\s*[.:\-–]?\s*").unwrap());
+    let text = re.replace(caption.trim(), "");
+    let text = text.trim().trim_end_matches('.').trim();
+    let text = text
+        .replace("directas tomadas en campo", "en campo")
+        .replace("Resultados de las ", "")
+        .replace("Resultados de los ", "");
+    let text = crate::models::collapse(&text);
+    let mut chars = text.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+        None => text,
+    }
+}
+
+/// Name of a subcontracted table: the sample-id list, or the parameter its
+/// results are about (e.g. «Molibdeno», «Mercurio»).
+pub fn contracted_title(group: &TableGroup) -> String {
+    use crate::models::normalize_text;
+    let norm = |cell: &String| normalize_text(cell, true);
+    if group
+        .header
+        .iter()
+        .any(|cell| norm(cell) == "codigo interno")
+    {
+        return "ID Muestras".to_string();
+    }
+    let column = group
+        .header
+        .iter()
+        .position(|cell| norm(cell) == "parametro");
+    let parameter = column.and_then(|column| {
+        group
+            .entries
+            .iter()
+            .find_map(|entry| entry.row.get(column).filter(|v| !v.trim().is_empty()))
+    });
+    match parameter {
+        Some(name) => {
+            let name = name.replace('*', "");
+            let name = name.trim();
+            let name = name.strip_suffix("Total").unwrap_or(name).trim();
+            let mut chars = name.chars();
+            let parameter = match chars.next() {
+                Some(first) => {
+                    first.to_uppercase().collect::<String>() + &chars.as_str().to_lowercase()
+                }
+                None => return "Contratado".to_string(),
+            };
+            let sample = group
+                .header
+                .last()
+                .filter(|cell| norm(cell) != "resultado" && !cell.trim().is_empty())
+                .map(|cell| cell.split('/').next().unwrap_or(cell).trim().to_string());
+            match sample {
+                Some(sample) if !sample.is_empty() => format!("{parameter} · {sample}"),
+                _ => parameter,
+            }
+        }
+        None => "Contratado".to_string(),
+    }
+}
+
 fn contracted_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"^R\s*\d").unwrap())
@@ -163,9 +249,9 @@ fn is_index(profile: &str) -> bool {
 }
 
 /// Name the client sees in the consolidated list, reused for the sheet tab.
-fn group_title(group: &TableGroup, config: &TableConfig) -> String {
+fn group_title(group: &TableGroup, config: &TableConfig, settings: &ExtractionSettings) -> String {
     if is_contracted(group) {
-        return "Contratado".to_string();
+        return contracted_title(group);
     }
     let outputs: Vec<&str> = config
         .outputs
@@ -173,9 +259,6 @@ fn group_title(group: &TableGroup, config: &TableConfig) -> String {
         .filter(|output| output.enabled)
         .map(|output| output.profile.as_str())
         .collect();
-    if outputs.is_empty() {
-        return String::new();
-    }
     if outputs.len() > 1
         && outputs
             .iter()
@@ -187,6 +270,25 @@ fn group_title(group: &TableGroup, config: &TableConfig) -> String {
         } else {
             "Índices".to_string()
         };
+    }
+    let only_list = outputs.iter().all(|profile| *profile == "default");
+    let list_or_biogas = outputs
+        .iter()
+        .all(|profile| matches!(*profile, "default" | "biogas"));
+    if list_or_biogas {
+        if let Some(caption) = group_caption(group) {
+            return caption;
+        }
+        if only_list {
+            let label = crate::consolidate::program_of_signature(&group.signature)
+                .and_then(|program| settings.program_labels.get(&program).cloned());
+            if let Some(label) = label {
+                return label;
+            }
+        }
+    }
+    if outputs.is_empty() {
+        return String::new();
     }
     outputs
         .iter()
@@ -202,10 +304,58 @@ fn group_title(group: &TableGroup, config: &TableConfig) -> String {
         .join(" + ")
 }
 
-fn group_sheet_name(group: &TableGroup, config: &TableConfig, index: usize) -> String {
-    let title = group_title(group, config);
+/// Short category of a program, put before the sheet name.
+fn category_abbreviation(program: &str) -> Option<&'static str> {
+    Some(match program {
+        "agua_subterranea" => "Subt",
+        "agua_superficial" => "Sup",
+        "agua_escorrentia" => "Esc",
+        "agua_lixiviado" => "Lix",
+        "agua_colector" => "Col",
+        "biogas" => "Bio",
+        "material_particulado" => "Aire",
+        "estabilidad" => "Estab",
+        _ => return None,
+    })
+}
+
+/// `Subt - Resultados`: the category goes first, unless the name already
+/// starts with it.
+fn with_category(group: &TableGroup, name: &str) -> String {
+    let Some(abbreviation) = crate::consolidate::program_of_signature(&group.signature)
+        .as_deref()
+        .and_then(category_abbreviation)
+    else {
+        return name.to_string();
+    };
+    let starts = crate::models::normalize_text(name, true)
+        .starts_with(&crate::models::normalize_text(abbreviation, true));
+    if starts {
+        name.to_string()
+    } else {
+        format!("{abbreviation} - {name}")
+    }
+}
+
+fn group_sheet_name(
+    group: &TableGroup,
+    config: &TableConfig,
+    settings: &ExtractionSettings,
+    index: usize,
+) -> String {
+    let title = group_title(group, config, settings);
+    let program = crate::consolidate::program_of_signature(&group.signature);
+    let title = match (
+        &program,
+        settings
+            .program_labels
+            .get(program.as_deref().unwrap_or("")),
+    ) {
+        (Some(_), Some(label)) if *label == title => "Resultados".to_string(),
+        _ => title,
+    };
     if !title.is_empty() {
-        return title;
+        return with_category(group, &title);
     }
     // Fallback: the first header columns.
     let joined = group
@@ -262,6 +412,55 @@ fn write_row(
 ) -> Result<(), EngineError> {
     for (col, value) in values.iter().enumerate() {
         write_cell(worksheet, row, col as u16, value, parse_numbers, None)?;
+    }
+    Ok(())
+}
+
+/// A row of the index: the sheet name is a link to that sheet, the text wraps
+/// and everything is aligned to the top so long lists stay readable.
+fn write_index_row(
+    worksheet: &mut Worksheet,
+    row: u32,
+    values: &[String],
+) -> Result<(), EngineError> {
+    let excel = |e: rust_xlsxwriter::XlsxError| EngineError::Excel(e.to_string());
+    let text = Format::new()
+        .set_text_wrap()
+        .set_align(FormatAlign::Top)
+        .set_border_bottom(rust_xlsxwriter::FormatBorder::Hair)
+        .set_border_color(Color::RGB(0xBFBFBF));
+    let center = text.clone().set_align(FormatAlign::Center);
+    let link = text
+        .clone()
+        .set_font_color(Color::RGB(0x1F4E9E))
+        .set_underline(rust_xlsxwriter::FormatUnderline::Single);
+    for (col, value) in values.iter().enumerate() {
+        let col = col as u16;
+        if col == 0 {
+            let target = format!("internal:'{}'!A1", value.replace('\'', "''"));
+            worksheet
+                .write_url_with_format(
+                    row,
+                    col,
+                    rust_xlsxwriter::Url::new(target).set_text(value.as_str()),
+                    &link,
+                )
+                .map_err(excel)?;
+        } else if col == 3 {
+            match value.parse::<f64>() {
+                Ok(number) => worksheet.write_number_with_format(row, col, number, &center),
+                Err(_) => worksheet.write_string_with_format(row, col, value, &center),
+            }
+            .map_err(excel)?;
+        } else if col == 1 {
+            worksheet
+                .write_string_with_format(row, col, value, &center)
+                .map_err(excel)?;
+        } else {
+            worksheet
+                .write_string_with_format(row, col, value, &text)
+                .map_err(excel)?;
+        }
     }
     Ok(())
 }
@@ -746,18 +945,20 @@ fn build_workbook_file(
         index
             .set_name("Indice")
             .map_err(|e| EngineError::Excel(e.to_string()))?;
-        let bold = Format::new().set_bold();
-        for (col, value) in ["Hoja", "Tipo", "Contenido", "Filas", "Archivos"]
-            .iter()
-            .enumerate()
-        {
-            write_cell(index, 0, col as u16, value, false, Some(&bold))?;
+        let head = Format::new()
+            .set_bold()
+            .set_font_color(Color::White)
+            .set_background_color(Color::RGB(0x1F4E9E))
+            .set_align(FormatAlign::VerticalCenter);
+        for (col, value) in ["Hoja", "Tipo", "Contenido", "Filas"].iter().enumerate() {
+            write_cell(index, 0, col as u16, value, false, Some(&head))?;
         }
-        let _ = index.set_column_width(0, 30.0);
-        let _ = index.set_column_width(1, 14.0);
-        let _ = index.set_column_width(2, 45.0);
-        let _ = index.set_column_width(3, 8.0);
-        let _ = index.set_column_width(4, 50.0);
+        let _ = index.set_row_height(0, 24.0);
+        let _ = index.set_freeze_panes(1, 0);
+        let _ = index.set_column_width(0, 38.0);
+        let _ = index.set_column_width(1, 22.0);
+        let _ = index.set_column_width(2, 60.0);
+        let _ = index.set_column_width(3, 9.0);
     }
 
     let mut index_row = 1u32;
@@ -800,9 +1001,8 @@ fn build_workbook_file(
                 "Por archivo".to_string(),
                 source.clone(),
                 total.to_string(),
-                source.clone(),
             ];
-            write_row(index, index_row, &values, false)?;
+            write_index_row(index, index_row, &values)?;
             index_row += 1;
         }
     }
@@ -822,7 +1022,8 @@ fn build_workbook_file(
             // on a single sheet (matrix + indices, like the model workbook)
             // instead of one sheet per output.
             if config.compose && outputs.len() > 1 {
-                let name = unique_name(&group_sheet_name(group, config, i + 1), &mut used);
+                let name =
+                    unique_name(&group_sheet_name(group, config, settings, i + 1), &mut used);
                 let worksheet = workbook.add_worksheet();
                 worksheet
                     .set_name(&name)
@@ -868,9 +1069,8 @@ fn build_workbook_file(
                         .collect::<Vec<_>>()
                         .join(" | "),
                     group.row_count().to_string(),
-                    group.sources().join(", "),
                 ];
-                write_row(index, index_row, &values, false)?;
+                write_index_row(index, index_row, &values)?;
                 index_row += 1;
                 continue;
             }
@@ -879,14 +1079,17 @@ fn build_workbook_file(
             // the same table type).
             for output in &outputs {
                 let base = if outputs.len() == 1 {
-                    group_sheet_name(group, config, i + 1)
+                    group_sheet_name(group, config, settings, i + 1)
                 } else {
                     let title = profile_title(&output.profile);
-                    if title.is_empty() {
-                        crate::profiles::profile_name(&output.profile)
-                    } else {
-                        title.to_string()
-                    }
+                    with_category(
+                        group,
+                        &if title.is_empty() {
+                            crate::profiles::profile_name(&output.profile)
+                        } else {
+                            title.to_string()
+                        },
+                    )
                 };
                 let name = unique_name(&base, &mut used);
                 let worksheet = workbook.add_worksheet();
@@ -926,9 +1129,8 @@ fn build_workbook_file(
                         .collect::<Vec<_>>()
                         .join(" | "),
                     group.row_count().to_string(),
-                    group.sources().join(", "),
                 ];
-                write_row(index, index_row, &values, false)?;
+                write_index_row(index, index_row, &values)?;
                 index_row += 1;
             }
         }
@@ -1192,7 +1394,7 @@ mod sheet_name_tests {
     use calamine::{open_workbook_auto, Reader};
 
     #[test]
-    fn the_subcontracted_series_is_called_contratado() {
+    fn the_subcontracted_series_is_named_by_its_table() {
         let table = Table {
             source: "R 425522 Relleno Sanitario Los Pocitos Pozo 13 Código 441566.pdf".to_string(),
             page: 1,
@@ -1229,9 +1431,46 @@ mod sheet_name_tests {
             workbook
                 .sheet_names()
                 .iter()
-                .any(|name| name == "Contratado"),
+                .any(|name| name == "Subt - Molibdeno"),
             "{:?}",
             workbook.sheet_names()
         );
+    }
+
+    fn contracted_group(header: &[&str], row: &[&str]) -> TableGroup {
+        let table = Table {
+            source: "R 433249 Colector norte - 443718.pdf".to_string(),
+            page: 1,
+            pages_end: 1,
+            header: header.iter().map(|s| s.to_string()).collect(),
+            rows: vec![row.iter().map(|s| s.to_string()).collect()],
+            metadata: Vec::new(),
+            is_result: true,
+            title: String::new(),
+        };
+        crate::consolidate::consolidate(&[table], &ExtractionSettings::default()).remove(0)
+    }
+
+    #[test]
+    fn the_subcontracted_tables_are_named_by_content() {
+        let ids = contracted_group(
+            &["N° Muestra", "Código Interno", "Identificación Cliente"],
+            &["1", "MN1", "Colector norte"],
+        );
+        assert_eq!(contracted_title(&ids), "ID Muestras");
+        let mercury = contracted_group(
+            &["Item", "Parámetro", "Resultado"],
+            &["1", "Mercurio Total*", "<0,001"],
+        );
+        assert_eq!(contracted_title(&mercury), "Mercurio");
+    }
+
+    #[test]
+    fn the_caption_names_a_group_without_its_numbering() {
+        assert_eq!(
+            clean_caption("Tabla 4. Resultados de las mediciones directas  (%)."),
+            "Mediciones directas (%)"
+        );
+        assert_eq!(clean_caption("Tabla 7A – Análisis LEL"), "Análisis LEL");
     }
 }

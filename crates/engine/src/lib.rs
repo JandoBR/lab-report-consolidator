@@ -14,7 +14,9 @@ pub use consolidate::{
     program_for_table, program_of_signature,
 };
 pub use error::EngineError;
-pub use excel::{dot_to_comma, maybe_number, write_workbook, ExportMode};
+pub use excel::{
+    contracted_title, dot_to_comma, group_caption, maybe_number, write_workbook, ExportMode,
+};
 pub use extract::{
     extract_document, extract_raw, extract_raw_cancellable, is_result_table, process_raw,
     RawDocument, RawTable,

@@ -89,22 +89,22 @@ const GROUP_TITLES: Record<string, string> = {
 
 const INDEX_PROFILES = new Set(["icomo", "icosus", "ica", "bc_wqi", "ccme_wqi"]);
 
-/// Name of a group: the subcontracted series (`R 425522 …`) is «Contratado»;
+/// Name of a group: the subcontracted series (`R 425522 …`) is named by its table («ID Muestras», «Molibdeno», «Mercurio»…);
 /// the rest is named after its outputs. Empty when there is nothing better than
 /// the header.
 function groupTitle(
   group: GroupInfo,
   config: TableConfig | undefined,
   profiles: ProfileInfo[],
+  programLabels: Record<string, string> = {},
 ): string {
   if (
     group.sources.length > 0 &&
     group.sources.every((name) => /^R\s*\d/.test(name))
   ) {
-    return "Contratado";
+    return group.contracted_title ?? "Contratado";
   }
   const outputs = (config?.outputs ?? []).filter((output) => output.enabled);
-  if (outputs.length === 0) return "";
   if (
     outputs.length > 1 &&
     outputs.every(
@@ -116,6 +116,17 @@ function groupTitle(
       ? "Matriz e índices"
       : "Índices";
   }
+  if (outputs.every((output) => output.profile === "default" || output.profile === "biogas")) {
+    if (group.caption) return group.caption;
+    if (
+      outputs.every((output) => output.profile === "default") &&
+      group.program &&
+      programLabels[group.program]
+    ) {
+      return programLabels[group.program];
+    }
+  }
+  if (outputs.length === 0) return "";
   return outputs
     .map((output) => {
       const known = GROUP_TITLES[output.profile];
@@ -680,6 +691,7 @@ export default function App() {
     let changed = false;
     for (const group of list) {
       if (next[group.signature]) continue;
+      if (!group.is_result || group.contracted_title) continue;
       const program = group.program ?? "";
       const auto = profilesForProgram(program, profiles);
       if (auto.length === 0) continue;
@@ -814,7 +826,12 @@ export default function App() {
     const map = new Map<string, GroupInfo[]>();
     for (const group of groups) {
       if (q !== "") {
-        const title = groupTitle(group, tableConfigs[group.signature], profiles);
+        const title = groupTitle(
+          group,
+          tableConfigs[group.signature],
+          profiles,
+          programLabels,
+        );
         const haystack =
           `${group.header.filter(Boolean).join(" ")} ${title} ${programLabel(group.program ?? "", programLabels)}`.toLowerCase();
         if (!haystack.includes(q)) continue;
@@ -1647,14 +1664,28 @@ export default function App() {
       <div className="flex min-h-0 flex-1">
         <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-6">
           {step === 1 ? (
-            <div className="fade-in mx-auto flex w-full max-w-5xl flex-col gap-6 md:flex-row md:items-start">
-              <div className="min-w-0 flex-1 space-y-5">
-                <FileDrop
-                  dragging={dragging}
-                  onPick={async () => addPaths(await api.pickPdfFiles())}
-                />
+            <div
+              className={`fade-in mx-auto grid w-full gap-5 md:items-start ${
+                projectSources.length > 0
+                  ? "max-w-6xl md:grid-cols-2"
+                  : "max-w-5xl md:grid-cols-[1fr_18rem]"
+              }`}
+            >
+                <div
+                  className={`min-w-0 md:col-start-1 ${
+                    projectSources.length > 0 ? "md:row-start-2" : "md:row-start-1"
+                  }`}
+                >
+                  <FileDrop
+                    dragging={dragging}
+                    onPick={async () => addPaths(await api.pickPdfFiles())}
+                  />
+                </div>
                 {projectSources.length > 0 ? (
-                  <Card className="p-4">
+                  <Card className="min-w-0 p-4 md:col-start-2 md:row-span-3 md:row-start-1">
+                    <p className="mb-3 text-lg font-semibold text-gray-800">
+                      Ya en el proyecto
+                    </p>
                     <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <span className="text-sm font-semibold text-gray-500">
                         Informes en el proyecto ({projectSources.length})
@@ -1859,11 +1890,15 @@ export default function App() {
                   </Card>
                 ) : null}
                 {paths.length > 0 ? (
-                  <Card className="p-4">
+                  <Card
+                    className={`min-w-0 p-4 md:col-start-1 ${
+                      projectSources.length > 0 ? "md:row-start-3" : "md:row-start-2"
+                    }`}
+                  >
                     <div className="mb-2 flex items-center justify-between">
                       <span className="text-sm font-semibold text-gray-500">
                         {paths.length}{" "}
-                        {paths.length === 1 ? "archivo" : "archivos"}
+                        {paths.length === 1 ? "archivo" : "archivos"} por añadir
                       </span>
                       <Button
                         variant="danger"
@@ -1892,8 +1927,13 @@ export default function App() {
                     </ul>
                   </Card>
                 ) : null}
-              </div>
-              <div className="md:sticky md:top-0 md:w-72 md:shrink-0">
+              <div
+                className={`min-w-0 ${
+                  projectSources.length > 0
+                    ? "md:col-start-1 md:row-start-1"
+                    : "md:col-start-2 md:row-span-2 md:row-start-1 md:sticky md:top-0"
+                }`}
+              >
                 <Card className="space-y-4">
                   <div>
                     <p className="text-sm font-semibold text-gray-500">
@@ -2144,6 +2184,7 @@ export default function App() {
                                       group,
                                       tableConfigs[group.signature],
                                       profiles,
+                                      programLabels,
                                     ) ||
                                       group.header
                                         .filter(Boolean)

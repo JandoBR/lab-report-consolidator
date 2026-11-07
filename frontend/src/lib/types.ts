@@ -41,6 +41,8 @@ export type GroupInfo = {
   is_result: boolean;
   hidden: boolean;
   program?: string;
+  contracted_title?: string;
+  caption?: string;
 };
 
 /// A source of the project. `note` explains why it contributes no tables.

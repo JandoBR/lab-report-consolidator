@@ -1125,3 +1125,15 @@ readings (table 4). Points are compared by their row in the mesh grid, not by
 their name, because the names change with the `B`/`'` convention. Tables 5–7
 remain pending: the previous-quarter readings and the inclinometers are not in
 the workbook. A difference above 20 mm marks the point red.
+
+## 2026-11-07 — Group names, defaults and index
+
+Groups are named by their content instead of by the profile alone: the table
+caption (without «Tabla N.»), the program label for plain lists, and for the
+subcontracted `R …` series «ID Muestras» or the parameter («Molibdeno»,
+«Mercurio · Colector norte»). Excel sheets start with a short category
+(`Subt - …`, `Bio - …`). The comparison table is no longer activated by
+itself and the indices are not preselected for the subcontracted or non-result
+tables. The index sheet has a styled header, links to each sheet and no
+«Archivos» column. Step 1 of the project shows the new files and the ones
+already in the project in two columns.

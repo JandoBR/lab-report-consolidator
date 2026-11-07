@@ -72,6 +72,9 @@ pub struct ExtractionSettings {
     /// Rules that split groups by program even when they share a header.
     #[serde(default = "default_group_rules")]
     pub group_rules: Vec<GroupRule>,
+    /// Display labels of the programs (program id → label).
+    #[serde(default = "default_program_labels")]
+    pub program_labels: BTreeMap<String, String>,
 }
 
 impl Default for ExtractionSettings {
@@ -90,6 +93,7 @@ impl Default for ExtractionSettings {
             table_strategy: "lines".to_string(),
             only_result_tables: true,
             group_rules: default_group_rules(),
+            program_labels: default_program_labels(),
         }
     }
 }

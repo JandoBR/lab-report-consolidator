@@ -588,12 +588,10 @@ pub fn registry() -> &'static [ProfileDef] {
                     "pivote",
                     "Tabla comparativa",
                     "Cada variable en una fila y cada muestra en una columna, para compararlas lado a lado. Base de los índices.",
-                    // Active: it is the parameter matrix used in surface waters
-                    // (surface and runoff) and the base of the indices; the
-                    // laboratory may not mark it (BC WQI already includes the
-                    // matrix).
+                    // Active but never selected by itself: the default for a
+                    // table is the measurement list; the matrix is chosen by hand.
                     ProfileStatus::Active,
-                    &["agua_lixiviado", "agua_colector"],
+                    &[],
                 ),
                 imp: pivot_profile,
             },
@@ -2431,7 +2429,7 @@ mod tests {
         assert_eq!(programs("ccme_wqi"), vec!["agua_subterranea"]);
         assert!(programs("icomo").contains(&"agua_superficial".to_string()));
         assert!(programs("ica").contains(&"agua_escorrentia".to_string()));
-        assert!(programs("pivote").contains(&"agua_lixiviado".to_string()));
+        assert!(programs("pivote").is_empty());
         assert!(programs("default").is_empty());
     }
 }

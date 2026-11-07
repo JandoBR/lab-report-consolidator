@@ -79,6 +79,12 @@ pub struct TableInfo {
     pub row_count: usize,
 }
 
+fn is_contracted_source(name: &str) -> bool {
+    let rest = name.trim_start();
+    rest.strip_prefix('R')
+        .is_some_and(|tail| tail.trim_start().starts_with(|c: char| c.is_ascii_digit()))
+}
+
 #[derive(Serialize)]
 pub struct GroupInfo {
     pub id: String,
@@ -92,6 +98,12 @@ pub struct GroupInfo {
     /// Program of the group (e.g. `agua_subterranea`), if it was classified.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub program: Option<String>,
+    /// Name of a subcontracted table («ID Muestras», «Molibdeno», …).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contracted_title: Option<String>,
+    /// Caption shared by the tables of the group, without the numbering.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub caption: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -404,6 +416,12 @@ fn job_result(job_id: String, job: &Job) -> ExtractResult {
                 is_result: group.is_result,
                 hidden,
                 program: program_of_signature(&group.signature),
+                contracted_title: group
+                    .sources()
+                    .iter()
+                    .all(|source| is_contracted_source(source))
+                    .then(|| consucaribe_engine::contracted_title(group)),
+                caption: consucaribe_engine::group_caption(group),
             }
         })
         .collect();
@@ -655,6 +673,11 @@ fn add_auto_configs(job: &mut Job) {
         if job.configs.contains_key(&signature) {
             continue;
         }
+        let sources = group.sources();
+        let contracted = !sources.is_empty() && sources.iter().all(|s| is_contracted_source(s));
+        if !group.is_result || contracted {
+            continue;
+        }
         let program = program_of_signature(&group.signature).unwrap_or_default();
         if let Some(config) = auto_config(&program) {
             job.configs.insert(signature, config);
@@ -751,6 +774,7 @@ fn drop_table_rows(table: &Table, hidden: &[usize]) -> Table {
 pub fn settings_defaults(app: tauri::AppHandle) -> SettingsDefaults {
     let mut values = ExtractionSettings::default();
     values.group_rules = crate::project::app_group_rules(&app);
+    values.program_labels = crate::project::app_program_labels(&app);
     SettingsDefaults {
         values,
         fields: ExtractionSettings::describe(),
