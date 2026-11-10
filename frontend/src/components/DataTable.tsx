@@ -1,13 +1,29 @@
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  memo,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import type { RefObject } from "react";
 import type { SettingsValue } from "../lib/types";
 import { cn } from "../lib/utils";
 import { useArrowScroll } from "../lib/useArrowScroll";
 
 export type TableColumn = { key: string; name: string };
 
-export function DataTable({
+/// Tables of this many rows or more draw only the rows that are on screen.
+/// Below that, drawing all of them is cheap and there is nothing to gain.
+const VIRTUALIZE_FROM = 150;
+/// Rows kept drawn above and below the ones on screen, so a fast scroll does
+/// not reach the end of what is drawn.
+const OVERSCAN = 12;
+
+export const DataTable = memo(function DataTable({
   columns,
   rows,
   hiddenRows,
@@ -41,17 +57,26 @@ export function DataTable({
     [columns, rows],
   );
 
-  const keyFor = (columnId: string) => {
-    const index = Number(columnId.replace("c", ""));
-    return columns[index]?.key ?? columnId;
-  };
+  const keyFor = useCallback(
+    (columnId: string) => {
+      const index = Number(columnId.replace("c", ""));
+      return columns[index]?.key ?? columnId;
+    },
+    [columns],
+  );
 
   const tableColumns = useMemo<ColumnDef<Record<string, SettingsValue>>[]>(
     () =>
       columns.map((entry, index) => ({
         id: `c${index}`,
         accessorKey: `c${index}`,
-        header: () => <HeaderCell entry={entry} onRename={onRename} />,
+        header: () => (
+          <HeaderCell
+            entry={entry}
+            onRename={onRename}
+            onEditing={setEditingHeader}
+          />
+        ),
       })),
     [columns, onRename],
   );
@@ -62,14 +87,109 @@ export function DataTable({
     getCoreRowModel: getCoreRowModel(),
   });
 
-  const hidden = new Set(hiddenRows ?? []);
+  const hidden = useMemo(() => new Set(hiddenRows ?? []), [hiddenRows]);
+
+  // ---------------------------------------------------------------------
+  // Rows drawn: all of them, or only the ones on screen when the table is
+  // long. The rows that are not drawn leave their space in two empty rows,
+  // one at each end.
+  // ---------------------------------------------------------------------
+  const [rowHeight, setRowHeight] = useState(0);
+  // Widths of the columns, measured once with every row drawn: with only the
+  // rows on screen the browser would size the columns from those rows, and
+  // they would move while scrolling.
+  const [widths, setWidths] = useState<number[] | null>(null);
+  const [editingHeader, setEditingHeader] = useState(false);
+
+  // New data (or another set of columns): measure again. The signature keeps
+  // this from firing when the parent only passes new function identities.
+  const columnSignature = useMemo(
+    () =>
+      `${onToggleRow ? "1" : "0"}\u001f${columns
+        .map((column) => `${column.key}\u001f${column.name}`)
+        .join("\u001e")}`,
+    [columns, onToggleRow],
+  );
+  useLayoutEffect(() => {
+    setWidths(null);
+  }, [rows, columnSignature]);
+  // Renaming a header shows a field that makes its column wider: while it is
+  // open the browser sizes the columns again, as it always did.
+  useLayoutEffect(() => {
+    setWidths(null);
+  }, [editingHeader]);
+
+  const measuring =
+    rows.length >= VIRTUALIZE_FROM &&
+    (widths === null || rowHeight <= 0 || editingHeader);
+
+  useLayoutEffect(() => {
+    if (!measuring) return;
+    const row = scrollRef.current?.querySelector("tbody tr");
+    if (!row) return;
+    const next = Array.from(row.children, (cell) =>
+      cell.getBoundingClientRect().width,
+    );
+    const height = row.getBoundingClientRect().height;
+    setRowHeight((previous) =>
+      Math.abs(previous - height) < 0.5 ? previous : height,
+    );
+    setWidths((previous) =>
+      previous !== null &&
+      previous.length === next.length &&
+      previous.every((value, index) => Math.abs(value - next[index]) < 0.5)
+        ? previous
+        : next,
+    );
+  });
+
+  // A wider or narrower window changes the column widths: measure again.
+  useLayoutEffect(() => {
+    if (widths === null) return;
+    const host = scrollRef.current;
+    if (!host) return;
+    let width = host.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (host.clientWidth === width) return;
+      width = host.clientWidth;
+      setWidths(null);
+    });
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [widths]);
+
+  const virtualize = rows.length >= VIRTUALIZE_FROM && !measuring;
+  const { start, end, onScroll } = useRowWindow(
+    scrollRef,
+    rows.length,
+    rowHeight,
+    virtualize,
+  );
+
+  const rowModel = table.getRowModel().rows;
+  const from = virtualize ? start : 0;
+  const to = virtualize ? end : rows.length;
+  const visibleRows =
+    from === 0 && to === rowModel.length ? rowModel : rowModel.slice(from, to);
+  const columnCount = columns.length + (onToggleRow ? 1 : 0);
 
   return (
     <div
       ref={scrollRef}
+      onScroll={onScroll}
       className="h-full overflow-auto rounded-lg border border-gray-200"
     >
-      <table className="w-full border-collapse text-sm">
+      <table
+        className="w-full border-collapse text-sm"
+        style={virtualize ? { tableLayout: "fixed" } : undefined}
+      >
+        {virtualize && widths ? (
+          <colgroup>
+            {widths.map((width, index) => (
+              <col key={index} style={{ width }} />
+            ))}
+          </colgroup>
+        ) : null}
         <thead className="sticky top-0 bg-gray-100">
           {table.getHeaderGroups().map((headerGroup) => (
             <tr key={headerGroup.id}>
@@ -114,12 +234,19 @@ export function DataTable({
           ))}
         </thead>
         <tbody>
-          {table.getRowModel().rows.map((row) => {
+          <SpacerRow height={virtualize ? from * rowHeight : 0} colSpan={columnCount} />
+          {visibleRows.map((row) => {
             const isHidden = hidden.has(row.index);
             return (
               <tr
                 key={row.id}
-                className={cn("odd:bg-white even:bg-gray-50", isHidden && "bg-blue-50")}
+                className={cn(
+                  isHidden
+                    ? "bg-blue-50"
+                    : row.index % 2 === 0
+                      ? "bg-white"
+                      : "bg-gray-50",
+                )}
               >
                 {onToggleRow ? (
                   <td className="border-b border-gray-100 px-2 py-1.5 align-top">
@@ -145,6 +272,10 @@ export function DataTable({
               </tr>
             );
           })}
+          <SpacerRow
+            height={virtualize ? (rows.length - to) * rowHeight : 0}
+            colSpan={columnCount}
+          />
         </tbody>
       </table>
       {rows.length === 0 ? (
@@ -152,14 +283,74 @@ export function DataTable({
       ) : null}
     </div>
   );
+});
+
+/// Leaves the space of the rows that are not drawn.
+function SpacerRow({ height, colSpan }: { height: number; colSpan: number }) {
+  if (height <= 0) return null;
+  return (
+    <tr aria-hidden="true">
+      <td colSpan={colSpan} style={{ height, padding: 0, border: 0 }} />
+    </tr>
+  );
+}
+
+type RowWindow = { start: number; end: number; onScroll: () => void };
+
+/// Which rows of a table whose rows all have the same height are on screen.
+/// It only renders again when another row enters the window: between two rows
+/// the browser scrolls on its own.
+function useRowWindow(
+  scrollRef: RefObject<HTMLElement | null>,
+  count: number,
+  rowHeight: number,
+  active: boolean,
+): RowWindow {
+  const [viewport, setViewport] = useState({ top: 0, height: 0 });
+
+  const sync = useCallback(() => {
+    const host = scrollRef.current;
+    if (!host) return;
+    const top = host.scrollTop;
+    const height = host.clientHeight;
+    setViewport((previous) => {
+      const sameRow =
+        rowHeight > 0 &&
+        Math.floor(previous.top / rowHeight) === Math.floor(top / rowHeight);
+      if (sameRow && previous.height === height) return previous;
+      return { top, height };
+    });
+  }, [rowHeight, scrollRef]);
+
+  useLayoutEffect(() => {
+    if (!active) return;
+    sync();
+    const host = scrollRef.current;
+    if (!host) return;
+    const observer = new ResizeObserver(sync);
+    observer.observe(host);
+    return () => observer.disconnect();
+  }, [active, scrollRef, sync]);
+
+  if (!active || rowHeight <= 0) {
+    return { start: 0, end: count, onScroll: sync };
+  }
+  const start = Math.max(0, Math.floor(viewport.top / rowHeight) - OVERSCAN);
+  const end = Math.min(
+    count,
+    start + Math.ceil(viewport.height / rowHeight) + 1 + 2 * OVERSCAN,
+  );
+  return { start, end, onScroll: sync };
 }
 
 function HeaderCell({
   entry,
   onRename,
+  onEditing,
 }: {
   entry: TableColumn;
   onRename?: (key: string, name: string) => void;
+  onEditing: (editing: boolean) => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [value, setValue] = useState(entry.name);
@@ -176,6 +367,7 @@ function HeaderCell({
         onChange={(event) => setValue(event.target.value)}
         onBlur={() => {
           setEditing(false);
+          onEditing(false);
           if (value !== entry.name) onRename(entry.key, value);
         }}
         onKeyDown={(event) => {
@@ -183,6 +375,7 @@ function HeaderCell({
           if (event.key === "Escape") {
             setValue(entry.name);
             setEditing(false);
+            onEditing(false);
           }
         }}
         className="w-full min-w-24 rounded border border-blue-400 px-1 py-0.5 text-sm font-semibold"
@@ -193,7 +386,11 @@ function HeaderCell({
   const blank = entry.name.trim() === "";
   return (
     <span
-      onDoubleClick={() => onRename && setEditing(true)}
+      onDoubleClick={() => {
+        if (!onRename) return;
+        setEditing(true);
+        onEditing(true);
+      }}
       title={onRename ? "Doble clic para renombrar" : undefined}
       className="inline-block min-w-20 cursor-text select-none"
     >

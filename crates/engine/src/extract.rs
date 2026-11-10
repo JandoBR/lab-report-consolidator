@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::OnceLock;
 
-use pdfsink_rs::{BBox, PdfDocument, TableSettings, TableStrategy};
+use pdfsink_rs::{BBox, Page, PdfDocument, TableSettings, TableStrategy};
 use regex::Regex;
 
 use crate::error::EngineError;
@@ -318,22 +318,47 @@ pub fn is_result_table(header: &[String]) -> bool {
         .any(|pattern| joined.contains(pattern))
 }
 
+fn caption_re() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| Regex::new(r"(?i)^\s*tabla\s+\d+").unwrap())
+}
+
 /// Caption immediately above a table (`Tabla 11. …`). The table captions are
 /// the only text that says whether a table is PM10, PM2.5 or an ICA, so they
 /// are kept as `_tabla` metadata.
-fn caption_above(page: &pdfsink_rs::Page, bbox: BBox) -> Option<String> {
+///
+/// `page_mentions_captions` is the page checked with [`page_letters`]: a caption
+/// can only be there if the page prints `Tabla` somewhere.
+fn caption_above(page: &Page, bbox: BBox, page_mentions_captions: bool) -> Option<String> {
+    if !page_mentions_captions {
+        return None;
+    }
     let top = bbox.top - 2.0;
     let bottom = (top - 120.0).max(page.bbox.top);
     if bottom >= top {
         return None;
     }
+    // Every caption starts with `Tabla`: without that letter in the band there
+    // is nothing to find, and cropping the page for the layout pass is by far
+    // the most expensive part of reading the captions.
+    let left = bbox.x0.min(bbox.x1);
+    let right = bbox.x0.max(bbox.x1);
+    let may_have_caption = page.chars.iter().any(|c| {
+        c.bottom > bottom
+            && c.top < top
+            && c.x1 > left
+            && c.x0 < right
+            && c.text.to_lowercase().contains('t')
+    });
+    if !may_have_caption {
+        return None;
+    }
     let text = page
         .extract_text_in_bbox(BBox::new(bbox.x0, bottom, bbox.x1, top))
         .ok()?;
-    let pattern = Regex::new(r"(?i)^\s*tabla\s+\d+").unwrap();
     text.lines()
         .map(str::trim)
-        .filter(|line| pattern.is_match(line))
+        .filter(|line| caption_re().is_match(line))
         .last()
         .map(collapse)
         .filter(|line| !line.is_empty())
@@ -352,6 +377,31 @@ pub fn extract_raw(path: &Path, table_strategy: &str) -> Result<RawDocument, Eng
     extract_raw_cancellable(path, table_strategy, &never)
 }
 
+/// Lowercase letters of the page in content order, without the layout analysis
+/// of the text extractors: cheap enough to ask whether a word is printed on the
+/// page at all.
+fn page_letters(page: &Page) -> String {
+    page.chars
+        .iter()
+        .flat_map(|c| c.text.chars())
+        .filter(|c: &char| c.is_alphanumeric())
+        .flat_map(|c| c.to_lowercase())
+        .collect()
+}
+
+/// Text of a page. The full layout pass is several times slower than the simple
+/// one and the text is only read for the field measurements, so it only runs on
+/// the pages that can carry them.
+fn page_text(page: &Page, letters: &str) -> String {
+    let simple = page.extract_text_simple();
+    let mentions_fields = collapse(&simple).to_lowercase().contains("campo");
+    if letters.contains("decampo") || mentions_fields {
+        page.extract_text()
+    } else {
+        simple
+    }
+}
+
 /// Same as [`extract_raw`] but checks `cancel` on every page so it can stop
 /// halfway through a large document.
 pub fn extract_raw_cancellable(
@@ -368,17 +418,19 @@ pub fn extract_raw_cancellable(
 
     let mut tables = Vec::new();
     let mut text = String::new();
+    let table_settings = TableSettings {
+        vertical_strategy: strategy.clone(),
+        horizontal_strategy: strategy,
+        ..Default::default()
+    };
     for page in document.pages() {
         if cancel.load(std::sync::atomic::Ordering::Relaxed) {
             return Err(EngineError::Cancelled);
         }
-        text.push_str(&page.extract_text());
+        let letters = page_letters(page);
+        text.push_str(&page_text(page, &letters));
         text.push('\n');
-        let table_settings = TableSettings {
-            vertical_strategy: strategy.clone(),
-            horizontal_strategy: strategy.clone(),
-            ..Default::default()
-        };
+        let mentions_captions = letters.contains("tabla");
         for table in page.find_tables(table_settings.clone()).unwrap_or_default() {
             let rows: Vec<Vec<String>> = table
                 .extract(&page, &table_settings.text_options)
@@ -392,7 +444,7 @@ pub fn extract_raw_cancellable(
             tables.push(RawTable {
                 page: page.page_number,
                 rows: rectangular(&rows),
-                caption: caption_above(&page, table.bbox),
+                caption: caption_above(page, table.bbox, mentions_captions),
             });
         }
     }

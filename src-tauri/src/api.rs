@@ -989,26 +989,29 @@ pub fn get_group(
         .unwrap_or_else(|| OutputConfig::new("default", "default"));
 
     // Measurements of the same samples in other reports (another laboratory):
-    // they fill the cells the main report does not carry.
-    let others: Vec<TableGroup> = job
-        .groups
-        .iter()
-        .enumerate()
-        .filter(|(other, _)| *other != index)
-        .map(|(other, group)| {
-            group_for_supplement(
-                group,
-                &visibility,
-                job.hidden_rows.get(&format!("g-{other}")),
-            )
-        })
-        .collect();
+    // they fill the cells the main report does not carry. Only a matrix profile
+    // looks at them, so the list is built the first time one is asked for.
+    let others: std::cell::OnceCell<Vec<TableGroup>> = std::cell::OnceCell::new();
     let with_supplement = |output: &OutputConfig| -> OutputConfig {
         if !is_matrix_profile(&output.profile) {
             return output.clone();
         }
+        let others = others.get_or_init(|| {
+            job.groups
+                .iter()
+                .enumerate()
+                .filter(|(other, _)| *other != index)
+                .map(|(other, group)| {
+                    group_for_supplement(
+                        group,
+                        &visibility,
+                        job.hidden_rows.get(&format!("g-{other}")),
+                    )
+                })
+                .collect()
+        });
         let mut enriched = output.clone();
-        let found = supplement_values(&filtered, output, &others);
+        let found = supplement_values(&filtered, output, others);
         if !found.is_empty() {
             let mut params = match &output.params {
                 serde_json::Value::Object(map) => map.clone(),
@@ -1227,6 +1230,9 @@ async fn open_as_job(
                 );
             },
         );
+        // A cancelled or failed batch does not enter the project: its files
+        // go back to the pending list in the interface. What was already
+        // extracted stays in the partial cache, so adding them again reuses it.
         if opened.is_err() {
             let _ = crate::project::remove_sources(&app, &id, &copied);
         }

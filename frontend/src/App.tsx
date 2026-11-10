@@ -26,6 +26,7 @@ import { ReviewOptions } from "./components/ReviewOptions";
 import { ViewButton } from "./components/ViewButton";
 import { Button, Card, Toggle } from "./components/ui";
 import * as api from "./lib/api";
+import { askToConfirm } from "./components/ConfirmDialog";
 import {
   loadTableConfigs,
   loadSettings,
@@ -589,11 +590,12 @@ export default function App() {
   );
 
   const removeProjectSource = useCallback(
-    (name: string) => {
+    async (name: string) => {
       if (
-        !window.confirm(
+        !(await askToConfirm(
           `¿Quitar "${name}" del proyecto? Se borra la copia del archivo. El Excel ya generado no se borra.`,
-        )
+          "Quitar",
+        ))
       ) {
         return;
       }
@@ -602,15 +604,16 @@ export default function App() {
     [removeProjectSources],
   );
 
-  const removeSelectedSources = useCallback(() => {
+  const removeSelectedSources = useCallback(async () => {
     if (selectedSources.length === 0) return;
     const count = selectedSources.length;
     if (
-      !window.confirm(
+      !(await askToConfirm(
         `¿Quitar ${count} ${
           count === 1 ? "informe" : "informes"
         } del proyecto? Se borran las copias de los archivos. El Excel ya generado no se borra.`,
-      )
+        "Quitar",
+      ))
     ) {
       return;
     }
@@ -1423,7 +1426,7 @@ export default function App() {
     (output) => output.id === selectedOutputId,
   );
   const selectedProfile = selectedOutput?.profile ?? "default";
-  const matrixBlocks = preview?.blocks ?? [];
+  const matrixBlocks = useMemo(() => preview?.blocks ?? [], [preview]);
   const matrixMode = selectedProfile !== "default" && matrixBlocks.length > 0;
   // Both indices (BC WQI and CCME WQI) share the view and the warnings.
   const isIndexProfile =
@@ -1431,7 +1434,10 @@ export default function App() {
   // The pivot also accepts the «Límite» column (Decreto 1076).
   const limitsProfile = isIndexProfile || selectedProfile === "pivote";
   const wqi = isIndexProfile ? preview?.wqi : undefined;
-  const limits = limitsProfile ? (preview?.limits ?? []) : [];
+  const limits = useMemo(
+    () => (limitsProfile ? (preview?.limits ?? []) : []),
+    [limitsProfile, preview],
+  );
   // The matrices (comparative table and indices) accept hand-written values.
   const matrixEditable =
     matrixMode &&
@@ -1440,24 +1446,30 @@ export default function App() {
       selectedProfile === "icomo" ||
       selectedProfile === "icosus" ||
       selectedProfile === "ica");
-  const matrixSamples =
-    wqi?.samples ??
-    (() => {
-      const block = matrixBlocks[0];
-      const limitColumns = new Set(block?.limit_columns ?? []);
-      return (block?.columns ?? []).filter(
-        (_, index) => index > 0 && !limitColumns.has(index),
-      );
-    })();
-  const manualValues = preview?.manual ?? {};
+  const matrixSamples = useMemo(
+    () =>
+      wqi?.samples ??
+      (() => {
+        const block = matrixBlocks[0];
+        const limitColumns = new Set(block?.limit_columns ?? []);
+        return (block?.columns ?? []).filter(
+          (_, index) => index > 0 && !limitColumns.has(index),
+        );
+      })(),
+    [wqi, matrixBlocks],
+  );
+  const manualValues = useMemo(() => preview?.manual ?? {}, [preview]);
   // Samples of a matrix row that still have no data.
-  const emptySamples = (row: SettingsValue[]) => {
-    const columns = matrixBlocks[0]?.columns ?? [];
-    return matrixSamples.filter((sample) => {
-      const index = columns.lastIndexOf(sample);
-      return index < 0 || String(row[index] ?? "").trim() === "";
-    });
-  };
+  const emptySamples = useCallback(
+    (row: SettingsValue[]) => {
+      const columns = matrixBlocks[0]?.columns ?? [];
+      return matrixSamples.filter((sample) => {
+        const index = columns.lastIndexOf(sample);
+        return index < 0 || String(row[index] ?? "").trim() === "";
+      });
+    },
+    [matrixBlocks, matrixSamples],
+  );
   // Rows filled by hand that later received samples.
   const staleFills = (matrixBlocks[0]?.rows ?? []).filter((row) => {
     const entry = manualValues[String(row[0] ?? "")];
@@ -1466,24 +1478,32 @@ export default function App() {
   // Limits that found no data (only in the indices; the pivot does not warn).
   // Those without even a row in the matrix are appended at the end so they
   // can be filled in.
-  const missingLimits = isIndexProfile
-    ? limits.filter(
-        (limit) =>
-          (limit.min !== null || limit.max !== null) &&
-          limit.measured === 0 &&
-          // If the only thing there is are inconclusive «<» results, it is not a
-          // "sin dato" limit: it is shown in its own section.
-          limit.below_detection === 0,
-      )
-    : [];
+  const missingLimits = useMemo(
+    () =>
+      isIndexProfile
+        ? limits.filter(
+            (limit) =>
+              (limit.min !== null || limit.max !== null) &&
+              limit.measured === 0 &&
+              // If the only thing there is are inconclusive «<» results, it is not a
+              // "sin dato" limit: it is shown in its own section.
+              limit.below_detection === 0,
+          )
+        : [],
+    [isIndexProfile, limits],
+  );
   const limitWarnings = missingLimits.length;
-  const limitExtraRows = missingLimits
-    .filter((limit) => limit.rows.length === 0)
-    .map((limit) => [
-      limit.parameter,
-      limit.label,
-      ...(wqi?.samples ?? []).map(() => ""),
-    ]);
+  const limitExtraRows = useMemo(
+    () =>
+      missingLimits
+        .filter((limit) => limit.rows.length === 0)
+        .map((limit) => [
+          limit.parameter,
+          limit.label,
+          ...(wqi?.samples ?? []).map(() => ""),
+        ]),
+    [missingLimits, wqi],
+  );
 
   // Header labels available for sorting (e.g. SITIO, FECHA).
   const matrixSortOptions = useMemo(() => {
@@ -1495,9 +1515,13 @@ export default function App() {
     return Array.from(new Set(labels));
   }, [matrixBlocks]);
 
-  const matrixParams = selection
-    ? asObject(selectedOutput?.params)
-    : ({} as Record<string, unknown>);
+  const matrixParams = useMemo(
+    () =>
+      selection
+        ? asObject(selectedOutput?.params)
+        : ({} as Record<string, unknown>),
+    [selection, selectedOutput],
+  );
   const rawSort = Array.isArray(matrixParams.column_sort)
     ? (matrixParams.column_sort as unknown[]).map(String)
     : [];
@@ -1553,46 +1577,44 @@ export default function App() {
   };
   // The hand-written values belong to the open project, not to the shared
   // configuration: they are saved in it and the view is requested again.
-  const saveManual = async (
-    signature: string,
-    manual: Record<string, ManualEntry>,
-  ) => {
-    const active = resultRef.current;
-    if (!active) return;
-    try {
-      await api.setManual(active.job_id, signature, manual);
-      await refreshGroupPreview();
-      // The correction also changes the report sheet: its preview is requested
-      // again so it does not keep the old value.
-      const table = viewStatesRef.current.archivo.selection;
-      if (table) {
-        const rows = await api.getTableRows(active.job_id, table.id);
-        updateViewState("archivo", { preview: rows });
+  const saveManual = useCallback(
+    async (signature: string, manual: Record<string, ManualEntry>) => {
+      const active = resultRef.current;
+      if (!active) return;
+      try {
+        await api.setManual(active.job_id, signature, manual);
+        await refreshGroupPreview();
+        // The correction also changes the report sheet: its preview is requested
+        // again so it does not keep the old value.
+        const table = viewStatesRef.current.archivo.selection;
+        if (table) {
+          const rows = await api.getTableRows(active.job_id, table.id);
+          updateViewState("archivo", { preview: rows });
+        }
+      } catch (err) {
+        setError(String(err));
       }
-    } catch (err) {
-      setError(String(err));
-    }
-  };
+    },
+    [refreshGroupPreview, updateViewState],
+  );
 
   // Corrects a value of the matrix. Leaving it empty removes the correction
   // and restores the report value.
-  const editMatrixCell = (
-    signature: string,
-    row: string,
-    sample: string,
-    value: string,
-  ) => {
-    void saveManual(
-      signature,
-      cleanManual({
-        ...manualValues,
-        [row]: {
-          ...manualValues[row],
-          samples: { ...(manualValues[row]?.samples ?? {}), [sample]: value },
-        },
-      }),
-    );
-  };
+  const editMatrixCell = useCallback(
+    (signature: string, row: string, sample: string, value: string) => {
+      void saveManual(
+        signature,
+        cleanManual({
+          ...manualValues,
+          [row]: {
+            ...manualValues[row],
+            samples: { ...(manualValues[row]?.samples ?? {}), [sample]: value },
+          },
+        }),
+      );
+    },
+    [manualValues, saveManual],
+  );
 
   const setMatrixSort = useCallback(
     (signature: string, level: number, value: string) => {
@@ -1660,6 +1682,90 @@ export default function App() {
       .map((_, index) => index)
       .filter((index) => hidden.has(preview.row_ids?.[index] ?? index));
   }, [preview, selection, hiddenRows]);
+
+  // The props of the tables are kept stable so that a change elsewhere in the
+  // app (the search, a notice…) does not redraw them row by row.
+  const tableToggleRow = useCallback(
+    (index: number) => {
+      if (!selection || !preview) return;
+      toggleRow(selection.id, preview.row_ids?.[index] ?? index);
+    },
+    [selection, preview, toggleRow],
+  );
+  const tableRenameColumn = useCallback(
+    (key: string, name: string) => {
+      if (!selection) return;
+      renameColumn(selection.signature, key, name);
+    },
+    [selection, renameColumn],
+  );
+  const tableReorderColumns = useCallback(
+    (fromKey: string, toKey: string) => {
+      if (!selection) return;
+      reorderColumns(selection.signature, fromKey, toKey);
+    },
+    [selection, reorderColumns],
+  );
+
+  const matrixExtra = useMemo(
+    () =>
+      wqi && limitExtraRows.length > 0
+        ? {
+            title: "Con límite, pero sin dato en los informes",
+            rows: limitExtraRows,
+          }
+        : undefined,
+    [wqi, limitExtraRows],
+  );
+  const matrixRowNote = useMemo(() => {
+    if (!matrixEditable || !selection) return undefined;
+    const signature = selection.signature;
+    return (label: string, row: SettingsValue[]) => (
+      <BcWqiRowNote
+        label={label}
+        empty={emptySamples(row)}
+        summary={wqi}
+        params={wqiParams}
+        manual={manualValues}
+        onChange={(patch) => void setMatrixParams(signature, patch)}
+        onManual={(manual) => void saveManual(signature, manual)}
+      />
+    );
+  }, [
+    matrixEditable,
+    selection,
+    emptySamples,
+    wqi,
+    wqiParams,
+    manualValues,
+    setMatrixParams,
+    saveManual,
+  ]);
+  const matrixEdit = useMemo(
+    () =>
+      matrixEditable && selection
+        ? {
+            samples: matrixSamples,
+            onEdit: (row: string, sample: string, value: string) =>
+              editMatrixCell(selection.signature, row, sample, value),
+          }
+        : undefined,
+    [matrixEditable, selection, matrixSamples, editMatrixCell],
+  );
+  const matrixReorder = useCallback(
+    (from: string, to: string) => {
+      if (!selection) return;
+      reorderMatrixColumns(selection.signature, from, to);
+    },
+    [selection, reorderMatrixColumns],
+  );
+  const matrixRenameRow = useCallback(
+    (label: string, name: string) => {
+      if (!selection) return;
+      renameRow(selection.signature, label, name);
+    },
+    [selection, renameRow],
+  );
 
   if (!currentProject) {
     return (
@@ -2435,101 +2541,20 @@ export default function App() {
                       {matrixMode ? (
                         <MatrixTable
                           blocks={matrixBlocks}
-                          extra={
-                            wqi && limitExtraRows.length > 0
-                              ? {
-                                  title:
-                                    "Con límite, pero sin dato en los informes",
-                                  rows: limitExtraRows,
-                                }
-                              : undefined
-                          }
-                          rowNote={
-                            matrixEditable && selection
-                              ? (label, row) => (
-                                  <BcWqiRowNote
-                                    label={label}
-                                    empty={emptySamples(row)}
-                                    summary={wqi}
-                                    params={wqiParams}
-                                    manual={manualValues}
-                                    onChange={(patch) =>
-                                      void setMatrixParams(
-                                        selection.signature,
-                                        patch,
-                                      )
-                                    }
-                                    onManual={(manual) =>
-                                      void saveManual(
-                                        selection.signature,
-                                        manual,
-                                      )
-                                    }
-                                  />
-                                )
-                              : undefined
-                          }
-                          editable={
-                            matrixEditable && selection
-                              ? {
-                                  samples: matrixSamples,
-                                  onEdit: (row, sample, value) =>
-                                    editMatrixCell(
-                                      selection.signature,
-                                      row,
-                                      sample,
-                                      value,
-                                    ),
-                                }
-                              : undefined
-                          }
-                          onReorder={
-                            selection
-                              ? (from, to) =>
-                                  reorderMatrixColumns(
-                                    selection.signature,
-                                    from,
-                                    to,
-                                  )
-                              : undefined
-                          }
-                          onRenameRow={
-                            selection
-                              ? (label, name) =>
-                                  renameRow(selection.signature, label, name)
-                              : undefined
-                          }
+                          extra={matrixExtra}
+                          rowNote={matrixRowNote}
+                          editable={matrixEdit}
+                          onReorder={selection ? matrixReorder : undefined}
+                          onRenameRow={selection ? matrixRenameRow : undefined}
                         />
                       ) : (
                         <DataTable
                           columns={visiblePreview.columns}
                           rows={visiblePreview.rows}
                           hiddenRows={hiddenRowIndexes}
-                          onToggleRow={
-                            selection
-                              ? (index) =>
-                                  toggleRow(
-                                    selection.id,
-                                    preview.row_ids?.[index] ?? index,
-                                  )
-                              : undefined
-                          }
-                          onRename={
-                            selection
-                              ? (key, name) =>
-                                  renameColumn(selection.signature, key, name)
-                              : undefined
-                          }
-                          onReorder={
-                            selection
-                              ? (fromKey, toKey) =>
-                                  reorderColumns(
-                                    selection.signature,
-                                    fromKey,
-                                    toKey,
-                                  )
-                              : undefined
-                          }
+                          onToggleRow={selection ? tableToggleRow : undefined}
+                          onRename={selection ? tableRenameColumn : undefined}
+                          onReorder={selection ? tableReorderColumns : undefined}
                         />
                       )}
                     </div>

@@ -12,7 +12,7 @@ use std::fs;
 use std::hash::Hasher;
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use consucaribe_engine::{
     default_expected_programs, default_group_rules, default_program_labels,
@@ -106,6 +106,11 @@ struct Cache {
     fingerprint: String,
     sources: Vec<SourceEntry>,
     tables: Vec<Table>,
+    /// Written when the extraction was cancelled: it holds only the files that
+    /// finished, so it is reused file by file but never served as a complete
+    /// project. Complete caches omit it, so their JSON does not change.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    partial: bool,
 }
 
 fn now() -> u64 {
@@ -639,6 +644,7 @@ pub fn load(
     let dir = dir_for(app, id)?;
     let cache = read_cache(&dir);
     if cache.version == CACHE_VERSION
+        && !cache.partial
         && !cache.fingerprint.is_empty()
         && cache.fingerprint == settings_fingerprint(settings)
         && sources_match(&dir, &cache)
@@ -687,9 +693,55 @@ fn extract_source(
     }
 }
 
+/// What came out of one source, before it is placed in the cache.
+#[derive(Default)]
+struct Extracted {
+    tables: Vec<Table>,
+    /// Why the file contributed nothing (unreadable, damaged).
+    error: Option<String>,
+    /// The reader saw the cancel flag halfway through this file.
+    cancelled: bool,
+}
+
+/// Extracts one source, turning every way it can fail into a value.
+fn extract_one(path: &Path, settings: &ExtractionSettings, cancel: &AtomicBool) -> Extracted {
+    match extract_source(path, settings, cancel) {
+        Ok(Ok(tables)) => Extracted {
+            tables,
+            ..Default::default()
+        },
+        Ok(Err(error)) => Extracted {
+            error: Some(error),
+            ..Default::default()
+        },
+        // `extract_source` only fails on its own when the extraction was
+        // cancelled.
+        Err(_) => Extracted {
+            cancelled: true,
+            ..Default::default()
+        },
+    }
+}
+
+/// How many files may be extracted at the same time: two at most, and never
+/// more than half of the cores, so the rest of the system keeps room. The
+/// targets are old laptops where the app must not take over the machine.
+fn worker_count(pending: usize) -> usize {
+    let cores = std::thread::available_parallelism()
+        .map(|cores| cores.get())
+        .unwrap_or(1);
+    (cores / 2).clamp(1, 2).min(pending)
+}
+
 /// Re-extracts what changed (or everything, if the settings changed) and saves
 /// the cache. `progress(current, total, file)` is called when each source
 /// finishes.
+///
+/// Files are extracted by at most two workers, but the cache is always
+/// assembled in the alphabetical order of the sources, so the result does not
+/// depend on which worker finished first. If the extraction is cancelled, the
+/// files that did finish are saved in a partial cache (see `Cache::partial`)
+/// and the next rebuild reuses them instead of starting over.
 fn rebuild_dir(
     dir: &Path,
     settings: &ExtractionSettings,
@@ -723,39 +775,146 @@ fn rebuild_dir(
     }
     files.sort_by(|a, b| a.0.cmp(&b.0));
 
-    let mut tables: Vec<Table> = Vec::new();
-    let mut entries: Vec<SourceEntry> = Vec::new();
+    // One slot per source, in that same order: what is already known (reused
+    // from the cache or unreadable) is filled now, the rest is extracted.
+    let mut outcomes: Vec<Option<Extracted>> = Vec::with_capacity(files.len());
+    let mut pending: Vec<usize> = Vec::new();
     for (index, (name, hash, read_error)) in files.iter().enumerate() {
-        if cancel.load(Ordering::Relaxed) {
-            return Err("cancelado".to_string());
-        }
-        let error = if let Some(error) = read_error {
-            Some(error.clone())
-        } else {
-            let cached = cache
+        let known = match read_error {
+            Some(error) => Some(Extracted {
+                error: Some(error.clone()),
+                ..Default::default()
+            }),
+            None => cache
                 .sources
                 .iter()
-                .find(|s| reuse && &s.name == name && &s.hash == hash);
-            match cached {
-                Some(entry) => {
-                    tables.extend(cache.tables.iter().filter(|t| &t.source == name).cloned());
-                    entry.error.clone()
-                }
-                None => match extract_source(&sources.join(name), settings, cancel)? {
-                    Ok(extracted) => {
-                        tables.extend(extracted);
-                        None
-                    }
-                    Err(message) => Some(message),
-                },
-            }
+                .find(|s| reuse && &s.name == name && &s.hash == hash)
+                .map(|entry| Extracted {
+                    tables: cache
+                        .tables
+                        .iter()
+                        .filter(|t| &t.source == name)
+                        .cloned()
+                        .collect(),
+                    error: entry.error.clone(),
+                    cancelled: false,
+                }),
         };
+        match known {
+            Some(extracted) => outcomes.push(Some(extracted)),
+            None => {
+                pending.push(index);
+                outcomes.push(None);
+            }
+        }
+    }
+
+    let total = files.len();
+    let mut finished = 0usize;
+    for (index, (name, _, _)) in files.iter().enumerate() {
+        if outcomes[index].is_some() {
+            finished += 1;
+            progress(finished, total, name);
+        }
+    }
+
+    // Extracted files, in completion order; they are placed by index, so the
+    // resulting cache is the same as the one the sequential loop produced.
+    let mut extracted_now = 0usize;
+    let workers = worker_count(pending.len());
+    if workers <= 1 {
+        for &index in &pending {
+            if cancel.load(Ordering::Relaxed) {
+                break;
+            }
+            outcomes[index] = Some(extract_one(
+                &sources.join(&files[index].0),
+                settings,
+                cancel,
+            ));
+            extracted_now += 1;
+            finished += 1;
+            progress(finished, total, &files[index].0);
+        }
+    } else {
+        let next = AtomicUsize::new(0);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let files = &files;
+        let pending = &pending;
+        let sources = &sources;
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                let sender = sender.clone();
+                let next = &next;
+                scope.spawn(move || loop {
+                    if cancel.load(Ordering::Relaxed) {
+                        return;
+                    }
+                    let slot = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(&index) = pending.get(slot) else {
+                        return;
+                    };
+                    let path = sources.join(&files[index].0);
+                    let extracted = extract_one(&path, settings, cancel);
+                    if sender.send((index, extracted)).is_err() {
+                        return;
+                    }
+                });
+            }
+            drop(sender);
+            // Drained to the end even after a cancel, so the files that did
+            // finish reach the cache.
+            for (index, extracted) in receiver {
+                outcomes[index] = Some(extracted);
+                extracted_now += 1;
+                finished += 1;
+                progress(finished, total, &files[index].0);
+            }
+        });
+    }
+
+    // A file without a result (never extracted) or one whose reader saw the
+    // cancel flag leaves the cache incomplete.
+    let complete = outcomes.iter().all(|outcome| {
+        outcome
+            .as_ref()
+            .is_some_and(|extracted| !extracted.cancelled)
+    });
+
+    let mut entries: Vec<SourceEntry> = Vec::new();
+    let mut tables: Vec<Table> = Vec::new();
+    for ((name, hash, _), outcome) in files.iter().zip(outcomes) {
+        let Some(extracted) = outcome else {
+            continue;
+        };
+        // A file the reader abandoned halfway is not saved at all: it would be
+        // reused as a source without tables.
+        if extracted.cancelled {
+            continue;
+        }
+        tables.extend(extracted.tables);
         entries.push(SourceEntry {
             name: name.clone(),
             hash: hash.clone(),
-            error,
+            error: extracted.error,
         });
-        progress(index + 1, files.len(), name);
+    }
+
+    if !complete {
+        // Nothing new was extracted: the cache on disk is left untouched.
+        if extracted_now > 0 {
+            write_cache(
+                &dir,
+                &Cache {
+                    version: CACHE_VERSION,
+                    fingerprint,
+                    sources: entries,
+                    tables,
+                    partial: true,
+                },
+            )?;
+        }
+        return Err("cancelado".to_string());
     }
 
     // The tables of all the sources are saved; deduplication is applied on
@@ -765,6 +924,7 @@ fn rebuild_dir(
         fingerprint,
         sources: entries,
         tables,
+        partial: false,
     };
     write_cache(&dir, &cache)?;
     Ok(project_data(cache))
@@ -901,6 +1061,76 @@ mod tests {
         assert!(!names_after.contains("pozo2.pdf"));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cancelling_keeps_the_files_that_finished_for_the_next_open() {
+        let root = std::env::temp_dir().join(format!("consucaribe-cancel-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let cancelled = root.join("cancelled");
+        let complete = root.join("complete");
+        for dir in [&cancelled, &complete] {
+            fs::create_dir_all(sources_dir(dir)).unwrap();
+        }
+        let names = ["a.pdf", "b.pdf", "c.pdf", "d.pdf"];
+        let fixtures = [
+            "lab-01.pdf",
+            "lab-02.pdf",
+            "biogas-01.pdf",
+            "lab-01-extra.pdf",
+        ];
+        for (name, fixture) in names.iter().zip(fixtures) {
+            for dir in [&cancelled, &complete] {
+                fs::copy(muestras(fixture), sources_dir(dir).join(name)).unwrap();
+            }
+        }
+
+        let settings = ExtractionSettings::default();
+        let cancel = AtomicBool::new(false);
+        // Cancel from the progress callback: after the first file finished.
+        let result = rebuild_dir(&cancelled, &settings, &cancel, &|current, _, _| {
+            if current == 1 {
+                cancel.store(true, Ordering::SeqCst);
+            }
+        });
+        assert_eq!(result.err(), Some("cancelado".to_string()));
+
+        let partial = read_cache(&cancelled);
+        assert!(
+            partial.partial,
+            "a cancelled rebuild writes a partial cache"
+        );
+        assert!(
+            !partial.sources.is_empty() && partial.sources.len() < names.len(),
+            "only the finished files are in the partial cache ({} of {})",
+            partial.sources.len(),
+            names.len()
+        );
+        // It is never served as a complete project: the source list on disk
+        // does not match the one in the partial cache (and `load` also checks
+        // `partial`).
+        assert_eq!(partial.version, CACHE_VERSION);
+        assert!(!sources_match(&cancelled, &partial));
+        assert!(partial.sources.iter().all(|s| !s.hash.is_empty()));
+
+        // The next open finishes it and ends up exactly where a run without a
+        // cancel would have.
+        let cancel = AtomicBool::new(false);
+        let after = rebuild_dir(&cancelled, &settings, &cancel, &|_, _, _| {}).unwrap();
+        let fresh = rebuild_dir(&complete, &settings, &cancel, &|_, _, _| {}).unwrap();
+        let key = |data: ProjectData| {
+            (
+                serde_json::to_string(&data.tables).unwrap(),
+                data.sources
+                    .iter()
+                    .map(|s| (s.name.clone(), s.note.clone()))
+                    .collect::<Vec<_>>(),
+            )
+        };
+        assert_eq!(key(after), key(fresh));
+        assert!(!read_cache(&cancelled).partial);
+
+        let _ = fs::remove_dir_all(&root);
     }
 
     #[test]

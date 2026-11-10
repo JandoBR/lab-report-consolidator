@@ -2,6 +2,7 @@ import { useState } from "react";
 import { ChevronRight, FolderOpen, Plus, Trash2 } from "lucide-react";
 import type { ProjectMeta } from "../lib/types";
 import { pickOutputPath } from "../lib/api";
+import { askToConfirm } from "./ConfirmDialog";
 import { SCALE_OPTIONS } from "../lib/uiScale";
 import { Button, Card, Spinner } from "./ui";
 
@@ -173,10 +174,11 @@ export function ProjectPicker({
                     <button
                       type="button"
                       title="Eliminar proyecto"
-                      onClick={() => {
+                      onClick={async () => {
                         if (
-                          window.confirm(
-                            `¿Eliminar el proyecto "${project.name}"? Se borran las copias de los PDF y los datos del proyecto. El Excel ya generado no se borra.`,
+                          await askToConfirm(
+                            `¿Eliminar el proyecto "${project.name}"? Se borran las copias de los informes y los datos del proyecto. El Excel ya generado no se borra.`,
+                            "Eliminar",
                           )
                         ) {
                           onDelete(project.id);
