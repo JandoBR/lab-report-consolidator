@@ -118,6 +118,15 @@ fn trim_only(value: &str) -> String {
     value.trim().to_string()
 }
 
+/// Placeholder printed instead of a value (`N/A`, `s/d`, `ND`): some reports
+/// use those in the cells where others print a unit.
+fn is_placeholder_value(text: &str) -> bool {
+    matches!(
+        text.to_lowercase().as_str(),
+        "n/a" | "n.a." | "s/d" | "n.d." | "n.d" | "nd" | "-" | "--" | "---"
+    )
+}
+
 /// Is the row a units row (e.g. `mg/m3`, `(m/s)`, `%`) rather than data? The
 /// units row that follows a multi-line header is not data; it is dropped so the
 /// merged columns can collapse.
@@ -125,7 +134,7 @@ fn is_units_row(row: &[String]) -> bool {
     let mut units = 0usize;
     for cell in row {
         let text = collapse(cell);
-        if text.is_empty() {
+        if text.is_empty() || is_placeholder_value(&text) {
             continue;
         }
         // A unit is short and carries a unit symbol; a data cell does not.
@@ -725,6 +734,23 @@ mod tests {
             .map(|s| s.to_string())
             .collect();
         assert!(!is_units_row(&data));
+    }
+
+    #[test]
+    fn placeholder_row_is_data_not_units() {
+        for placeholder in ["N/A", "n/a", "s/d", "S/D", "n.d.", "ND", "-"] {
+            let row: Vec<String> = [placeholder, placeholder, placeholder]
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            assert!(!is_units_row(&row), "{placeholder} read as a units row");
+        }
+        // Real units are still recognised next to a placeholder.
+        let row: Vec<String> = ["N/A", "mg/L", "(°C)"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        assert!(is_units_row(&row));
     }
 
     #[test]

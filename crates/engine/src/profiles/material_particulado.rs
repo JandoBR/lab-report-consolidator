@@ -280,6 +280,7 @@ fn plain_block(title: String, columns: Vec<String>, rows: Vec<Vec<String>>) -> P
         title: Some(title),
         columns,
         data_start: 1,
+        text_columns: Vec::new(),
         rows,
         extra_header_rows: Vec::new(),
         highlights: Vec::new(),

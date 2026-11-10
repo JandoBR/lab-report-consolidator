@@ -412,6 +412,8 @@ pub fn source_paths(app: &tauri::AppHandle, id: &str) -> Result<Vec<String>, Str
 }
 
 /// Copies the given source files into `sources/` (the same name replaces).
+/// Returns the names of the copies it created, so a batch that is cancelled or
+/// fails later can remove exactly what it added.
 pub fn copy_sources(
     app: &tauri::AppHandle,
     id: &str,
@@ -420,17 +422,65 @@ pub fn copy_sources(
     let dir = dir_for(app, id)?;
     let target = sources_dir(&dir);
     fs::create_dir_all(&target).map_err(|e| e.to_string())?;
-    let mut copied = Vec::new();
+    copy_sources_into(&target, paths)
+}
+
+/// Existing entry of `target` with the same name, ignoring case (Windows).
+fn entry_named(target: &Path, name: &str) -> Option<PathBuf> {
+    let wanted = name.to_lowercase();
+    fs::read_dir(target)
+        .ok()?
+        .filter_map(|entry| entry.ok())
+        .map(|entry| entry.path())
+        .find(|path| {
+            path.file_name()
+                .map(|candidate| candidate.to_string_lossy().to_lowercase() == wanted)
+                .unwrap_or(false)
+        })
+}
+
+fn copy_sources_into(target: &Path, paths: &[String]) -> Result<Vec<String>, String> {
+    let mut created: Vec<String> = Vec::new();
+    match copy_batch(target, paths, &mut created) {
+        Ok(()) => Ok(created),
+        Err(error) => {
+            remove_created(target, &created);
+            Err(error)
+        }
+    }
+}
+
+fn copy_batch(target: &Path, paths: &[String], created: &mut Vec<String>) -> Result<(), String> {
+    let mut taken: HashSet<String> = HashSet::new();
     for item in paths {
         let source = Path::new(item);
         let name = source
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .ok_or_else(|| format!("Ruta inválida: {item}"))?;
-        fs::copy(source, target.join(&name)).map_err(|e| e.to_string())?;
-        copied.push(name);
+        // A second file with the same name in the same batch would overwrite
+        // the first one silently: it is skipped instead.
+        if !taken.insert(name.to_lowercase()) {
+            continue;
+        }
+        let existing = entry_named(target, &name);
+        let created_now = existing.is_none();
+        let dest = existing.unwrap_or_else(|| target.join(&name));
+        fs::copy(source, &dest).map_err(|e| e.to_string())?;
+        if created_now {
+            created.push(name);
+        }
     }
-    Ok(copied)
+    Ok(())
+}
+
+fn remove_created(target: &Path, names: &[String]) {
+    for name in names {
+        let path = target.join(name);
+        if path.is_file() {
+            let _ = fs::remove_file(path);
+        }
+    }
 }
 
 pub fn remove_source(app: &tauri::AppHandle, id: &str, name: &str) -> Result<(), String> {
@@ -592,6 +642,7 @@ pub fn load(
         && !cache.fingerprint.is_empty()
         && cache.fingerprint == settings_fingerprint(settings)
         && sources_match(&dir, &cache)
+        && cache.sources.iter().all(|source| !source.hash.is_empty())
     {
         return Ok(project_data(cache));
     }
@@ -651,7 +702,7 @@ fn rebuild_dir(
     let fingerprint = settings_fingerprint(settings);
     let reuse = cache.version == CACHE_VERSION && cache.fingerprint == fingerprint;
 
-    let mut files: Vec<(String, String)> = Vec::new();
+    let mut files: Vec<(String, String, Option<String>)> = Vec::new();
     if sources.is_dir() {
         for entry in fs::read_dir(&sources).map_err(|e| e.to_string())? {
             let path = entry.map_err(|e| e.to_string())?.path();
@@ -662,34 +713,42 @@ fn rebuild_dir(
                 .file_name()
                 .map(|n| n.to_string_lossy().to_string())
                 .unwrap_or_default();
-            let hash = file_hash(&path)?;
-            files.push((name, hash));
+            // A file that cannot be read is listed with its reason instead of
+            // aborting the project; its empty hash makes the next open retry it.
+            match file_hash(&path) {
+                Ok(hash) => files.push((name, hash, None)),
+                Err(error) => files.push((name, String::new(), Some(error))),
+            }
         }
     }
     files.sort_by(|a, b| a.0.cmp(&b.0));
 
     let mut tables: Vec<Table> = Vec::new();
     let mut entries: Vec<SourceEntry> = Vec::new();
-    for (index, (name, hash)) in files.iter().enumerate() {
+    for (index, (name, hash, read_error)) in files.iter().enumerate() {
         if cancel.load(Ordering::Relaxed) {
             return Err("cancelado".to_string());
         }
-        let cached = cache
-            .sources
-            .iter()
-            .find(|s| reuse && &s.name == name && &s.hash == hash);
-        let error = match cached {
-            Some(entry) => {
-                tables.extend(cache.tables.iter().filter(|t| &t.source == name).cloned());
-                entry.error.clone()
-            }
-            None => match extract_source(&sources.join(name), settings, cancel)? {
-                Ok(extracted) => {
-                    tables.extend(extracted);
-                    None
+        let error = if let Some(error) = read_error {
+            Some(error.clone())
+        } else {
+            let cached = cache
+                .sources
+                .iter()
+                .find(|s| reuse && &s.name == name && &s.hash == hash);
+            match cached {
+                Some(entry) => {
+                    tables.extend(cache.tables.iter().filter(|t| &t.source == name).cloned());
+                    entry.error.clone()
                 }
-                Err(message) => Some(message),
-            },
+                None => match extract_source(&sources.join(name), settings, cancel)? {
+                    Ok(extracted) => {
+                        tables.extend(extracted);
+                        None
+                    }
+                    Err(message) => Some(message),
+                },
+            }
         };
         entries.push(SourceEntry {
             name: name.clone(),
@@ -920,6 +979,74 @@ mod tests {
     }
 
     #[test]
+    fn unreadable_source_does_not_abort_the_project() {
+        let dir =
+            std::env::temp_dir().join(format!("consucaribe-unreadable-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(sources_dir(&dir)).unwrap();
+        fs::copy(muestras("lab-01.pdf"), sources_dir(&dir).join("pozo1.pdf")).unwrap();
+        // A directory with a source extension cannot be read as a file.
+        fs::create_dir(sources_dir(&dir).join("roto.pdf")).unwrap();
+
+        let settings = ExtractionSettings::default();
+        let cancel = AtomicBool::new(false);
+        let data = rebuild_dir(&dir, &settings, &cancel, &|_, _, _| {}).unwrap();
+        assert!(data.tables.iter().all(|t| t.source == "pozo1.pdf"));
+        assert!(!data.tables.is_empty());
+        let broken = data.sources.iter().find(|s| s.name == "roto.pdf").unwrap();
+        assert!(broken.note.is_some());
+        assert!(sources_match(&dir, &read_cache(&dir)));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn copy_sources_keeps_only_the_first_of_two_equal_names() {
+        let root = std::env::temp_dir().join(format!("consucaribe-copy-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let target = sources_dir(&root);
+        fs::create_dir_all(&target).unwrap();
+        let first = root.join("a");
+        let second = root.join("b");
+        fs::create_dir_all(&first).unwrap();
+        fs::create_dir_all(&second).unwrap();
+        fs::write(first.join("informe.pdf"), b"primero").unwrap();
+        fs::write(second.join("informe.pdf"), b"segundo").unwrap();
+
+        let copied = copy_sources_into(
+            &target,
+            &[
+                first.join("informe.pdf").to_string_lossy().to_string(),
+                second.join("informe.pdf").to_string_lossy().to_string(),
+            ],
+        )
+        .unwrap();
+        assert_eq!(copied, vec!["informe.pdf"]);
+        assert_eq!(fs::read(target.join("informe.pdf")).unwrap(), b"primero");
+        assert_eq!(fs::read_dir(&target).unwrap().count(), 1);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn copy_sources_removes_what_it_copied_when_a_file_fails() {
+        let root =
+            std::env::temp_dir().join(format!("consucaribe-copy-fail-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+        let target = sources_dir(&root);
+        fs::create_dir_all(&target).unwrap();
+        let good = root.join("informe.pdf");
+        fs::write(&good, b"contenido").unwrap();
+        let missing = root.join("no-existe.pdf").to_string_lossy().to_string();
+
+        let result = copy_sources_into(&target, &[good.to_string_lossy().to_string(), missing]);
+        assert!(result.is_err());
+        assert_eq!(fs::read_dir(&target).unwrap().count(), 0);
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
     fn fingerprint_ignores_display_only_settings() {
         let settings = ExtractionSettings::default();
         let other = ExtractionSettings {
@@ -959,7 +1086,7 @@ mod tests {
         let fingerprint = settings_fingerprint(&settings);
         assert_eq!(fingerprint, settings_fingerprint(&settings));
         let other = ExtractionSettings {
-            merge_same_headers: false,
+            min_rows: 3,
             ..settings.clone()
         };
         assert_ne!(fingerprint, settings_fingerprint(&other));

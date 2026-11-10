@@ -6,6 +6,10 @@ use crate::settings::{ExtractionSettings, GroupRule};
 /// Marker that separates the assigned program inside the group signature.
 pub const PROGRAM_SEPARATOR: &str = "#prog:";
 
+/// Marker that separates the parameter of a subcontracted table inside the
+/// group signature.
+pub const PARAMETER_SEPARATOR: &str = "#param:";
+
 /// Different headers under which a laboratory delivers the **same** kind of
 /// table (variant → usual name). Only the full header counts: a lone
 /// `DESCRIPCIÓN` column in another table is left alone.
@@ -94,6 +98,38 @@ pub fn program_of_signature(signature: &[String]) -> Option<String> {
     })
 }
 
+/// Reports of the subcontracted series (`R 425522 …`).
+pub fn is_contracted_source(name: &str) -> bool {
+    let rest = name.trim_start();
+    rest.strip_prefix('R')
+        .is_some_and(|tail| tail.trim_start().starts_with(|c: char| c.is_ascii_digit()))
+}
+
+/// Parameter a subcontracted table is about (`Molibdeno`, `Mercurio`), taken
+/// from its first non-empty row. `None` for tables without a `Parámetro`
+/// column (e.g. the sample-id list).
+pub fn contracted_parameter(header: &[String], rows: &[Vec<String>]) -> Option<String> {
+    let column = header
+        .iter()
+        .position(|cell| normalize_text(cell, true) == "parametro")?;
+    let value = rows
+        .iter()
+        .find_map(|row| row.get(column).filter(|value| !value.trim().is_empty()))?;
+    let cleaned = value.replace('*', "");
+    let cleaned = cleaned.trim();
+    let cleaned = if cleaned.to_lowercase().ends_with("total") {
+        cleaned[..cleaned.len() - 5].trim()
+    } else {
+        cleaned
+    };
+    let mut chars = cleaned.chars();
+    let title = match chars.next() {
+        Some(first) => first.to_uppercase().collect::<String>() + &chars.as_str().to_lowercase(),
+        None => return None,
+    };
+    (!title.is_empty()).then_some(title)
+}
+
 /// Group signature: the normalized header (the usual one, if a variant
 /// arrived) plus the program, if there is one. That way two tables with the
 /// same header but from different programs are not merged.
@@ -111,22 +147,46 @@ pub fn group_signature(
     signature
 }
 
+/// Signature of a table: the usual header + program, plus the parameter when
+/// it comes from the subcontracted series. Each parameter is then its own
+/// group instead of every `R …` table sharing one header being merged.
+pub fn table_group_signature(table: &Table, settings: &ExtractionSettings) -> Vec<String> {
+    let program = program_for_table(
+        &table.source,
+        &table.metadata,
+        &table.header,
+        &settings.group_rules,
+    );
+    let mut signature = group_signature(&table.header, &program, settings);
+    if is_contracted_source(&table.source) {
+        if let Some(parameter) = contracted_parameter(&table.header, &table.rows) {
+            signature.push(format!(
+                "{PARAMETER_SEPARATOR}{}",
+                normalize_text(&parameter, true)
+            ));
+        }
+    }
+    signature
+}
+
+/// Key under which a group's per-type configuration is saved. The parameter
+/// is not part of the table type, so every parameter of the subcontracted
+/// series shares the configuration (and old saved keys keep working).
+pub fn config_key(signature: &[String]) -> String {
+    let parts: Vec<String> = signature
+        .iter()
+        .filter(|part| !part.starts_with(PARAMETER_SEPARATOR))
+        .cloned()
+        .collect();
+    parts.join("\u{1f}")
+}
+
 pub fn consolidate(tables: &[Table], settings: &ExtractionSettings) -> Vec<TableGroup> {
     let mut groups: Vec<TableGroup> = Vec::new();
     let mut index: HashMap<Vec<String>, usize> = HashMap::new();
 
-    for (position, table) in tables.iter().enumerate() {
-        let key = if settings.merge_same_headers {
-            let program = program_for_table(
-                &table.source,
-                &table.metadata,
-                &table.header,
-                &settings.group_rules,
-            );
-            group_signature(&table.header, &program, settings)
-        } else {
-            vec![format!("#{position}")]
-        };
+    for table in tables {
+        let key = table_group_signature(table, settings);
         let group_index = match index.get(&key) {
             Some(&i) => i,
             None => {
@@ -173,23 +233,13 @@ pub fn consolidate(tables: &[Table], settings: &ExtractionSettings) -> Vec<Table
 
 /// Merges, within the same document, the tables that share a header (for
 /// example, a table that is split across several pages). The signature includes
-/// the program: two tables with the same header but from different programs
-/// (another `Referencia Cliente`) are not merged.
+/// the program (and the parameter of the subcontracted series).
 pub fn merge_by_signature(tables: &[Table], settings: &ExtractionSettings) -> Vec<Table> {
-    if !settings.merge_same_headers {
-        return tables.to_vec();
-    }
     let mut merged: Vec<Table> = Vec::new();
     let mut index: HashMap<Vec<String>, usize> = HashMap::new();
 
     for table in tables {
-        let program = program_for_table(
-            &table.source,
-            &table.metadata,
-            &table.header,
-            &settings.group_rules,
-        );
-        let key = group_signature(&table.header, &program, settings);
+        let key = table_group_signature(table, settings);
         match index.get(&key) {
             Some(&position) => {
                 let target = &mut merged[position];
@@ -264,6 +314,72 @@ mod tests {
         assert_eq!(groups[0].sources().len(), 2);
         assert_eq!(groups[0].header, usual);
         assert_eq!(groups[1].header, vec!["Serial", "Descripción"]);
+    }
+
+    #[test]
+    fn same_headers_always_merge() {
+        let settings = ExtractionSettings::default();
+        let header = ["VARIABLE", "UNIDADES", "RESULTADO"];
+        let groups = consolidate(
+            &[
+                table("a.pdf", &header, "Pozo 1"),
+                table("b.pdf", &header, "Pozo 1"),
+            ],
+            &settings,
+        );
+        assert_eq!(groups.len(), 1);
+        assert_eq!(groups[0].sources().len(), 2);
+    }
+
+    fn contracted(source: &str, parameter: &str) -> Table {
+        let header = ["Item", "Parámetro", "Resultado", "Colector norte"];
+        let row = ["1", parameter, "0,02", ""];
+        Table {
+            source: source.to_string(),
+            page: 1,
+            pages_end: 1,
+            header: header.iter().map(|cell| cell.to_string()).collect(),
+            rows: vec![row.iter().map(|cell| cell.to_string()).collect()],
+            metadata: Vec::new(),
+            is_result: true,
+            title: String::new(),
+        }
+    }
+
+    fn parameter_of(group: &TableGroup) -> Option<String> {
+        group
+            .signature
+            .iter()
+            .find_map(|part| part.strip_prefix(PARAMETER_SEPARATOR).map(str::to_string))
+    }
+
+    #[test]
+    fn each_contracted_parameter_is_its_own_group() {
+        let settings = ExtractionSettings::default();
+        let groups = consolidate(
+            &[
+                contracted("R 433249 Colector norte - 443718.pdf", "MOLIBDENO"),
+                contracted("R 433250 Colector norte - 443719.pdf", "Mercurio Total*"),
+                contracted("R 433251 Colector norte - 443720.pdf", "Mercurio Total"),
+            ],
+            &settings,
+        );
+        assert_eq!(groups.len(), 2);
+        assert_eq!(parameter_of(&groups[0]).as_deref(), Some("molibdeno"));
+        assert_eq!(parameter_of(&groups[1]).as_deref(), Some("mercurio"));
+        assert_eq!(groups[0].sources().len(), 1);
+        assert_eq!(groups[1].sources().len(), 2);
+    }
+
+    #[test]
+    fn other_reports_ignore_the_parameter_column() {
+        let settings = ExtractionSettings::default();
+        let mut first = contracted("informe.pdf", "MOLIBDENO");
+        first.metadata = vec![("Referencia Cliente".to_string(), "Pozo 1".to_string())];
+        let mut second = contracted("informe.pdf", "Mercurio");
+        second.metadata = vec![("Referencia Cliente".to_string(), "Pozo 1".to_string())];
+        let groups = consolidate(&[first, second], &settings);
+        assert_eq!(groups.len(), 1);
     }
 
     #[test]

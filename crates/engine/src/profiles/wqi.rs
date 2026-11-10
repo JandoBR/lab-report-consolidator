@@ -416,6 +416,7 @@ pub(crate) fn wqi_compute(
         title: Some(title.to_string()),
         columns: columns.iter().map(|column| column.to_string()).collect(),
         data_start: 1,
+        text_columns: Vec::new(),
         rows,
         extra_header_rows: Vec::new(),
         highlights: Vec::new(),

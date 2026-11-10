@@ -386,6 +386,7 @@ fn block(title: &str, columns: Vec<String>, rows: Vec<Vec<String>>) -> ProfileBl
         title: Some(title.to_string()),
         columns,
         data_start: 1,
+        text_columns: Vec::new(),
         rows,
         extra_header_rows: Vec::new(),
         highlights: Vec::new(),

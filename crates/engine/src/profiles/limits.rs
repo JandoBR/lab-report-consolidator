@@ -321,6 +321,9 @@ pub(crate) fn read_measurement_in(value: &str, limit: &LimitEntry, factor: f64) 
     let text = value.trim();
     let below = text.starts_with(['<', '≤']);
     let above = text.starts_with(['>', '≥']);
+    // An inclusive bound reaches the limit value itself, so a measurement
+    // equal to the limit may still comply.
+    let inclusive = text.starts_with(['≤', '≥']);
     let number = parse_measurement(value)? * factor;
     if !below && !above {
         return Some(Reading::Value(number));
@@ -330,7 +333,12 @@ pub(crate) fn read_measurement_in(value: &str, limit: &LimitEntry, factor: f64) 
         // certain; if not, it is unknown. Against a minimum, it complies if X
         // reaches it.
         if let Some(max) = limit.max {
-            return Some(if number >= max {
+            let certain = if inclusive {
+                number > max
+            } else {
+                number >= max
+            };
+            return Some(if certain {
                 Reading::Violation(number)
             } else {
                 Reading::Unknown
@@ -348,7 +356,12 @@ pub(crate) fn read_measurement_in(value: &str, limit: &LimitEntry, factor: f64) 
     // certain; if not, it is unknown. Against a maximum, it complies if X does
     // not exceed it.
     if let Some(min) = limit.min {
-        return Some(if number <= min {
+        let certain = if inclusive {
+            number < min
+        } else {
+            number <= min
+        };
+        return Some(if certain {
             Reading::Violation(number)
         } else {
             Reading::Unknown
@@ -928,5 +941,55 @@ pub(crate) fn unit_factor(unit: &str) -> f64 {
         1000.0
     } else {
         1.0
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{read_measurement_in, LimitEntry, Reading};
+
+    fn limit(min: Option<f64>, max: Option<f64>) -> LimitEntry {
+        LimitEntry {
+            parameter: "X".to_string(),
+            min,
+            max,
+            ..LimitEntry::default()
+        }
+    }
+
+    fn reading(value: &str, limit: &LimitEntry) -> Reading {
+        read_measurement_in(value, limit, 1.0).unwrap()
+    }
+
+    #[test]
+    fn inclusive_upper_bound_at_the_maximum_is_not_a_certain_violation() {
+        let max = limit(None, Some(0.2));
+        assert!(matches!(reading(">0,2", &max), Reading::Violation(_)));
+        assert!(matches!(reading("≥0,2", &max), Reading::Unknown));
+        assert!(matches!(reading("≥0,3", &max), Reading::Violation(_)));
+        assert!(matches!(reading("≥0,1", &max), Reading::Unknown));
+        // Strict bounds keep their behaviour.
+        assert!(matches!(reading(">0,1", &max), Reading::Unknown));
+    }
+
+    #[test]
+    fn inclusive_lower_bound_at_the_minimum_is_not_a_certain_violation() {
+        let min = limit(Some(4.5), None);
+        assert!(matches!(reading("<4,5", &min), Reading::Violation(_)));
+        assert!(matches!(reading("≤4,5", &min), Reading::Unknown));
+        assert!(matches!(reading("≤4,4", &min), Reading::Violation(_)));
+        assert!(matches!(reading("≤4,6", &min), Reading::Unknown));
+        assert!(matches!(reading("<4,6", &min), Reading::Unknown));
+    }
+
+    #[test]
+    fn inclusive_bounds_against_the_opposite_side_keep_complying() {
+        let max = limit(None, Some(9.0));
+        assert!(matches!(reading("≤9", &max), Reading::Value(_)));
+        assert!(matches!(reading("≤8", &max), Reading::Value(_)));
+        assert!(matches!(reading("≤10", &max), Reading::Unknown));
+        let min = limit(Some(4.5), None);
+        assert!(matches!(reading("≥4,5", &min), Reading::Value(_)));
+        assert!(matches!(reading("≥5", &min), Reading::Value(_)));
     }
 }

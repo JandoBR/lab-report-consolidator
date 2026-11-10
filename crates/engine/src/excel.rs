@@ -5,10 +5,12 @@ use std::sync::OnceLock;
 use regex::Regex;
 use rust_xlsxwriter::{Color, Format, FormatAlign, Workbook, Worksheet};
 
-use crate::consolidate::{group_signature, program_for_table};
+use crate::consolidate::{
+    config_key, contracted_parameter, is_contracted_source, table_group_signature,
+};
 use crate::error::EngineError;
 use crate::flatten::tables_by_document;
-use crate::models::{meta_get, signature_key, Table, TableGroup};
+use crate::models::{meta_get, Table, TableGroup};
 use crate::profiles::{build_profile, ProfileBlock, TableConfig, TableConfigs};
 use crate::settings::ExtractionSettings;
 
@@ -95,9 +97,16 @@ pub fn dot_to_comma(value: &str) -> Option<String> {
     ))
 }
 
+/// Excel rejects sheet names that start or end with a space or an apostrophe.
+fn trim_edges(name: &str) -> String {
+    name.trim_matches(|c: char| c.is_whitespace() || c == '\'')
+        .to_string()
+}
+
 fn sanitize_name(base: &str) -> String {
     let cleaned = invalid_sheet().replace_all(base, "");
     let trimmed: String = cleaned.chars().take(31).collect();
+    let trimmed = trim_edges(&trimmed);
     if trimmed.is_empty() {
         "Hoja".to_string()
     } else {
@@ -105,17 +114,19 @@ fn sanitize_name(base: &str) -> String {
     }
 }
 
+/// Sheet names are case-insensitive for Excel, so `used` holds lowercase keys.
 fn unique_name(base: &str, used: &mut HashSet<String>) -> String {
     let name = sanitize_name(base);
     let mut candidate = name.clone();
     let mut n = 2;
-    while used.contains(&candidate) {
+    while used.contains(&candidate.to_lowercase()) {
         let suffix = format!("-{n}");
         let keep = 31usize.saturating_sub(suffix.len());
-        candidate = format!("{}{}", name.chars().take(keep).collect::<String>(), suffix);
+        let head: String = name.chars().take(keep).collect();
+        candidate = trim_edges(&format!("{head}{suffix}"));
         n += 1;
     }
-    used.insert(candidate.clone());
+    used.insert(candidate.to_lowercase());
     candidate
 }
 
@@ -147,10 +158,7 @@ fn profile_title(profile: &str) -> &'static str {
 /// Reports of the subcontracted series (`R 425522 …`).
 fn is_contracted(group: &TableGroup) -> bool {
     let sources = group.sources();
-    !sources.is_empty()
-        && sources
-            .iter()
-            .all(|source| contracted_re().is_match(source))
+    !sources.is_empty() && sources.iter().all(|source| is_contracted_source(source))
 }
 
 /// Caption of the tables of a group (without the «Tabla N.» numbering), when
@@ -191,6 +199,39 @@ fn clean_caption(caption: &str) -> String {
     }
 }
 
+/// Header labels that describe the column itself, not the sample it holds.
+const NON_SAMPLE_HEADERS: &[&str] = &[
+    "acreditacion",
+    "codigo interno",
+    "identificacion cliente",
+    "incertidumbre",
+    "item",
+    "limite",
+    "metodo",
+    "muestra",
+    "norma",
+    "observacion",
+    "parametro",
+    "rango",
+    "resultado",
+    "tecnica",
+    "unidad",
+    "unidades",
+    "valor",
+];
+
+fn is_sample_header(cell: &str) -> bool {
+    let normalized = crate::models::normalize_text(cell, true);
+    let first = normalized
+        .split([' ', '/', '(', '['])
+        .next()
+        .unwrap_or_default()
+        .trim();
+    !cell.trim().is_empty()
+        && !NON_SAMPLE_HEADERS.contains(&normalized.as_str())
+        && !NON_SAMPLE_HEADERS.contains(&first)
+}
+
 /// Name of a subcontracted table: the sample-id list, or the parameter its
 /// results are about (e.g. «Molibdeno», «Mercurio»).
 pub fn contracted_title(group: &TableGroup) -> String {
@@ -203,45 +244,23 @@ pub fn contracted_title(group: &TableGroup) -> String {
     {
         return "ID Muestras".to_string();
     }
-    let column = group
-        .header
+    let rows: Vec<Vec<String>> = group
+        .entries
         .iter()
-        .position(|cell| norm(cell) == "parametro");
-    let parameter = column.and_then(|column| {
-        group
-            .entries
-            .iter()
-            .find_map(|entry| entry.row.get(column).filter(|v| !v.trim().is_empty()))
-    });
-    match parameter {
-        Some(name) => {
-            let name = name.replace('*', "");
-            let name = name.trim();
-            let name = name.strip_suffix("Total").unwrap_or(name).trim();
-            let mut chars = name.chars();
-            let parameter = match chars.next() {
-                Some(first) => {
-                    first.to_uppercase().collect::<String>() + &chars.as_str().to_lowercase()
-                }
-                None => return "Contratado".to_string(),
-            };
-            let sample = group
-                .header
-                .last()
-                .filter(|cell| norm(cell) != "resultado" && !cell.trim().is_empty())
-                .map(|cell| cell.split('/').next().unwrap_or(cell).trim().to_string());
-            match sample {
-                Some(sample) if !sample.is_empty() => format!("{parameter} · {sample}"),
-                _ => parameter,
-            }
-        }
-        None => "Contratado".to_string(),
+        .map(|entry| entry.row.clone())
+        .collect();
+    let Some(parameter) = contracted_parameter(&group.header, &rows) else {
+        return "Contratado".to_string();
+    };
+    let sample = group
+        .header
+        .last()
+        .filter(|cell| is_sample_header(cell))
+        .map(|cell| cell.split('/').next().unwrap_or(cell).trim().to_string());
+    match sample {
+        Some(sample) if !sample.is_empty() => format!("{parameter} · {sample}"),
+        _ => parameter,
     }
-}
-
-fn contracted_re() -> &'static Regex {
-    static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| Regex::new(r"^R\s*\d").unwrap())
 }
 
 fn is_index(profile: &str) -> bool {
@@ -666,6 +685,14 @@ pub(crate) fn default_group_profile(
     // Leading columns that are still provenance/identifiers (not data): they
     // are not converted to numbers even when the option is on.
     let data_start = layout.iter().take_while(|item| item.1 < prov.len()).count();
+    // A custom order may move provenance columns after the data ones, so each
+    // column is checked on its own as well.
+    let text_columns: Vec<usize> = layout
+        .iter()
+        .enumerate()
+        .filter(|(_, item)| item.1 < prov.len())
+        .map(|(col, _)| col)
+        .collect();
     let rows: Vec<Vec<String>> = group
         .entries
         .iter()
@@ -686,6 +713,7 @@ pub(crate) fn default_group_profile(
         title: None,
         columns,
         data_start,
+        text_columns,
         rows,
         extra_header_rows: Vec::new(),
         highlights: Vec::new(),
@@ -836,7 +864,9 @@ fn write_group_blocks(
                     value,
                     // Only data columns become numbers; provenance and
                     // identifiers (code, page…) stay as text.
-                    settings.parse_numbers && col >= block.data_start,
+                    settings.parse_numbers
+                        && col >= block.data_start
+                        && !block.text_columns.contains(&col),
                     format,
                 )?;
             }
@@ -939,6 +969,9 @@ fn build_workbook_file(
 
     let mut workbook = Workbook::new();
     let mut used: HashSet<String> = HashSet::new();
+    // The index sheet is always written first: reserve its name (lowercase,
+    // like every key in `used`) so a group called "Indice" gets a suffix.
+    used.insert("indice".to_string());
 
     {
         let index = workbook.add_worksheet();
@@ -974,13 +1007,7 @@ fn build_workbook_file(
             let mut total = 0usize;
             let mut columns = 1usize;
             for table in &doc_tables {
-                let program = program_for_table(
-                    &table.source,
-                    &table.metadata,
-                    &table.header,
-                    &settings.group_rules,
-                );
-                let sig = signature_key(&group_signature(&table.header, &program, settings));
+                let sig = config_key(&table_group_signature(table, settings));
                 let config = configs.get(&sig).unwrap_or(&default_config);
                 columns = columns.max(columns_count(
                     &table_provenance(table, settings),
@@ -1010,7 +1037,7 @@ fn build_workbook_file(
     if matches!(mode, ExportMode::Both | ExportMode::ByType) {
         for (i, group) in filtered_groups.iter().enumerate() {
             let config = configs
-                .get(&signature_key(&group.signature))
+                .get(&config_key(&group.signature))
                 .unwrap_or(&default_config);
             let outputs: Vec<_> = config
                 .outputs
@@ -1301,6 +1328,71 @@ mod dead_column_tests {
         assert!(code_as_text, "the sample code must remain as text");
         assert!(result_as_number, "the result must remain as a number");
     }
+
+    #[test]
+    fn reordered_columns_keep_provenance_as_text() {
+        use crate::consolidate::consolidate;
+        use crate::models::Table;
+        use crate::profiles::TableConfig;
+        use crate::settings::ExtractionSettings;
+        use calamine::{open_workbook_auto, Data, Reader};
+
+        let table = Table {
+            source: "informe.pdf".to_string(),
+            page: 1,
+            pages_end: 1,
+            header: vec!["VARIABLE".to_string(), "RESULTADO".to_string()],
+            rows: vec![vec!["pH".to_string(), "0,5".to_string()]],
+            metadata: vec![("Código Muestra".to_string(), "00123".to_string())],
+            is_result: true,
+            title: String::new(),
+        };
+        let settings = ExtractionSettings {
+            parse_numbers: true,
+            ..Default::default()
+        };
+        let groups = consolidate(std::slice::from_ref(&table), &settings);
+
+        // The data columns are moved in front of the provenance ones.
+        let mut config = TableConfig::default();
+        config.order = vec!["variable".to_string(), "resultado".to_string()];
+        let mut configs = TableConfigs::new();
+        configs.insert(config_key(&groups[0].signature), config);
+
+        let out = std::env::temp_dir().join("consucaribe_test_reordered_columns.xlsx");
+        write_workbook(
+            std::slice::from_ref(&table),
+            &groups,
+            &out,
+            &settings,
+            ExportMode::ByType,
+            &configs,
+        )
+        .unwrap();
+
+        let mut workbook = open_workbook_auto(&out).unwrap();
+        let name = workbook
+            .sheet_names()
+            .iter()
+            .find(|name| *name != "Indice")
+            .unwrap()
+            .clone();
+        let range = workbook.worksheet_range(&name).unwrap();
+        assert!(
+            range.rows().flat_map(|row| row.iter()).any(|cell| matches!(
+                cell,
+                Data::String(text) if text == "00123"
+            )),
+            "the sample code must stay as text when the columns are reordered"
+        );
+        assert!(
+            !range.rows().flat_map(|row| row.iter()).any(|cell| matches!(
+                cell,
+                Data::Float(value) if (*value - 123.0).abs() < 1e-9
+            )),
+            "the sample code must not be parsed as a number"
+        );
+    }
 }
 
 #[cfg(test)]
@@ -1345,7 +1437,7 @@ mod limit_header_tests {
             }),
         }];
         let mut configs: TableConfigs = TableConfigs::new();
-        configs.insert(signature_key(&groups[0].signature), config);
+        configs.insert(config_key(&groups[0].signature), config);
 
         let out = std::env::temp_dir().join("consucaribe_test_limit_header.xlsx");
         write_workbook(
@@ -1466,11 +1558,169 @@ mod sheet_name_tests {
     }
 
     #[test]
+    fn known_column_labels_are_not_taken_as_sample_names() {
+        for label in ["Unidades", "Límite", "Método", "Resultado (mg/kg)"] {
+            let group = contracted_group(
+                &["Item", "Parámetro", "Resultado", label],
+                &["1", "Mercurio Total", "<0,001", "x"],
+            );
+            assert_eq!(contracted_title(&group), "Mercurio", "{label}");
+        }
+    }
+
+    #[test]
+    fn a_sample_name_still_names_the_parameter_group() {
+        let group = contracted_group(
+            &["Item", "Parámetro", "Resultado", "Colector norte / 443718"],
+            &["1", "Mercurio Total", "<0,001", ""],
+        );
+        assert_eq!(contracted_title(&group), "Mercurio · Colector norte");
+    }
+
+    #[test]
+    fn each_contracted_parameter_gets_its_own_sheet() {
+        fn row(parameter: &str) -> Vec<String> {
+            vec![
+                "1".to_string(),
+                parameter.to_string(),
+                "0,02".to_string(),
+                String::new(),
+            ]
+        }
+        let header: Vec<String> = ["Item", "Parámetro", "Resultado", "Norte"]
+            .iter()
+            .map(|cell| cell.to_string())
+            .collect();
+        let table = |source: &str, parameter: &str| Table {
+            source: source.to_string(),
+            page: 1,
+            pages_end: 1,
+            header: header.clone(),
+            rows: vec![row(parameter)],
+            metadata: Vec::new(),
+            is_result: true,
+            title: String::new(),
+        };
+        let tables = vec![
+            table("R 433249 Colector norte - 443718.pdf", "MOLIBDENO"),
+            table("R 433250 Colector norte - 443719.pdf", "Mercurio Total*"),
+            table("R 433251 Colector norte - 443720.pdf", "Mercurio Total"),
+        ];
+        let settings = ExtractionSettings::default();
+        let groups = crate::consolidate::consolidate(&tables, &settings);
+        assert_eq!(groups.len(), 2);
+
+        let out = std::env::temp_dir().join("consucaribe_test_contracted_params.xlsx");
+        write_workbook(
+            &tables,
+            &groups,
+            &out,
+            &settings,
+            ExportMode::ByType,
+            &TableConfigs::new(),
+        )
+        .unwrap();
+        let workbook = open_workbook_auto(&out).unwrap();
+        let names = workbook.sheet_names().to_vec();
+        assert!(
+            names.iter().any(|name| name == "Col - Molibdeno · Norte"),
+            "{names:?}"
+        );
+        assert!(
+            names.iter().any(|name| name == "Col - Mercurio · Norte"),
+            "{names:?}"
+        );
+        assert_eq!(names.len(), 3, "{names:?}");
+    }
+
+    #[test]
     fn the_caption_names_a_group_without_its_numbering() {
         assert_eq!(
             clean_caption("Tabla 4. Resultados de las mediciones directas  (%)."),
             "Mediciones directas (%)"
         );
         assert_eq!(clean_caption("Tabla 7A – Análisis LEL"), "Análisis LEL");
+    }
+
+    fn plain_table(source: &str) -> Table {
+        Table {
+            source: source.to_string(),
+            page: 1,
+            pages_end: 1,
+            header: vec!["Variable".to_string(), "Resultado".to_string()],
+            rows: vec![vec!["pH".to_string(), "7".to_string()]],
+            metadata: Vec::new(),
+            is_result: true,
+            title: String::new(),
+        }
+    }
+
+    fn captioned_group(caption: &str) -> (Table, Vec<TableGroup>) {
+        let mut table = plain_table("informe.pdf");
+        table.metadata = vec![("_tabla".to_string(), caption.to_string())];
+        let settings = ExtractionSettings::default();
+        let groups = crate::consolidate::consolidate(std::slice::from_ref(&table), &settings);
+        (table, groups)
+    }
+
+    #[test]
+    fn sources_differing_only_in_case_export() {
+        let tables = vec![plain_table("informe.pdf"), plain_table("INFORME.pdf")];
+        let out = std::env::temp_dir().join("consucaribe_test_case_sources.xlsx");
+        write_workbook(
+            &tables,
+            &[],
+            &out,
+            &ExtractionSettings::default(),
+            ExportMode::PerFile,
+            &TableConfigs::new(),
+        )
+        .unwrap();
+
+        let workbook = open_workbook_auto(&out).unwrap();
+        let names = workbook.sheet_names();
+        assert!(names.iter().any(|name| name == "informe"), "{names:?}");
+        assert!(names.iter().any(|name| name == "INFORME-2"), "{names:?}");
+    }
+
+    #[test]
+    fn a_group_named_like_the_index_gets_a_suffix() {
+        let (table, groups) = captioned_group("Tabla 1. Indice");
+        let out = std::env::temp_dir().join("consucaribe_test_index_group.xlsx");
+        write_workbook(
+            std::slice::from_ref(&table),
+            &groups,
+            &out,
+            &ExtractionSettings::default(),
+            ExportMode::ByType,
+            &TableConfigs::new(),
+        )
+        .unwrap();
+
+        let workbook = open_workbook_auto(&out).unwrap();
+        let names = workbook.sheet_names();
+        assert!(names.iter().any(|name| name == "Indice-2"), "{names:?}");
+    }
+
+    #[test]
+    fn a_caption_ending_in_a_quote_keeps_its_inner_quotes() {
+        let (table, groups) = captioned_group("Tabla 2. Determinación de 'pH'");
+        let out = std::env::temp_dir().join("consucaribe_test_quoted_caption.xlsx");
+        write_workbook(
+            std::slice::from_ref(&table),
+            &groups,
+            &out,
+            &ExtractionSettings::default(),
+            ExportMode::ByType,
+            &TableConfigs::new(),
+        )
+        .unwrap();
+
+        let workbook = open_workbook_auto(&out).unwrap();
+        let names = workbook.sheet_names();
+        assert!(
+            names.iter().any(|name| name == "Determinación de 'pH"),
+            "{names:?}"
+        );
     }
 }

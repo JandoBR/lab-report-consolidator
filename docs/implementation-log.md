@@ -1137,3 +1137,19 @@ itself and the indices are not preselected for the subcontracted or non-result
 tables. The index sheet has a styled header, links to each sheet and no
 «Archivos» column. Step 1 of the project shows the new files and the ones
 already in the project in two columns.
+
+## 2026-11-10 — Review fixes
+
+A code review found and fixed: sheet names that collided only in case, or
+ended in an apostrophe, made the whole export fail; provenance columns were
+turned into numbers when the columns were reordered; the "merge tables with
+the same headers" option (removed, tables always merge) lost the program and
+the per-type configuration; subcontracted `R …` reports of different
+parameters shared one sheet (now one group per parameter, sharing the
+type's configuration). Stability: campaigns follow the sheet order even when
+a point skips one, text dates are read day-first, a missing coordinate only
+empties its component, and the mesh sheet is streamed (1.3 GB → 14 MB).
+Project: files with the same name in one batch, cancelled batches, an
+unreadable file, re-checking a hidden group or table, and stale exports after
+switching projects. Engine: one-day air tables, placeholder rows taken as
+units, and inclusive `≤`/`≥` bounds.

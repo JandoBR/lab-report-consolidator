@@ -212,6 +212,13 @@ export default function App() {
     setExpandedSourceGroups([]);
   }, [currentProject?.id]);
 
+  // What was exported belongs to the project that was open: switching must not
+  // offer the previous project's files.
+  useEffect(() => {
+    setSavedFiles([]);
+    setSummary(null);
+  }, [currentProject?.id]);
+
   useEffect(() => {
     const saved = loadSettings();
     api
@@ -221,9 +228,12 @@ export default function App() {
         setProgramLabels(data.labels ?? {});
         setExpectedPrograms(data.expected_programs ?? []);
         const savedValues: Record<string, unknown> = { ...(saved.values ?? {}) };
-        // The program rules are data (`rules.json`), not a preference: the
-        // current ones always win over whatever an older run saved.
+        // The program rules and labels are data (`rules.json`), not a
+        // preference: the current ones always win over whatever an older run
+        // saved.
         delete savedValues.group_rules;
+        delete savedValues.program_labels;
+        delete savedValues.merge_same_headers;
         const merged: Record<string, unknown> = {
           ...data.values,
           ...savedValues,
@@ -406,13 +416,21 @@ export default function App() {
   const analyze = useCallback(
     async (currentPaths = paths, currentValues = values) => {
       if (!currentProject || currentPaths.length === 0) return;
-      // Do not re-analyse reports that are already in the project.
+      // Do not re-analyse reports that are already in the project, nor a
+      // second file with the same name in this batch.
       const existing = new Set(
-        (resultRef.current?.sources ?? []).map((source) => source.name),
+        (resultRef.current?.sources ?? []).map((source) =>
+          source.name.toLowerCase(),
+        ),
       );
-      const fresh = currentPaths.filter(
-        (path) => !existing.has(basename(path)),
-      );
+      const seen = new Set<string>();
+      const fresh: string[] = [];
+      for (const path of currentPaths) {
+        const name = basename(path).toLowerCase();
+        if (existing.has(name) || seen.has(name)) continue;
+        seen.add(name);
+        fresh.push(path);
+      }
       if (fresh.length === 0) {
         setPaths([]);
         return;
@@ -690,12 +708,12 @@ export default function App() {
     const next = { ...tableConfigsRef.current };
     let changed = false;
     for (const group of list) {
-      if (next[group.signature]) continue;
+      if (next[group.config_signature]) continue;
       if (!group.is_result || group.contracted_title) continue;
       const program = group.program ?? "";
       const auto = profilesForProgram(program, profiles);
       if (auto.length === 0) continue;
-      next[group.signature] = {
+      next[group.config_signature] = {
         hidden: [],
         order: [],
         renames: {},
@@ -752,7 +770,7 @@ export default function App() {
   // Files already in the project: they are flagged and not analysed again.
   const projectSources = useMemo(() => result?.sources ?? [], [result]);
   const existingNames = useMemo(
-    () => new Set(projectSources.map((source) => source.name)),
+    () => new Set(projectSources.map((source) => source.name.toLowerCase())),
     [projectSources],
   );
   const sourcePrograms = useMemo(() => {
@@ -814,9 +832,26 @@ export default function App() {
       ),
     [result],
   );
+  // A second file with a name already used in the batch would overwrite the
+  // first one, so it is flagged and not analysed.
+  const duplicatePaths = useMemo(() => {
+    const seen = new Set<string>();
+    const duplicates = new Set<string>();
+    for (const path of paths) {
+      const name = basename(path).toLowerCase();
+      if (seen.has(name)) duplicates.add(path);
+      else seen.add(name);
+    }
+    return duplicates;
+  }, [paths]);
   const freshPaths = useMemo(
-    () => paths.filter((path) => !existingNames.has(basename(path))),
-    [paths, existingNames],
+    () =>
+      paths.filter(
+        (path) =>
+          !duplicatePaths.has(path) &&
+          !existingNames.has(basename(path).toLowerCase()),
+      ),
+    [paths, existingNames, duplicatePaths],
   );
 
   // The consolidated groups are shown grouped by program, filtered by the
@@ -828,7 +863,7 @@ export default function App() {
       if (q !== "") {
         const title = groupTitle(
           group,
-          tableConfigs[group.signature],
+          tableConfigs[group.config_signature],
           profiles,
           programLabels,
         );
@@ -981,24 +1016,82 @@ export default function App() {
 
   const toggleTable = useCallback(
     (id: string) => {
+      const tables = (result?.documents ?? []).flatMap(
+        (document) => document.tables,
+      );
+      const table = tables.find((item) => item.id === id);
+      const group = (result?.groups ?? []).find(
+        (item) =>
+          item.signature === table?.signature && hiddenGroups.includes(item.id),
+      );
+      // A table can also be unchecked because its whole type is unchecked in
+      // "Consolidado": checking it brings back only this table.
+      if (table && group && !hiddenTables.includes(id)) {
+        const nextGroups = hiddenGroups.filter((item) => item !== group.id);
+        const siblings = tables
+          .filter(
+            (item) =>
+              item.signature === table.signature &&
+              item.id !== id &&
+              !hiddenTables.includes(item.id),
+          )
+          .map((item) => item.id);
+        const nextTables = [...hiddenTables, ...siblings];
+        setHiddenGroups(nextGroups);
+        setHiddenTables(nextTables);
+        void applyVisibility(nextTables, nextGroups, tableConfigs, hiddenRows);
+        return;
+      }
       const next = hiddenTables.includes(id)
         ? hiddenTables.filter((item) => item !== id)
         : [...hiddenTables, id];
       setHiddenTables(next);
       void applyVisibility(next, hiddenGroups, tableConfigs, hiddenRows);
     },
-    [hiddenTables, hiddenGroups, tableConfigs, hiddenRows, applyVisibility],
+    [
+      result,
+      hiddenTables,
+      hiddenGroups,
+      tableConfigs,
+      hiddenRows,
+      applyVisibility,
+    ],
   );
 
   const toggleGroup = useCallback(
     (id: string) => {
+      const group = (result?.groups ?? []).find((item) => item.id === id);
+      // A group can also be hidden because all its tables are unchecked in
+      // "Por archivo": checking it brings those tables back.
+      if (group?.hidden && !hiddenGroups.includes(id)) {
+        const nextGroups = hiddenGroups.filter((item) => item !== id);
+        const tableIds = new Set(
+          (result?.documents ?? []).flatMap((document) =>
+            document.tables
+              .filter((table) => table.signature === group.signature)
+              .map((table) => table.id),
+          ),
+        );
+        const nextTables = hiddenTables.filter((item) => !tableIds.has(item));
+        setHiddenGroups(nextGroups);
+        setHiddenTables(nextTables);
+        void applyVisibility(nextTables, nextGroups, tableConfigs, hiddenRows);
+        return;
+      }
       const next = hiddenGroups.includes(id)
         ? hiddenGroups.filter((item) => item !== id)
         : [...hiddenGroups, id];
       setHiddenGroups(next);
       void applyVisibility(hiddenTables, next, tableConfigs, hiddenRows);
     },
-    [hiddenTables, hiddenGroups, tableConfigs, hiddenRows, applyVisibility],
+    [
+      result,
+      hiddenTables,
+      hiddenGroups,
+      tableConfigs,
+      hiddenRows,
+      applyVisibility,
+    ],
   );
 
   const toggleColumn = useCallback(
@@ -1913,9 +2006,11 @@ export default function App() {
                           key={path}
                           name={basename(path)}
                           note={
-                            existingNames.has(basename(path))
+                            existingNames.has(basename(path).toLowerCase())
                               ? "Ya estaba agregado"
-                              : undefined
+                              : duplicatePaths.has(path)
+                                ? "Ya hay otro archivo con este nombre"
+                                : undefined
                           }
                           onRemove={() =>
                             setPaths((current) =>
@@ -1945,7 +2040,7 @@ export default function App() {
                     {paths.length > 0 && freshPaths.length === 0 ? (
                       <p className="mt-1 text-sm text-amber-700">
                         Todos los seleccionados ya estaban agregados al
-                        proyecto.
+                        proyecto o tienen un nombre repetido.
                       </p>
                     ) : null}
                   </div>
@@ -2094,7 +2189,7 @@ export default function App() {
                                         kind: "table",
                                         id: table.id,
                                         label: table.title,
-                                        signature: table.signature,
+                                        signature: table.config_signature,
                                       })
                                     }
                                     onDoubleClick={() => openSource(table.source)}
@@ -2172,7 +2267,7 @@ export default function App() {
                                         kind: "group",
                                         id: group.id,
                                         label: "consolidado",
-                                        signature: group.signature,
+                                        signature: group.config_signature,
                                       })
                                     }
                                     onDoubleClick={() =>
@@ -2182,7 +2277,7 @@ export default function App() {
                                   >
                                     {groupTitle(
                                       group,
-                                      tableConfigs[group.signature],
+                                      tableConfigs[group.config_signature],
                                       profiles,
                                       programLabels,
                                     ) ||

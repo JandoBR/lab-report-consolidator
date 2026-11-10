@@ -215,21 +215,53 @@ fn series(table: &Table, stations: usize) -> Option<BTreeMap<String, Vec<String>
     if data.is_empty() {
         return None;
     }
-    let needed = data.len().saturating_mul(8) / 10;
-    let mut columns: Vec<usize> = (1..table.header.len())
-        .filter(|&column| {
-            data.iter()
-                .filter(|row| {
-                    row.get(column)
-                        .and_then(|cell| maybe_number(cell))
-                        .is_some()
-                })
-                .count()
-                >= needed
+    let has_value = |column: usize| {
+        data.iter()
+            .any(|row| row.get(column).is_some_and(|cell| !cell.trim().is_empty()))
+    };
+    let has_number = |column: usize| {
+        data.iter().any(|row| {
+            row.get(column)
+                .and_then(|cell| maybe_number(cell))
+                .is_some()
         })
+    };
+    // The station labels in the header locate each station's column. When the
+    // header does not name them (or names a different number), the columns are
+    // the ones that hold numbers, as before.
+    let station_columns: Vec<usize> = table
+        .header
+        .iter()
+        .enumerate()
+        .filter(|(_, cell)| normalize_text(cell, true).contains("estacion"))
+        .map(|(index, _)| index)
         .collect();
-    columns.truncate(stations);
-    if columns.is_empty() {
+    let columns: Vec<usize> = if station_columns.len() == stations {
+        let columns: Vec<usize> = station_columns
+            .iter()
+            .map(|&column| {
+                // A merged header puts the label one column to the right of its
+                // values, with a blank column in between.
+                if !has_value(column)
+                    && column > 0
+                    && table.header[column - 1].trim().is_empty()
+                    && has_value(column - 1)
+                {
+                    column - 1
+                } else {
+                    column
+                }
+            })
+            .collect();
+        if columns.windows(2).any(|pair| pair[0] >= pair[1]) {
+            numeric_columns(table, &data, stations)
+        } else {
+            columns
+        }
+    } else {
+        numeric_columns(table, &data, stations)
+    };
+    if columns.is_empty() || !columns.iter().any(|&column| has_number(column)) {
         return None;
     }
     let mut out = BTreeMap::new();
@@ -243,6 +275,27 @@ fn series(table: &Table, stations: usize) -> Option<BTreeMap<String, Vec<String>
         out.insert(date, values);
     }
     Some(out)
+}
+
+/// Fallback when the header does not locate the stations: the numeric columns,
+/// left to right. At least one value is required (a one-day table has none if
+/// the threshold is rounded to zero).
+fn numeric_columns(table: &Table, data: &[&Vec<String>], stations: usize) -> Vec<usize> {
+    let needed = (data.len() * 8 / 10).max(1);
+    let mut columns: Vec<usize> = (1..table.header.len())
+        .filter(|&column| {
+            data.iter()
+                .filter(|row| {
+                    row.get(column)
+                        .and_then(|cell| maybe_number(cell))
+                        .is_some()
+                })
+                .count()
+                >= needed
+        })
+        .collect();
+    columns.truncate(stations);
+    columns
 }
 
 fn display_date(value: &str) -> String {
@@ -394,5 +447,110 @@ mod combine_tests {
         assert_eq!(tables[0].header[0], "Fecha");
         assert_eq!(tables[0].rows[0][1], "29,92");
         assert_eq!(tables[0].rows[0][4], "5,48");
+    }
+
+    #[test]
+    fn one_day_table_keeps_the_station_columns() {
+        let header = vec![
+            "Fecha",
+            "",
+            "",
+            "Estación 1. Punto A",
+            "",
+            "Estación 2. Punto B",
+            "",
+            "Estación 3. Punto C",
+        ];
+        let pm10 = table(
+            "Tabla 11. Resultados diarios – PM10",
+            vec![vec![
+                "12/03/2026".into(),
+                "".into(),
+                "30,00".into(),
+                "".into(),
+                "40,00".into(),
+                "".into(),
+                "26,00".into(),
+            ]],
+            header.clone(),
+        );
+        let pm25 = table(
+            "Tabla 15. Resultados diarios – PM2.5",
+            vec![vec![
+                "12/03/2026".into(),
+                "".into(),
+                "6,00".into(),
+                "".into(),
+                "4,00".into(),
+                "".into(),
+                "5,00".into(),
+            ]],
+            header,
+        );
+        let tables = combine_air_report(vec![pm10, pm25]);
+        assert_eq!(tables.len(), 1);
+        assert_eq!(
+            tables[0].header,
+            vec![
+                "Fecha",
+                "PM10 · Punto A",
+                "PM10 · Punto B",
+                "PM10 · Punto C",
+                "PM2.5 · Punto A",
+                "PM2.5 · Punto B",
+                "PM2.5 · Punto C",
+            ]
+        );
+        // The values stay with their station instead of shifting left.
+        assert_eq!(tables[0].rows[0][1], "30,00");
+        assert_eq!(tables[0].rows[0][2], "40,00");
+        assert_eq!(tables[0].rows[0][3], "26,00");
+        assert_eq!(tables[0].rows[0][5], "4,00");
+    }
+
+    #[test]
+    fn empty_station_column_keeps_the_other_stations() {
+        let header = vec![
+            "Fecha",
+            "Estación 1. Punto A",
+            "Estación 2. Punto B",
+            "Estación 3. Punto C",
+        ];
+        let pm10 = table(
+            "Tabla 11. Resultados diarios – PM10",
+            vec![
+                vec![
+                    "12/03/2026".into(),
+                    "30,00".into(),
+                    "".into(),
+                    "26,00".into(),
+                ],
+                vec![
+                    "13/03/2026".into(),
+                    "25,00".into(),
+                    "".into(),
+                    "44,00".into(),
+                ],
+            ],
+            header.clone(),
+        );
+        let pm25 = table(
+            "Tabla 15. Resultados diarios – PM2.5",
+            vec![
+                vec!["12/03/2026".into(), "6,00".into(), "".into(), "5,00".into()],
+                vec!["13/03/2026".into(), "4,00".into(), "".into(), "4,00".into()],
+            ],
+            header,
+        );
+        let tables = combine_air_report(vec![pm10, pm25]);
+        assert_eq!(tables.len(), 1);
+        // Station 2 has no data anywhere: it stays empty and does not take the
+        // values of station 3.
+        assert_eq!(tables[0].rows[0][1], "30,00");
+        assert_eq!(tables[0].rows[0][2], "");
+        assert_eq!(tables[0].rows[0][3], "26,00");
+        assert_eq!(tables[0].rows[0][4], "6,00");
+        assert_eq!(tables[0].rows[0][5], "");
+        assert_eq!(tables[0].rows[0][6], "5,00");
     }
 }

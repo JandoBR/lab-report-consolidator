@@ -3,12 +3,12 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use consucaribe_engine::{
-    build_profile, consolidate, correct_table, dot_to_comma, group_signature, limit_summary,
-    list_norms, list_profiles, maybe_number, meta_get, program_for_table, program_of_signature,
-    supplement_values, tables_by_document, wqi_summary, write_workbook, ExportMode,
-    ExtractionSettings, GroupEntry, LimitStatus, ManualEntry, NormInfo, OutputConfig, ProfileBlock,
-    ProfileInfo, ProfileStatus, SettingsField, Table, TableConfig, TableConfigs, TableGroup,
-    WqiSummary,
+    build_profile, config_key, consolidate, correct_table, dot_to_comma, is_contracted_source,
+    limit_summary, list_norms, list_profiles, maybe_number, meta_get, program_of_signature,
+    supplement_values, table_group_signature, tables_by_document, wqi_summary, write_workbook,
+    ExportMode, ExtractionSettings, GroupEntry, LimitStatus, ManualEntry, NormInfo, OutputConfig,
+    ProfileBlock, ProfileInfo, ProfileStatus, SettingsField, Table, TableConfig, TableConfigs,
+    TableGroup, WqiSummary,
 };
 use serde::Serialize;
 use tauri::Emitter;
@@ -69,6 +69,8 @@ pub struct DocumentInfo {
 pub struct TableInfo {
     pub id: String,
     pub signature: String,
+    /// Key of the per-type configuration (the parameter does not change it).
+    pub config_signature: String,
     pub source: String,
     pub page: usize,
     pub title: String,
@@ -79,16 +81,16 @@ pub struct TableInfo {
     pub row_count: usize,
 }
 
-fn is_contracted_source(name: &str) -> bool {
-    let rest = name.trim_start();
-    rest.strip_prefix('R')
-        .is_some_and(|tail| tail.trim_start().starts_with(|c: char| c.is_ascii_digit()))
+fn is_contracted_group(sources: &[String]) -> bool {
+    !sources.is_empty() && sources.iter().all(|source| is_contracted_source(source))
 }
 
 #[derive(Serialize)]
 pub struct GroupInfo {
     pub id: String,
     pub signature: String,
+    /// Key of the per-type configuration (the parameter does not change it).
+    pub config_signature: String,
     pub header: Vec<String>,
     pub metadata_keys: Vec<String>,
     pub sources: Vec<String>,
@@ -220,13 +222,7 @@ fn signature_key(signature: &[String]) -> String {
 }
 
 fn table_signature(table: &Table, settings: &ExtractionSettings) -> Vec<String> {
-    let program = program_for_table(
-        &table.source,
-        &table.metadata,
-        &table.header,
-        &settings.group_rules,
-    );
-    group_signature(&table.header, &program, settings)
+    table_group_signature(table, settings)
 }
 
 fn parse_id(id: &str, prefix: &str) -> Option<usize> {
@@ -379,6 +375,7 @@ fn job_result(job_id: String, job: &Job) -> ExtractResult {
                 hidden_tables.contains(&id) || visibility.hidden_signatures.contains(&signature);
             infos.push(TableInfo {
                 id,
+                config_signature: config_key(&table_signature(table, &settings)),
                 signature,
                 source: table.source.clone(),
                 page: table.page,
@@ -408,6 +405,7 @@ fn job_result(job_id: String, job: &Job) -> ExtractResult {
             let hidden = entries.is_empty();
             GroupInfo {
                 id: format!("g-{gi}"),
+                config_signature: config_key(&group.signature),
                 signature,
                 header: group.header.clone(),
                 metadata_keys: group.metadata_keys.clone(),
@@ -416,10 +414,7 @@ fn job_result(job_id: String, job: &Job) -> ExtractResult {
                 is_result: group.is_result,
                 hidden,
                 program: program_of_signature(&group.signature),
-                contracted_title: group
-                    .sources()
-                    .iter()
-                    .all(|source| is_contracted_source(source))
+                contracted_title: is_contracted_group(&group.sources())
                     .then(|| consucaribe_engine::contracted_title(group)),
                 caption: consucaribe_engine::group_caption(group),
             }
@@ -464,22 +459,11 @@ fn table_key(table: &Table, settings: &ExtractionSettings) -> String {
     )
 }
 
-/// Stable key of each group: its signature or, if tables are not merged (one
-/// group per table), the key of its table.
+/// Stable key of each group: its signature.
 fn group_keys(job: &Job) -> Vec<String> {
     job.groups
         .iter()
-        .enumerate()
-        .map(|(index, group)| {
-            if job.settings.merge_same_headers {
-                signature_key(&group.signature)
-            } else {
-                job.tables
-                    .get(index)
-                    .map(|table| table_key(table, &job.settings))
-                    .unwrap_or_default()
-            }
-        })
+        .map(|group| signature_key(&group.signature))
         .collect()
 }
 
@@ -488,14 +472,10 @@ fn group_keys(job: &Job) -> Vec<String> {
 fn group_origins(job: &Job) -> Vec<Vec<(String, usize)>> {
     let keys = group_keys(job);
     let mut origins: Vec<Vec<(String, usize)>> = vec![Vec::new(); job.groups.len()];
-    for (position, table) in job.tables.iter().enumerate() {
+    for table in &job.tables {
         let key = table_key(table, &job.settings);
-        let group = if job.settings.merge_same_headers {
-            let signature = signature_key(&table_signature(table, &job.settings));
-            keys.iter().position(|candidate| candidate == &signature)
-        } else {
-            Some(position)
-        };
+        let signature = signature_key(&table_signature(table, &job.settings));
+        let group = keys.iter().position(|candidate| candidate == &signature);
         if let Some(group) = group.filter(|&group| group < origins.len()) {
             origins[group].extend((0..table.rows.len()).map(|row| (key.clone(), row)));
         }
@@ -544,6 +524,39 @@ fn capture_selection(job: &Job) -> Selection {
     selection
 }
 
+/// Key saved before the subcontracted parameters were split into one group
+/// each: the parameter token is dropped so old selections still apply.
+fn without_parameter(key: &str) -> String {
+    let needle = format!(
+        "\u{1f}{}",
+        consucaribe_engine::consolidate::PARAMETER_SEPARATOR
+    );
+    match key.find(&needle) {
+        Some(index) => key[..index].to_string(),
+        None => key.to_string(),
+    }
+}
+
+/// Positions of the saved key, or of every key it covers when it predates the
+/// parameter split.
+fn key_indices(keys: &[String], key: &str) -> Vec<usize> {
+    let exact: Vec<usize> = keys
+        .iter()
+        .enumerate()
+        .filter(|(_, candidate)| candidate.as_str() == key)
+        .map(|(index, _)| index)
+        .collect();
+    if !exact.is_empty() || without_parameter(key) != key {
+        return exact;
+    }
+    let legacy = without_parameter(key);
+    keys.iter()
+        .enumerate()
+        .filter(|(_, candidate)| without_parameter(candidate) == legacy)
+        .map(|(index, _)| index)
+        .collect()
+}
+
 /// Re-applies what was unchecked to the current tables. What no longer exists
 /// (a removed report) is simply not found.
 fn restore_selection(job: &mut Job, selection: &Selection) {
@@ -554,31 +567,37 @@ fn restore_selection(job: &mut Job, selection: &Selection) {
         .collect();
     let group_keys = group_keys(job);
     let origins = group_origins(job);
-    let table_id = |key: &String| {
-        table_keys
-            .iter()
-            .position(|candidate| candidate == key)
-            .map(|index| format!("t-{index}"))
-    };
-    let group_index = |key: &String| group_keys.iter().position(|candidate| candidate == key);
 
-    job.hidden_tables = selection.tables.iter().filter_map(table_id).collect();
+    job.hidden_tables = selection
+        .tables
+        .iter()
+        .flat_map(|key| key_indices(&table_keys, key))
+        .map(|index| format!("t-{index}"))
+        .collect();
     job.hidden_groups = selection
         .groups
         .iter()
-        .filter_map(|key| group_index(key).map(|index| format!("g-{index}")))
+        .flat_map(|key| key_indices(&group_keys, key))
+        .map(|index| format!("g-{index}"))
         .collect();
     job.hidden_rows = HashMap::new();
     for (key, rows) in &selection.table_rows {
-        if let Some(id) = table_id(key) {
-            job.hidden_rows.insert(id, rows.clone());
+        for index in key_indices(&table_keys, key) {
+            job.hidden_rows.insert(format!("t-{index}"), rows.clone());
         }
     }
     for (key, rows) in &selection.group_rows {
-        if let Some(index) = group_index(key) {
+        for index in key_indices(&group_keys, key) {
             let positions: Vec<usize> = rows
                 .iter()
-                .filter_map(|row| origins[index].iter().position(|origin| origin == row))
+                .filter_map(|row| {
+                    origins[index].iter().position(|origin| {
+                        origin.1 == row.1
+                            && (origin.0 == row.0
+                                || (without_parameter(&row.0) == row.0
+                                    && without_parameter(&origin.0) == row.0))
+                    })
+                })
                 .collect();
             if !positions.is_empty() {
                 job.hidden_rows.insert(format!("g-{index}"), positions);
@@ -604,7 +623,7 @@ fn corrected_tables(job: &Job) -> Vec<Table> {
     job.base_tables
         .iter()
         .map(|table| {
-            let signature = signature_key(&table_signature(table, &job.settings));
+            let signature = config_key(&table_signature(table, &job.settings));
             let config = job.configs.get(&signature).cloned().unwrap_or_default();
             let mut table = table.clone();
             if config.decimal_point {
@@ -669,13 +688,11 @@ fn auto_config(program: &str) -> Option<TableConfig> {
 /// to `default` while the interface already shows the profile as selected.
 fn add_auto_configs(job: &mut Job) {
     for group in &job.groups {
-        let signature = signature_key(&group.signature);
+        let signature = config_key(&group.signature);
         if job.configs.contains_key(&signature) {
             continue;
         }
-        let sources = group.sources();
-        let contracted = !sources.is_empty() && sources.iter().all(|s| is_contracted_source(s));
-        if !group.is_result || contracted {
+        if !group.is_result || is_contracted_group(&group.sources()) {
             continue;
         }
         let program = program_of_signature(&group.signature).unwrap_or_default();
@@ -809,7 +826,6 @@ fn processing_changed(a: &ExtractionSettings, b: &ExtractionSettings) -> bool {
         || a.detect_running_headers != b.detect_running_headers
         || a.running_header_min_pages != b.running_header_min_pages
         || a.group_ignore_accents != b.group_ignore_accents
-        || a.merge_same_headers != b.merge_same_headers
         || a.drop_empty_rows_cols != b.drop_empty_rows_cols
         || a.table_strategy != b.table_strategy
 }
@@ -952,7 +968,7 @@ pub fn get_group(
         })
         .collect();
 
-    let signature = signature_key(&group.signature);
+    let signature = config_key(&group.signature);
     let program = program_of_signature(&group.signature).unwrap_or_default();
     let config = with_manual(
         &job.configs
@@ -1173,7 +1189,9 @@ fn register_project_job(
 }
 
 /// Runs `before` on the project, opens it in the background (re-extracting the
-/// new part if `refresh`) and leaves it as the active job.
+/// new part if `refresh`) and leaves it as the active job. `before` returns the
+/// copies it created: if the open is cancelled or fails they are removed, so a
+/// failed batch leaves nothing behind.
 async fn open_as_job(
     app: tauri::AppHandle,
     state: &tauri::State<'_, AppState>,
@@ -1181,7 +1199,7 @@ async fn open_as_job(
     settings: Option<serde_json::Value>,
     configs: Option<serde_json::Value>,
     refresh: bool,
-    before: impl FnOnce(&tauri::AppHandle, &str) -> Result<(), String> + Send + 'static,
+    before: impl FnOnce(&tauri::AppHandle, &str) -> Result<Vec<String>, String> + Send + 'static,
 ) -> Result<ProjectView, String> {
     let settings = parse_settings(settings);
     let configs = configs_map(configs);
@@ -1191,8 +1209,8 @@ async fn open_as_job(
         .store(false, std::sync::atomic::Ordering::SeqCst);
     let cancel = state.cancel.clone();
     let opened = tauri::async_runtime::spawn_blocking(move || {
-        before(&app, &id)?;
-        crate::project::open(
+        let copied = before(&app, &id)?;
+        let opened = crate::project::open(
             &app,
             &id,
             &settings_for_task,
@@ -1208,7 +1226,11 @@ async fn open_as_job(
                     },
                 );
             },
-        )
+        );
+        if opened.is_err() {
+            let _ = crate::project::remove_sources(&app, &id, &copied);
+        }
+        opened
     })
     .await
     .map_err(|e| e.to_string())??;
@@ -1253,7 +1275,10 @@ pub async fn open_project(
     settings: Option<serde_json::Value>,
     configs: Option<serde_json::Value>,
 ) -> Result<ProjectView, String> {
-    open_as_job(app, &state, id, settings, configs, false, |_, _| Ok(())).await
+    open_as_job(app, &state, id, settings, configs, false, |_, _| {
+        Ok(Vec::new())
+    })
+    .await
 }
 
 #[tauri::command]
@@ -1266,8 +1291,12 @@ pub async fn add_sources(
     configs: Option<serde_json::Value>,
 ) -> Result<ProjectView, String> {
     open_as_job(app, &state, id, settings, configs, true, move |app, id| {
-        crate::project::copy_sources(app, id, &paths)?;
-        crate::project::touch(app, id)
+        let copied = crate::project::copy_sources(app, id, &paths)?;
+        if let Err(error) = crate::project::touch(app, id) {
+            let _ = crate::project::remove_sources(app, id, &copied);
+            return Err(error);
+        }
+        Ok(copied)
     })
     .await
 }
@@ -1283,7 +1312,8 @@ pub async fn remove_source(
 ) -> Result<ProjectView, String> {
     open_as_job(app, &state, id, settings, configs, true, move |app, id| {
         crate::project::remove_source(app, id, &name)?;
-        crate::project::touch(app, id)
+        crate::project::touch(app, id)?;
+        Ok(Vec::new())
     })
     .await
 }
@@ -1299,7 +1329,8 @@ pub async fn remove_sources(
 ) -> Result<ProjectView, String> {
     open_as_job(app, &state, id, settings, configs, true, move |app, id| {
         crate::project::remove_sources(app, id, &names)?;
-        crate::project::touch(app, id)
+        crate::project::touch(app, id)?;
+        Ok(Vec::new())
     })
     .await
 }
@@ -1409,7 +1440,7 @@ pub async fn export_all(
         })
         .collect();
     for group in &filtered_groups {
-        let signature = signature_key(&group.signature);
+        let signature = config_key(&group.signature);
         let config = configs.get(&signature).cloned().unwrap_or_default();
         configs.insert(
             signature,
@@ -1618,6 +1649,20 @@ pub fn open_source(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_keys_saved_before_the_split_cover_every_parameter() {
+        let keys = vec![
+            "item\u{1f}parametro\u{1f}#param:molibdeno".to_string(),
+            "item\u{1f}parametro\u{1f}#param:mercurio".to_string(),
+        ];
+        assert_eq!(key_indices(&keys, "item\u{1f}parametro"), vec![0, 1]);
+        assert_eq!(
+            key_indices(&keys, "item\u{1f}parametro\u{1f}#param:mercurio"),
+            vec![1]
+        );
+        assert!(key_indices(&keys, "item\u{1f}parametro\u{1f}#param:cadmio").is_empty());
+    }
 
     fn table(source: &str, rows: &[&str]) -> Table {
         Table {

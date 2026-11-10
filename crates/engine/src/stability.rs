@@ -5,12 +5,19 @@
 //! one long table so the rest of the pipeline (grouping, profile, Excel) works
 //! the same way as with the PDFs.
 
+use std::fs::File;
+use std::io::BufReader;
 use std::path::Path;
 
-use calamine::{open_workbook_auto, Data, DataType, Range, Reader};
+use calamine::{open_workbook_auto, Data, DataType, Range, Reader, Sheets, Xlsx};
 
 use crate::error::EngineError;
 use crate::models::{collapse, normalize_text, Table};
+
+/// Rows after the last text cell whose non-text cells are still kept. The real
+/// annex fills a coordinate column down to the last Excel row, so cells far
+/// from any label are skipped instead of stored; a later label resumes it.
+const MESH_GAP_ROWS: usize = 200;
 
 /// One reading of a mesh point in one campaign.
 struct MeshReading {
@@ -43,10 +50,8 @@ pub fn extract_stability(path: &Path) -> Result<Vec<Table>, EngineError> {
 
     let mut mesh_readings = Vec::new();
     if let Some(name) = &mesh {
-        let range = workbook
-            .worksheet_range(name)
-            .map_err(|error| EngineError::Source(error.to_string()))?;
-        mesh_readings = parse_mesh(&range);
+        let rows = mesh_rows(&mut workbook, name)?;
+        mesh_readings = parse_mesh(&rows);
     }
     // Some workbooks name the piezometer sheet `Hoja1`; fall back to the
     // headers when the name does not say it.
@@ -163,8 +168,60 @@ fn find_sheet(names: &[String], needles: &[&str]) -> Option<String> {
     })
 }
 
-fn parse_mesh(range: &Range<Data>) -> Vec<MeshReading> {
-    let rows: Vec<&[Data]> = range.rows().take(2000).collect();
+/// Reads the mesh sheet row by row so the inflated sheet range (the annex
+/// reaches the last Excel row) is never materialised as a dense matrix.
+fn mesh_rows(
+    workbook: &mut Sheets<BufReader<File>>,
+    name: &str,
+) -> Result<Vec<Vec<Data>>, EngineError> {
+    match workbook {
+        Sheets::Xlsx(xlsx) => stream_rows(xlsx, name),
+        other => {
+            let range = other
+                .worksheet_range(name)
+                .map_err(|error| EngineError::Source(error.to_string()))?;
+            Ok(range.rows().map(<[Data]>::to_vec).collect())
+        }
+    }
+}
+
+fn stream_rows(
+    xlsx: &mut Xlsx<BufReader<File>>,
+    name: &str,
+) -> Result<Vec<Vec<Data>>, EngineError> {
+    let mut cells = xlsx
+        .worksheet_cells_reader(name)
+        .map_err(|error| EngineError::Source(error.to_string()))?;
+    let mut rows: Vec<Vec<Data>> = Vec::new();
+    let mut last_text: Option<usize> = None;
+    while let Some(cell) = cells
+        .next_cell()
+        .map_err(|error| EngineError::Source(error.to_string()))?
+    {
+        let (row, column) = cell.get_position();
+        let (row, column) = (row as usize, column as usize);
+        let value = Data::from(cell.get_value().clone());
+        if matches!(value, Data::String(_)) {
+            last_text = Some(row);
+        } else if last_text.is_some_and(|last| row > last + MESH_GAP_ROWS) {
+            continue;
+        }
+        if value.is_empty() {
+            continue;
+        }
+        if rows.len() <= row {
+            rows.resize(row + 1, Vec::new());
+        }
+        let target = &mut rows[row];
+        if target.len() <= column {
+            target.resize(column + 1, Data::Empty);
+        }
+        target[column] = value;
+    }
+    Ok(rows)
+}
+
+fn parse_mesh(rows: &[Vec<Data>]) -> Vec<MeshReading> {
     let titles: Vec<usize> = rows
         .iter()
         .enumerate()
@@ -184,7 +241,7 @@ fn parse_mesh(range: &Range<Data>) -> Vec<MeshReading> {
         }) else {
             continue;
         };
-        let header = rows[header_index];
+        let header = &rows[header_index];
         let starts: Vec<usize> = header
             .iter()
             .enumerate()
@@ -377,14 +434,127 @@ fn number_text(cell: &Data) -> String {
 }
 
 fn cell_date(cell: &Data) -> Option<String> {
-    if let Data::DateTimeIso(value) = cell {
-        return Some(value.clone());
+    match cell {
+        Data::DateTimeIso(value) => {
+            Some(parse_iso_date(value).unwrap_or_else(|| value.trim().to_string()))
+        }
+        Data::String(value) => parse_text_date(value),
+        _ => {
+            let value = cell.as_datetime()?;
+            Some(format_date(
+                chrono::Datelike::year(&value),
+                chrono::Datelike::month(&value),
+                chrono::Datelike::day(&value),
+            ))
+        }
     }
-    let value = cell.as_datetime()?;
-    Some(format!(
-        "{:02}/{:02}/{}",
-        chrono::Datelike::day(&value),
-        chrono::Datelike::month(&value),
-        chrono::Datelike::year(&value)
+}
+
+/// Parses a text date written day first (`22/04/2026`, `22-04-2026`,
+/// `5/6/26`), as the annexes do.
+fn parse_text_date(value: &str) -> Option<String> {
+    let parts: Vec<&str> = value.trim().split(['/', '-']).map(str::trim).collect();
+    if parts.len() != 3 {
+        return None;
+    }
+    let first: i32 = parts[0].parse().ok()?;
+    let second: i32 = parts[1].parse().ok()?;
+    let third: i32 = parts[2].parse().ok()?;
+    let (day, month, year) = if parts[0].len() == 4 {
+        (third, second, first)
+    } else {
+        (
+            first,
+            second,
+            if third < 100 { third + 2000 } else { third },
+        )
+    };
+    let date = chrono::NaiveDate::from_ymd_opt(year, month as u32, day as u32)?;
+    Some(format_date(
+        chrono::Datelike::year(&date),
+        chrono::Datelike::month(&date),
+        chrono::Datelike::day(&date),
     ))
+}
+
+fn parse_iso_date(value: &str) -> Option<String> {
+    let date = value.trim().split(['T', ' ']).next()?;
+    let date = chrono::NaiveDate::parse_from_str(date, "%Y-%m-%d").ok()?;
+    Some(format_date(
+        chrono::Datelike::year(&date),
+        chrono::Datelike::month(&date),
+        chrono::Datelike::day(&date),
+    ))
+}
+
+fn format_date(year: i32, month: u32, day: u32) -> String {
+    format!("{day:02}/{month:02}/{year}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use calamine::Cell;
+
+    #[test]
+    fn a_mesh_section_far_below_the_previous_one_is_still_read() {
+        let path = std::env::temp_dir().join(format!("stability-gap-{}.xlsx", std::process::id()));
+        let mut workbook = rust_xlsxwriter::Workbook::new();
+        let sheet = workbook.add_worksheet().set_name("MALLA").unwrap();
+        for (top, label) in [
+            (0u32, "MONITOREO LBASE 2024"),
+            (600, "MONITOREO ABRIL SEMANA 1"),
+        ] {
+            sheet.write_string(top, 0, label).unwrap();
+            for (offset, header) in ["PUNTO", "NORTE", "ESTE", "COTA"].iter().enumerate() {
+                sheet.write_string(top + 1, offset as u16, *header).unwrap();
+            }
+            sheet.write_string(top + 2, 0, "M # 1").unwrap();
+            sheet.write_number(top + 2, 1, 100.0).unwrap();
+            sheet.write_number(top + 2, 2, 200.0).unwrap();
+            sheet.write_number(top + 2, 3, 50.0).unwrap();
+        }
+        for row in 3..600 {
+            sheet.write_number(row, 3, 0.0).unwrap();
+        }
+        workbook.save(&path).unwrap();
+        let tables = extract_stability(&path).unwrap();
+        let _ = std::fs::remove_file(&path);
+        let text = format!("{tables:?}");
+        assert!(text.contains("LBASE"), "{text}");
+        assert!(text.contains("ABRIL SEMANA 1"), "{text}");
+    }
+
+    #[test]
+    fn text_dates_are_read_day_first() {
+        let date = |value: &str| cell_date(&Data::String(value.to_string()));
+        assert_eq!(date("22/04/2026").as_deref(), Some("22/04/2026"));
+        assert_eq!(date("5/6/26").as_deref(), Some("05/06/2026"));
+        assert_eq!(date("22-04-2026").as_deref(), Some("22/04/2026"));
+        assert_eq!(date("2026-04-22").as_deref(), Some("22/04/2026"));
+        assert_eq!(date("no es fecha"), None);
+        assert_eq!(
+            cell_date(&Data::DateTimeIso("2026-04-22T00:00:00".to_string())).as_deref(),
+            Some("22/04/2026")
+        );
+    }
+
+    #[test]
+    fn piezometers_accept_text_dates() {
+        let range = Range::from_sparse(vec![
+            Cell::new((0, 0), Data::String("PIEZOMETRO".to_string())),
+            Cell::new((0, 1), Data::String("PRESION (m.c.a.)".to_string())),
+            Cell::new((1, 1), Data::String("22/04/2026".to_string())),
+            Cell::new((1, 2), Data::String("20-05-26".to_string())),
+            Cell::new((2, 0), Data::String("PZ-1".to_string())),
+            Cell::new((2, 1), Data::Float(1.43)),
+            Cell::new((2, 2), Data::Float(1.59)),
+        ]);
+        let readings = parse_piezometers(&range);
+        assert_eq!(readings.len(), 2);
+        assert_eq!(readings[0].date, "22/04/2026");
+        assert_eq!(readings[0].pressure, "1,43");
+        assert_eq!(readings[1].date, "20/05/2026");
+        assert_eq!(readings[1].pressure, "1,59");
+    }
 }

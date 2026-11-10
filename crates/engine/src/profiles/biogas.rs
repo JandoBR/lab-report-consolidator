@@ -176,6 +176,7 @@ fn gei_block(group: &TableGroup) -> Option<ProfileBlock> {
             "GEI (Ton CO2eq/año)".to_string(),
         ],
         data_start: 1,
+        text_columns: Vec::new(),
         rows,
         extra_header_rows: Vec::new(),
         highlights: Vec::new(),

@@ -10,8 +10,9 @@ pub mod settings;
 mod stability;
 
 pub use consolidate::{
-    canonical_header, consolidate, group_signature, merge_by_signature, program_for,
-    program_for_table, program_of_signature,
+    canonical_header, config_key, consolidate, contracted_parameter, group_signature,
+    is_contracted_source, merge_by_signature, program_for, program_for_table, program_of_signature,
+    table_group_signature,
 };
 pub use error::EngineError;
 pub use excel::{
