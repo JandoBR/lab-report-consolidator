@@ -5,6 +5,8 @@ pub mod excel;
 pub mod extract;
 pub mod flatten;
 pub mod models;
+mod pma;
+mod pma_sheet;
 pub mod profiles;
 pub mod settings;
 mod stability;
@@ -23,6 +25,7 @@ pub use extract::{
 };
 pub use flatten::tables_by_document;
 pub use models::{header_signature, meta_get, signature_key, GroupEntry, Table, TableGroup};
+pub use pma::extract_pma_docx;
 pub use profiles::{
     build_profile, correct_table, default_limits, limit_summary, list_norms, list_profiles,
     norm_name, profile_name, supplement_values, wqi_summary, DuplicateMode, FieldSource,

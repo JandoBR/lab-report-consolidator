@@ -21,7 +21,8 @@
     "agua_colector": "Colector",
     "biogas": "Biogás",
     "material_particulado": "Material particulado",
-    "estabilidad": "Estabilidad"
+    "estabilidad": "Estabilidad",
+    "pma": "Plan de manejo"
   },
   "expected_programs": [
     "agua_subterranea",

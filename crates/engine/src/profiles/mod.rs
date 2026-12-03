@@ -26,6 +26,7 @@ mod limits;
 mod lixiviado;
 mod material_particulado;
 mod pivot;
+mod pma;
 mod wqi;
 
 pub(crate) use limits::BELOW_DETECTION_NOTE;
@@ -40,11 +41,13 @@ use indices::{ica_profile, icomo_profile, icosus_profile};
 use lixiviado::lixiviado_profile;
 use material_particulado::material_particulado_profile;
 use pivot::{apply_row_renames, normalized_renames, pivot_profile};
+use pma::pma_profile;
 use wqi::{bc_wqi_profile, ccme_wqi_profile};
 
 use biogas::biogas_profile;
 
 pub const DEFAULT_PROFILE: &str = "default";
+pub(crate) const PMA_PROFILE: &str = "pma";
 
 /// Key of the matrix block: the indices and the WQI share it, so when composing
 /// a composite sheet it is written **only once**.
@@ -684,6 +687,16 @@ pub fn registry() -> &'static [ProfileDef] {
                     &["biogas"],
                 ),
                 imp: biogas_profile,
+            },
+            ProfileDef {
+                info: info(
+                    PMA_PROFILE,
+                    "Plan de manejo",
+                    "Las fichas PMA una debajo de otra: ficha, medida de manejo y una acción por fila.",
+                    ProfileStatus::Active,
+                    &["pma"],
+                ),
+                imp: pma_profile,
             },
         ]
     })

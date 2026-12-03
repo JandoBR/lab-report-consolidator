@@ -1137,3 +1137,12 @@ itself and the indices are not preselected for the subcontracted or non-result
 tables. The index sheet has a styled header, links to each sheet and no
 «Archivos» column. Step 1 of the project shows the new files and the ones
 already in the project in two columns.
+
+## 2026-12-02 — Management plan cards from Word
+
+`.docx` documents are accepted. `pma.rs` reads the tables headed «MANEJO DEL
+COMPONENTE … PMA-n», one row per action, including the measures written as a
+reference to another card. The `pma` profile stacks them with one action per
+row, and `pma_sheet.rs` merges the card and measure cells and writes the colours.
+PDF input is pending: a PDF exported from Word is needed to build it against.
+The group is recognised by its header, so site `rules.json` files need no rule.

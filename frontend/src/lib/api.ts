@@ -91,7 +91,7 @@ export async function revealExported(path: string): Promise<void> {
 export async function pickPdfFiles(): Promise<string[]> {
   const result = await open({
     multiple: true,
-    filters: [{ name: "Informes", extensions: ["pdf", "xlsx"] }],
+    filters: [{ name: "Informes", extensions: ["pdf", "xlsx", "docx"] }],
   });
   if (!result) return [];
   return Array.isArray(result) ? result : [result];

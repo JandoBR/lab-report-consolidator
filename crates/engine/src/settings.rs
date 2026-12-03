@@ -186,7 +186,8 @@ mod tests {
     #[test]
     fn bundled_expected_programs_cover_every_program() {
         let expected = default_expected_programs();
-        for program in default_program_labels().keys() {
+        // A management plan is not a periodic report, so it is never expected.
+        for program in default_program_labels().keys().filter(|p| *p != "pma") {
             assert!(
                 expected.contains(program),
                 "missing expected program {program}"

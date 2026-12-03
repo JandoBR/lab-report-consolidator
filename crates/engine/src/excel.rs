@@ -9,7 +9,10 @@ use crate::consolidate::{group_signature, program_for_table};
 use crate::error::EngineError;
 use crate::flatten::tables_by_document;
 use crate::models::{meta_get, signature_key, Table, TableGroup};
-use crate::profiles::{build_profile, ProfileBlock, TableConfig, TableConfigs};
+use crate::pma_sheet::write_pma_sheet;
+use crate::profiles::{
+    build_profile, OutputConfig, ProfileBlock, TableConfig, TableConfigs, PMA_PROFILE,
+};
 use crate::settings::ExtractionSettings;
 
 pub const MODE_BOTH: &str = "ambos";
@@ -140,6 +143,7 @@ fn profile_title(profile: &str) -> &'static str {
         "lixiviado" => "Eficiencia de lixiviado",
         "material_particulado" => "Material particulado (ICA IDEAM)",
         "estabilidad" => "Estabilidad",
+        "pma" => "Plan de manejo",
         _ => "",
     }
 }
@@ -315,6 +319,7 @@ fn category_abbreviation(program: &str) -> Option<&'static str> {
         "biogas" => "Bio",
         "material_particulado" => "Aire",
         "estabilidad" => "Estab",
+        "pma" => "PMA",
         _ => return None,
     })
 }
@@ -698,6 +703,24 @@ pub(crate) fn default_group_profile(
     }]
 }
 
+fn write_profile_sheet(
+    worksheet: &mut Worksheet,
+    blocks: &[ProfileBlock],
+    settings: &ExtractionSettings,
+    columns: usize,
+    outputs: &[&OutputConfig],
+) -> Result<(), EngineError> {
+    if let ([output], [block]) = (outputs, blocks) {
+        if output.profile == PMA_PROFILE && block.columns.len() == 3 {
+            return write_pma_sheet(worksheet, block)
+                .map_err(|e| EngineError::Excel(e.to_string()));
+        }
+    }
+    // Top margin (blank row 0) and left margin (column 0).
+    write_group_blocks(worksheet, blocks, settings, 1)?;
+    configured_blocks(worksheet, columns, GROUP_COL_OFFSET)
+}
+
 /// Writes the blocks of a profile stacked on the same sheet.
 fn write_group_blocks(
     worksheet: &mut Worksheet,
@@ -1048,8 +1071,7 @@ fn build_workbook_file(
                     .max()
                     .unwrap_or(1)
                     .max(1);
-                write_group_blocks(worksheet, &blocks, settings, 1)?;
-                configured_blocks(worksheet, columns, GROUP_COL_OFFSET)?;
+                write_profile_sheet(worksheet, &blocks, settings, columns, &outputs)?;
 
                 let index = workbook
                     .worksheet_from_index(0)
@@ -1104,8 +1126,13 @@ fn build_workbook_file(
                     .unwrap_or(1)
                     .max(1);
                 // Top margin (blank row 0) and left margin (column 0).
-                write_group_blocks(worksheet, &blocks, settings, 1)?;
-                configured_blocks(worksheet, columns, GROUP_COL_OFFSET)?;
+                write_profile_sheet(
+                    worksheet,
+                    &blocks,
+                    settings,
+                    columns,
+                    std::slice::from_ref(output),
+                )?;
 
                 let index = workbook
                     .worksheet_from_index(0)

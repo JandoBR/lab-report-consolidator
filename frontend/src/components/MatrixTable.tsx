@@ -3,6 +3,7 @@ import type { DragEvent, ReactNode } from "react";
 import type { BlockRows, SettingsValue } from "../lib/types";
 import { cn } from "../lib/utils";
 import { useArrowScroll } from "../lib/useArrowScroll";
+import { CellText } from "./CellText";
 
 /// Read-only preview for profiles that are not the long table (e.g. the
 /// pivot). It shows the multi-level header rows, the column header and the
@@ -255,7 +256,7 @@ export function MatrixTable({
                                     : undefined
                             }
                             className={cn(
-                              "whitespace-nowrap border-b border-gray-100 px-3 py-1.5",
+                              "whitespace-nowrap border-b border-gray-100 px-3 py-1.5 align-top",
                               belowDetection
                                 ? "bg-orange-200 font-semibold text-orange-900"
                                 : highlighted
@@ -303,7 +304,7 @@ export function MatrixTable({
                                 className="w-28 rounded border border-blue-500 px-1 py-0.5"
                               />
                             ) : (
-                              String(cell ?? "")
+                              <CellText value={String(cell ?? "")} />
                             )}
                             {cellIndex === 0 && blockIndex === 0
                               ? rowNote?.(label, row)

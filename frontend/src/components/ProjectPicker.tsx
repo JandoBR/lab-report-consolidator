@@ -48,7 +48,7 @@ export function ProjectPicker({
           <div className="min-w-0">
             <h1 className="text-2xl font-bold text-gray-900">Consucaribe</h1>
             <p className="text-gray-500">
-              Extrae las tablas de resultados de tus informes PDF y agrúpalas
+              Extrae las tablas de resultados de tus informes y agrúpalas
               por proyecto. Los informes se acumulan a medida que llegan.
             </p>
           </div>
@@ -176,7 +176,7 @@ export function ProjectPicker({
                       onClick={() => {
                         if (
                           window.confirm(
-                            `¿Eliminar el proyecto "${project.name}"? Se borran las copias de los PDF y los datos del proyecto. El Excel ya generado no se borra.`,
+                            `¿Eliminar el proyecto "${project.name}"? Se borran las copias de los archivos y los datos del proyecto. El Excel ya generado no se borra.`,
                           )
                         ) {
                           onDelete(project.id);

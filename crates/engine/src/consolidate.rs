@@ -55,6 +55,11 @@ pub fn program_for_table(
     header: &[String],
     rules: &[GroupRule],
 ) -> String {
+    // The PMA cards are recognised by their own header, so site rules do not
+    // need to know about them.
+    if header == crate::pma::PMA_HEADER {
+        return "pma".to_string();
+    }
     if rules.is_empty() {
         return String::new();
     }

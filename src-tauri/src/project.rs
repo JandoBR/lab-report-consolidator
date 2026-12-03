@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use consucaribe_engine::{
-    default_expected_programs, default_group_rules, default_program_labels,
+    default_expected_programs, default_group_rules, default_program_labels, extract_pma_docx,
     extract_raw_cancellable, extract_stability, header_signature, merge_by_signature, process_raw,
     EngineError, ExtractionSettings, GroupRule, ManualEntry, Table,
 };
@@ -97,7 +97,8 @@ pub struct ProjectData {
 /// v5: the tables include the field measurements (DO, conductivity, pH) that the
 /// report carries as text.
 /// v7: the stability `.xlsx` annexes are part of the ingestion.
-const CACHE_VERSION: u32 = 7;
+/// v8: PMA cards from `.docx` documents.
+const CACHE_VERSION: u32 = 8;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct Cache {
@@ -364,7 +365,11 @@ pub fn delete(app: &tauri::AppHandle, id: &str) -> Result<(), String> {
 
 fn is_source_file(path: &Path) -> bool {
     path.extension()
-        .map(|ext| ext.eq_ignore_ascii_case("pdf") || ext.eq_ignore_ascii_case("xlsx"))
+        .map(|ext| {
+            ["pdf", "xlsx", "docx"]
+                .iter()
+                .any(|k| ext.eq_ignore_ascii_case(k))
+        })
         .unwrap_or(false)
 }
 
@@ -609,6 +614,21 @@ fn extract_source(
         .extension()
         .map(|ext| ext.eq_ignore_ascii_case("xlsx"))
         .unwrap_or(false);
+    let is_docx = path
+        .extension()
+        .map(|ext| ext.eq_ignore_ascii_case("docx"))
+        .unwrap_or(false);
+    if is_docx {
+        let outcome =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| extract_pma_docx(path)));
+        return match outcome {
+            Ok(Ok(tables)) => Ok(Ok(merge_by_signature(&tables, settings))),
+            Ok(Err(error)) => Ok(Err(error.to_string())),
+            Err(_) => Ok(Err(
+                "el archivo está dañado o no es un Word válido".to_string()
+            )),
+        };
+    }
     if is_xlsx {
         let outcome =
             std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| extract_stability(path)));

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SettingsValue } from "../lib/types";
 import { cn } from "../lib/utils";
 import { useArrowScroll } from "../lib/useArrowScroll";
+import { CellText } from "./CellText";
 
 export type TableColumn = { key: string; name: string };
 
@@ -50,6 +51,7 @@ export function DataTable({
     () =>
       columns.map((entry, index) => ({
         id: `c${index}`,
+        cell: (info) => <CellText value={String(info.getValue() ?? "")} />,
         accessorKey: `c${index}`,
         header: () => <HeaderCell entry={entry} onRename={onRename} />,
       })),
@@ -135,7 +137,7 @@ export function DataTable({
                   <td
                     key={cell.id}
                     className={cn(
-                      "whitespace-nowrap border-b border-gray-100 px-3 py-1.5 text-gray-800",
+                      "whitespace-nowrap border-b border-gray-100 px-3 py-1.5 align-top text-gray-800",
                       isHidden && "line-through decoration-blue-500 decoration-2",
                     )}
                   >

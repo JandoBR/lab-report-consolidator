@@ -129,6 +129,7 @@ Current profiles:
 | `ica` | Índice ICA (IDEAM) | Self-contained report: the matrix + water quality in surface streams (IDEAM): DO, TSS, COD, EC and pH sub-indices, the index and its classification. One value per sample. |
 | `biogas` | Biogás: matriz y emisiones GEI | Biogas report: the table by monitoring point (stack) in the rows and, when it carries mass concentrations (mg/m³), the GHG emissions calculation (`CARGA = gas × caudal / 1e6` in Kg/h → Kg/d → Ton/year; `GEI = CO2(Ton/year) + 28 × CH4(Ton/year)`), with a TOTAL row. The table in % only writes the matrix. |
 | `material_particulado` | Material particulado (ICA IDEAM) | Air report: PM10 and PM2.5 daily by station, the ICA calculated from each concentration (Res. 2254 de 2017), and the summary of compliance and categories. |
+| `pma` | Plan de manejo | Management plan cards from a `.docx` (`pma.rs`): one row per action, cards stacked, the card and the measure merged over their actions, with its own Excel layout (`pma_sheet.rs`). PDF input is not supported yet. |
 | `estabilidad` | Estabilidad de la masa de residuos | Stability annex: the mesh points against the baseline, the maximum weekly difference per month (3A–3C) and the piezometer readings. Tables 5–7 stay pending until the previous quarter and the inclinometers are available. |
 
 All the reports (`bc_wqi`, `ccme_wqi`, `icomo`, `icosus`, `ica`) are

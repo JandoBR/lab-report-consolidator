@@ -116,6 +116,8 @@ Missing:
       `estabilidad` program. Tables 1, 2, 3A–3C and 4 are calculated; tables 5–7
       stay pending until the previous quarter and the inclinometers arrive.
       Points are compared by their row in the mesh, not by name.
+- [ ] **PMA cards from PDF**: only `.docx` is read; a real PDF of the plan is
+      needed. The layout is vertical (one action per row).
 - [ ] Define the set of real profiles. For now only `BC_WQI` (groundwater/
       laboratory), the leachate pivot and the **biogas** one
       (`biogas`). For the rest (9.1.A,

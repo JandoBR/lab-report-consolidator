@@ -85,6 +85,7 @@ const GROUP_TITLES: Record<string, string> = {
   lixiviado: "Eficiencia de lixiviado",
   material_particulado: "Material particulado (ICA IDEAM)",
   estabilidad: "Estabilidad",
+  pma: "Plan de manejo",
 };
 
 const INDEX_PROFILES = new Set(["icomo", "icosus", "ica", "bc_wqi", "ccme_wqi"]);
@@ -280,7 +281,7 @@ export default function App() {
     setPaths((current) => {
       const merged = [...current];
       for (const path of incoming) {
-        if (!/\.(pdf|xlsx)$/i.test(path)) continue;
+        if (!/\.(pdf|xlsx|docx)$/i.test(path)) continue;
         if (!merged.includes(path)) merged.push(path);
       }
       return merged;
@@ -2041,7 +2042,7 @@ export default function App() {
                               })
                             }
                             onDoubleClick={() => openSource(doc.name)}
-                            title="Clic para abrir o cerrar · doble clic para abrir el PDF"
+                            title="Clic para abrir o cerrar · doble clic para abrir el archivo"
                           >
                             <ChevronRight
                               className={cn(
@@ -2067,7 +2068,7 @@ export default function App() {
                                 openSource(doc.name);
                               }}
                               onDoubleClick={(event) => event.stopPropagation()}
-                              title="Abrir PDF"
+                              title="Abrir archivo"
                               className="shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-300 hover:text-gray-700"
                             >
                               <ExternalLink className="h-3.5 w-3.5" />
@@ -2098,14 +2099,14 @@ export default function App() {
                                       })
                                     }
                                     onDoubleClick={() => openSource(table.source)}
-                                    title="Doble clic para abrir el PDF"
+                                    title="Doble clic para abrir el archivo"
                                   >
                                     {table.title} · {table.row_count} filas
                                   </Button>
                                   <button
                                     type="button"
                                     onClick={() => openSource(table.source)}
-                                    title="Abrir PDF"
+                                    title="Abrir archivo"
                                     className="shrink-0 rounded p-1 text-gray-400 opacity-0 transition-opacity hover:bg-gray-200 hover:text-gray-700 group-hover:opacity-100"
                                   >
                                     <ExternalLink className="h-4 w-4" />
@@ -2195,7 +2196,7 @@ export default function App() {
                                   <button
                                     type="button"
                                     onClick={() => openSource(group.sources[0])}
-                                    title="Abrir PDF de origen"
+                                    title="Abrir archivo de origen"
                                     className="shrink-0 rounded p-1 text-gray-400 opacity-0 transition-opacity hover:bg-gray-200 hover:text-gray-700 group-hover:opacity-100"
                                   >
                                     <ExternalLink className="h-4 w-4" />
@@ -2463,7 +2464,7 @@ export default function App() {
                   checked={exportPerFile}
                   onChange={toggleExportPerFile}
                   label="Una hoja por informe"
-                  help="Cada PDF en su propia hoja, fácil de seguir."
+                  help="Cada archivo en su propia hoja, fácil de seguir."
                 />
                 <Toggle
                   checked={exportConsolidated}

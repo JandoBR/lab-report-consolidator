@@ -9,6 +9,7 @@ legal-limit checks used in Colombian environmental reporting.
 
 ## What it does
 
+- Extracts management plan cards (PMA) from `.docx` documents.
 - Extracts results tables from PDF lab reports and the stability `.xlsx`
   annexes — deterministic, no LLM.
 - Groups tables by monitoring program (groundwater, surface water, runoff,
