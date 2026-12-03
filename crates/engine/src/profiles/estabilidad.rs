@@ -191,6 +191,26 @@ fn difference_table(
             point.values.get(&data.campaigns[before]),
             point.values.get(&data.campaigns[after]),
         ) else {
+            let missing = [
+                (
+                    !point.values.contains_key(&data.campaigns[before]),
+                    &data.campaigns[before],
+                ),
+                (
+                    !point.values.contains_key(&data.campaigns[after]),
+                    &data.campaigns[after],
+                ),
+            ]
+            .iter()
+            .filter(|(absent, _)| *absent)
+            .map(|(_, campaign)| campaign.as_str())
+            .collect::<Vec<_>>()
+            .join(" y ");
+            let mut row = vec![point.point.clone(), point.vaso.clone()];
+            row.extend(vec!["Sin lectura".to_string(); 4]);
+            row.push(format!("Sin lectura en {missing}"));
+            marks.push(vec![false; row.len()]);
+            rows.push(row);
             continue;
         };
         let delta = Delta::new(*before_values, *after_values);
@@ -265,6 +285,15 @@ fn monthly_tables(data: &StabilityData, baseline: usize) -> Vec<ProfileBlock> {
                 }
             }
             let Some((label, delta)) = best else {
+                let mut row = vec![
+                    point.point.clone(),
+                    point.vaso.clone(),
+                    "Sin lectura".to_string(),
+                ];
+                row.extend(vec!["Sin lectura".to_string(); 4]);
+                row.push("Sin lectura".to_string());
+                marks.push(vec![false; row.len()]);
+                rows.push(row);
                 continue;
             };
             let mut row = vec![
@@ -383,8 +412,7 @@ fn notes(data: &StabilityData, baseline_found: bool) -> ProfileBlock {
         "Las tablas 3A–3C usan la diferencia semanal máxima de cada mes.".to_string(),
     ]);
     rows.push(vec![
-        "Los puntos sin lectura en alguna de las campañas comparadas no aparecen en la tabla."
-            .to_string(),
+        "Los puntos sin lectura en alguna de las campañas comparadas aparecen marcados como «Sin lectura».".to_string(),
     ]);
     plain_block(
         "Pendientes y notas".to_string(),
