@@ -716,6 +716,7 @@ pub(crate) fn pivot_profile(
         title: None,
         columns: header_columns,
         data_start: 1,
+        text_columns: Vec::new(),
         rows,
         extra_header_rows,
         highlights: Vec::new(),

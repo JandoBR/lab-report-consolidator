@@ -59,7 +59,8 @@ and `uv run --with openpyxl python tests/fixtures/generate_stability.py`).
    annexes are read with `calamine` and flattened to one table.
 2. The engine applies the extraction settings and merges tables that continue
    across pages of the same document.
-3. Tables are grouped by **header + program**; the program is classified from
+3. Tables are grouped by **header + program** (plus the parameter for the
+   subcontracted `R …` reports); the program is classified from
    the client reference, the file name, the table header and the table caption
    with ordered keyword rules (first match wins, so order matters).
 4. A **profile** turns a group into one or more sheets: plain list, pivot

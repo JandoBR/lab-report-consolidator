@@ -1140,6 +1140,43 @@ tables. The index sheet has a styled header, links to each sheet and no
 «Archivos» column. Step 1 of the project shows the new files and the ones
 already in the project in two columns.
 
+## 2026-11-10 — Review fixes
+
+A code review found and fixed: sheet names that collided only in case, or
+ended in an apostrophe, made the whole export fail; provenance columns were
+turned into numbers when the columns were reordered; the "merge tables with
+the same headers" option (removed, tables always merge) lost the program and
+the per-type configuration; subcontracted `R …` reports of different
+parameters shared one sheet (now one group per parameter, sharing the
+type's configuration). Stability: campaigns follow the sheet order even when
+a point skips one, text dates are read day-first, a missing coordinate only
+empties its component, and the mesh sheet is streamed (1.3 GB → 14 MB).
+Project: files with the same name in one batch, cancelled batches, an
+unreadable file, re-checking a hidden group or table, and stale exports after
+switching projects. Engine: one-day air tables, placeholder rows taken as
+units, and inclusive `≤`/`≥` bounds.
+
+## 2026-11-10 — Extraction and preview cost
+
+Opening a project extracts its reports with at most two workers (never more
+than half the cores, one on a two-core machine), so the first open of a big
+project takes about half as long on the same machine; the cache is still
+assembled in file order, so it is byte-for-byte the same as before. Cancelling
+no longer throws the work away: the files that finished are saved in a partial
+cache (`"partial": true`, never served as a complete project) that the next
+open reuses. A cancelled batch still leaves the project as it was: its files
+go back to the pending list, and adding them again reuses what was extracted. The preview of a table no longer clones the other groups of the
+project unless the output is a matrix profile, which is the only one that reads
+them.
+
+Confirmations (removing reports, deleting a project) used `window.confirm`,
+which the dialog plugin replaces with an asynchronous call to a command that
+does not exist in this version: the promise always counted as "yes", so the
+deletion ran without asking. They now use the app's own dialog
+(`ConfirmDialog.tsx`), with "Cancelar" focused by default. Large tables
+(150 rows or more) render only the visible rows, with column widths pinned to
+a full render.
+
 ## 2026-12-02 — Management plan cards from Word
 
 `.docx` documents are accepted. `pma.rs` reads the tables headed «MANEJO DEL

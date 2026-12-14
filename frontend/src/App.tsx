@@ -26,6 +26,7 @@ import { ReviewOptions } from "./components/ReviewOptions";
 import { ViewButton } from "./components/ViewButton";
 import { Button, Card, Toggle } from "./components/ui";
 import * as api from "./lib/api";
+import { askToConfirm } from "./components/ConfirmDialog";
 import {
   loadTableConfigs,
   loadSettings,
@@ -213,6 +214,13 @@ export default function App() {
     setExpandedSourceGroups([]);
   }, [currentProject?.id]);
 
+  // What was exported belongs to the project that was open: switching must not
+  // offer the previous project's files.
+  useEffect(() => {
+    setSavedFiles([]);
+    setSummary(null);
+  }, [currentProject?.id]);
+
   useEffect(() => {
     const saved = loadSettings();
     api
@@ -222,9 +230,12 @@ export default function App() {
         setProgramLabels(data.labels ?? {});
         setExpectedPrograms(data.expected_programs ?? []);
         const savedValues: Record<string, unknown> = { ...(saved.values ?? {}) };
-        // The program rules are data (`rules.json`), not a preference: the
-        // current ones always win over whatever an older run saved.
+        // The program rules and labels are data (`rules.json`), not a
+        // preference: the current ones always win over whatever an older run
+        // saved.
         delete savedValues.group_rules;
+        delete savedValues.program_labels;
+        delete savedValues.merge_same_headers;
         const merged: Record<string, unknown> = {
           ...data.values,
           ...savedValues,
@@ -407,13 +418,21 @@ export default function App() {
   const analyze = useCallback(
     async (currentPaths = paths, currentValues = values) => {
       if (!currentProject || currentPaths.length === 0) return;
-      // Do not re-analyse reports that are already in the project.
+      // Do not re-analyse reports that are already in the project, nor a
+      // second file with the same name in this batch.
       const existing = new Set(
-        (resultRef.current?.sources ?? []).map((source) => source.name),
+        (resultRef.current?.sources ?? []).map((source) =>
+          source.name.toLowerCase(),
+        ),
       );
-      const fresh = currentPaths.filter(
-        (path) => !existing.has(basename(path)),
-      );
+      const seen = new Set<string>();
+      const fresh: string[] = [];
+      for (const path of currentPaths) {
+        const name = basename(path).toLowerCase();
+        if (existing.has(name) || seen.has(name)) continue;
+        seen.add(name);
+        fresh.push(path);
+      }
       if (fresh.length === 0) {
         setPaths([]);
         return;
@@ -572,11 +591,12 @@ export default function App() {
   );
 
   const removeProjectSource = useCallback(
-    (name: string) => {
+    async (name: string) => {
       if (
-        !window.confirm(
+        !(await askToConfirm(
           `¿Quitar "${name}" del proyecto? Se borra la copia del archivo. El Excel ya generado no se borra.`,
-        )
+          "Quitar",
+        ))
       ) {
         return;
       }
@@ -585,15 +605,16 @@ export default function App() {
     [removeProjectSources],
   );
 
-  const removeSelectedSources = useCallback(() => {
+  const removeSelectedSources = useCallback(async () => {
     if (selectedSources.length === 0) return;
     const count = selectedSources.length;
     if (
-      !window.confirm(
+      !(await askToConfirm(
         `¿Quitar ${count} ${
           count === 1 ? "informe" : "informes"
         } del proyecto? Se borran las copias de los archivos. El Excel ya generado no se borra.`,
-      )
+        "Quitar",
+      ))
     ) {
       return;
     }
@@ -691,12 +712,12 @@ export default function App() {
     const next = { ...tableConfigsRef.current };
     let changed = false;
     for (const group of list) {
-      if (next[group.signature]) continue;
+      if (next[group.config_signature]) continue;
       if (!group.is_result || group.contracted_title) continue;
       const program = group.program ?? "";
       const auto = profilesForProgram(program, profiles);
       if (auto.length === 0) continue;
-      next[group.signature] = {
+      next[group.config_signature] = {
         hidden: [],
         order: [],
         renames: {},
@@ -753,7 +774,7 @@ export default function App() {
   // Files already in the project: they are flagged and not analysed again.
   const projectSources = useMemo(() => result?.sources ?? [], [result]);
   const existingNames = useMemo(
-    () => new Set(projectSources.map((source) => source.name)),
+    () => new Set(projectSources.map((source) => source.name.toLowerCase())),
     [projectSources],
   );
   const sourcePrograms = useMemo(() => {
@@ -815,9 +836,26 @@ export default function App() {
       ),
     [result],
   );
+  // A second file with a name already used in the batch would overwrite the
+  // first one, so it is flagged and not analysed.
+  const duplicatePaths = useMemo(() => {
+    const seen = new Set<string>();
+    const duplicates = new Set<string>();
+    for (const path of paths) {
+      const name = basename(path).toLowerCase();
+      if (seen.has(name)) duplicates.add(path);
+      else seen.add(name);
+    }
+    return duplicates;
+  }, [paths]);
   const freshPaths = useMemo(
-    () => paths.filter((path) => !existingNames.has(basename(path))),
-    [paths, existingNames],
+    () =>
+      paths.filter(
+        (path) =>
+          !duplicatePaths.has(path) &&
+          !existingNames.has(basename(path).toLowerCase()),
+      ),
+    [paths, existingNames, duplicatePaths],
   );
 
   // The consolidated groups are shown grouped by program, filtered by the
@@ -829,7 +867,7 @@ export default function App() {
       if (q !== "") {
         const title = groupTitle(
           group,
-          tableConfigs[group.signature],
+          tableConfigs[group.config_signature],
           profiles,
           programLabels,
         );
@@ -982,24 +1020,82 @@ export default function App() {
 
   const toggleTable = useCallback(
     (id: string) => {
+      const tables = (result?.documents ?? []).flatMap(
+        (document) => document.tables,
+      );
+      const table = tables.find((item) => item.id === id);
+      const group = (result?.groups ?? []).find(
+        (item) =>
+          item.signature === table?.signature && hiddenGroups.includes(item.id),
+      );
+      // A table can also be unchecked because its whole type is unchecked in
+      // "Consolidado": checking it brings back only this table.
+      if (table && group && !hiddenTables.includes(id)) {
+        const nextGroups = hiddenGroups.filter((item) => item !== group.id);
+        const siblings = tables
+          .filter(
+            (item) =>
+              item.signature === table.signature &&
+              item.id !== id &&
+              !hiddenTables.includes(item.id),
+          )
+          .map((item) => item.id);
+        const nextTables = [...hiddenTables, ...siblings];
+        setHiddenGroups(nextGroups);
+        setHiddenTables(nextTables);
+        void applyVisibility(nextTables, nextGroups, tableConfigs, hiddenRows);
+        return;
+      }
       const next = hiddenTables.includes(id)
         ? hiddenTables.filter((item) => item !== id)
         : [...hiddenTables, id];
       setHiddenTables(next);
       void applyVisibility(next, hiddenGroups, tableConfigs, hiddenRows);
     },
-    [hiddenTables, hiddenGroups, tableConfigs, hiddenRows, applyVisibility],
+    [
+      result,
+      hiddenTables,
+      hiddenGroups,
+      tableConfigs,
+      hiddenRows,
+      applyVisibility,
+    ],
   );
 
   const toggleGroup = useCallback(
     (id: string) => {
+      const group = (result?.groups ?? []).find((item) => item.id === id);
+      // A group can also be hidden because all its tables are unchecked in
+      // "Por archivo": checking it brings those tables back.
+      if (group?.hidden && !hiddenGroups.includes(id)) {
+        const nextGroups = hiddenGroups.filter((item) => item !== id);
+        const tableIds = new Set(
+          (result?.documents ?? []).flatMap((document) =>
+            document.tables
+              .filter((table) => table.signature === group.signature)
+              .map((table) => table.id),
+          ),
+        );
+        const nextTables = hiddenTables.filter((item) => !tableIds.has(item));
+        setHiddenGroups(nextGroups);
+        setHiddenTables(nextTables);
+        void applyVisibility(nextTables, nextGroups, tableConfigs, hiddenRows);
+        return;
+      }
       const next = hiddenGroups.includes(id)
         ? hiddenGroups.filter((item) => item !== id)
         : [...hiddenGroups, id];
       setHiddenGroups(next);
       void applyVisibility(hiddenTables, next, tableConfigs, hiddenRows);
     },
-    [hiddenTables, hiddenGroups, tableConfigs, hiddenRows, applyVisibility],
+    [
+      result,
+      hiddenTables,
+      hiddenGroups,
+      tableConfigs,
+      hiddenRows,
+      applyVisibility,
+    ],
   );
 
   const toggleColumn = useCallback(
@@ -1331,7 +1427,7 @@ export default function App() {
     (output) => output.id === selectedOutputId,
   );
   const selectedProfile = selectedOutput?.profile ?? "default";
-  const matrixBlocks = preview?.blocks ?? [];
+  const matrixBlocks = useMemo(() => preview?.blocks ?? [], [preview]);
   const matrixMode = selectedProfile !== "default" && matrixBlocks.length > 0;
   // Both indices (BC WQI and CCME WQI) share the view and the warnings.
   const isIndexProfile =
@@ -1339,7 +1435,10 @@ export default function App() {
   // The pivot also accepts the «Límite» column (Decreto 1076).
   const limitsProfile = isIndexProfile || selectedProfile === "pivote";
   const wqi = isIndexProfile ? preview?.wqi : undefined;
-  const limits = limitsProfile ? (preview?.limits ?? []) : [];
+  const limits = useMemo(
+    () => (limitsProfile ? (preview?.limits ?? []) : []),
+    [limitsProfile, preview],
+  );
   // The matrices (comparative table and indices) accept hand-written values.
   const matrixEditable =
     matrixMode &&
@@ -1348,24 +1447,30 @@ export default function App() {
       selectedProfile === "icomo" ||
       selectedProfile === "icosus" ||
       selectedProfile === "ica");
-  const matrixSamples =
-    wqi?.samples ??
-    (() => {
-      const block = matrixBlocks[0];
-      const limitColumns = new Set(block?.limit_columns ?? []);
-      return (block?.columns ?? []).filter(
-        (_, index) => index > 0 && !limitColumns.has(index),
-      );
-    })();
-  const manualValues = preview?.manual ?? {};
+  const matrixSamples = useMemo(
+    () =>
+      wqi?.samples ??
+      (() => {
+        const block = matrixBlocks[0];
+        const limitColumns = new Set(block?.limit_columns ?? []);
+        return (block?.columns ?? []).filter(
+          (_, index) => index > 0 && !limitColumns.has(index),
+        );
+      })(),
+    [wqi, matrixBlocks],
+  );
+  const manualValues = useMemo(() => preview?.manual ?? {}, [preview]);
   // Samples of a matrix row that still have no data.
-  const emptySamples = (row: SettingsValue[]) => {
-    const columns = matrixBlocks[0]?.columns ?? [];
-    return matrixSamples.filter((sample) => {
-      const index = columns.lastIndexOf(sample);
-      return index < 0 || String(row[index] ?? "").trim() === "";
-    });
-  };
+  const emptySamples = useCallback(
+    (row: SettingsValue[]) => {
+      const columns = matrixBlocks[0]?.columns ?? [];
+      return matrixSamples.filter((sample) => {
+        const index = columns.lastIndexOf(sample);
+        return index < 0 || String(row[index] ?? "").trim() === "";
+      });
+    },
+    [matrixBlocks, matrixSamples],
+  );
   // Rows filled by hand that later received samples.
   const staleFills = (matrixBlocks[0]?.rows ?? []).filter((row) => {
     const entry = manualValues[String(row[0] ?? "")];
@@ -1374,24 +1479,32 @@ export default function App() {
   // Limits that found no data (only in the indices; the pivot does not warn).
   // Those without even a row in the matrix are appended at the end so they
   // can be filled in.
-  const missingLimits = isIndexProfile
-    ? limits.filter(
-        (limit) =>
-          (limit.min !== null || limit.max !== null) &&
-          limit.measured === 0 &&
-          // If the only thing there is are inconclusive «<» results, it is not a
-          // "sin dato" limit: it is shown in its own section.
-          limit.below_detection === 0,
-      )
-    : [];
+  const missingLimits = useMemo(
+    () =>
+      isIndexProfile
+        ? limits.filter(
+            (limit) =>
+              (limit.min !== null || limit.max !== null) &&
+              limit.measured === 0 &&
+              // If the only thing there is are inconclusive «<» results, it is not a
+              // "sin dato" limit: it is shown in its own section.
+              limit.below_detection === 0,
+          )
+        : [],
+    [isIndexProfile, limits],
+  );
   const limitWarnings = missingLimits.length;
-  const limitExtraRows = missingLimits
-    .filter((limit) => limit.rows.length === 0)
-    .map((limit) => [
-      limit.parameter,
-      limit.label,
-      ...(wqi?.samples ?? []).map(() => ""),
-    ]);
+  const limitExtraRows = useMemo(
+    () =>
+      missingLimits
+        .filter((limit) => limit.rows.length === 0)
+        .map((limit) => [
+          limit.parameter,
+          limit.label,
+          ...(wqi?.samples ?? []).map(() => ""),
+        ]),
+    [missingLimits, wqi],
+  );
 
   // Header labels available for sorting (e.g. SITIO, FECHA).
   const matrixSortOptions = useMemo(() => {
@@ -1403,9 +1516,13 @@ export default function App() {
     return Array.from(new Set(labels));
   }, [matrixBlocks]);
 
-  const matrixParams = selection
-    ? asObject(selectedOutput?.params)
-    : ({} as Record<string, unknown>);
+  const matrixParams = useMemo(
+    () =>
+      selection
+        ? asObject(selectedOutput?.params)
+        : ({} as Record<string, unknown>),
+    [selection, selectedOutput],
+  );
   const rawSort = Array.isArray(matrixParams.column_sort)
     ? (matrixParams.column_sort as unknown[]).map(String)
     : [];
@@ -1461,46 +1578,44 @@ export default function App() {
   };
   // The hand-written values belong to the open project, not to the shared
   // configuration: they are saved in it and the view is requested again.
-  const saveManual = async (
-    signature: string,
-    manual: Record<string, ManualEntry>,
-  ) => {
-    const active = resultRef.current;
-    if (!active) return;
-    try {
-      await api.setManual(active.job_id, signature, manual);
-      await refreshGroupPreview();
-      // The correction also changes the report sheet: its preview is requested
-      // again so it does not keep the old value.
-      const table = viewStatesRef.current.archivo.selection;
-      if (table) {
-        const rows = await api.getTableRows(active.job_id, table.id);
-        updateViewState("archivo", { preview: rows });
+  const saveManual = useCallback(
+    async (signature: string, manual: Record<string, ManualEntry>) => {
+      const active = resultRef.current;
+      if (!active) return;
+      try {
+        await api.setManual(active.job_id, signature, manual);
+        await refreshGroupPreview();
+        // The correction also changes the report sheet: its preview is requested
+        // again so it does not keep the old value.
+        const table = viewStatesRef.current.archivo.selection;
+        if (table) {
+          const rows = await api.getTableRows(active.job_id, table.id);
+          updateViewState("archivo", { preview: rows });
+        }
+      } catch (err) {
+        setError(String(err));
       }
-    } catch (err) {
-      setError(String(err));
-    }
-  };
+    },
+    [refreshGroupPreview, updateViewState],
+  );
 
   // Corrects a value of the matrix. Leaving it empty removes the correction
   // and restores the report value.
-  const editMatrixCell = (
-    signature: string,
-    row: string,
-    sample: string,
-    value: string,
-  ) => {
-    void saveManual(
-      signature,
-      cleanManual({
-        ...manualValues,
-        [row]: {
-          ...manualValues[row],
-          samples: { ...(manualValues[row]?.samples ?? {}), [sample]: value },
-        },
-      }),
-    );
-  };
+  const editMatrixCell = useCallback(
+    (signature: string, row: string, sample: string, value: string) => {
+      void saveManual(
+        signature,
+        cleanManual({
+          ...manualValues,
+          [row]: {
+            ...manualValues[row],
+            samples: { ...(manualValues[row]?.samples ?? {}), [sample]: value },
+          },
+        }),
+      );
+    },
+    [manualValues, saveManual],
+  );
 
   const setMatrixSort = useCallback(
     (signature: string, level: number, value: string) => {
@@ -1568,6 +1683,90 @@ export default function App() {
       .map((_, index) => index)
       .filter((index) => hidden.has(preview.row_ids?.[index] ?? index));
   }, [preview, selection, hiddenRows]);
+
+  // The props of the tables are kept stable so that a change elsewhere in the
+  // app (the search, a notice…) does not redraw them row by row.
+  const tableToggleRow = useCallback(
+    (index: number) => {
+      if (!selection || !preview) return;
+      toggleRow(selection.id, preview.row_ids?.[index] ?? index);
+    },
+    [selection, preview, toggleRow],
+  );
+  const tableRenameColumn = useCallback(
+    (key: string, name: string) => {
+      if (!selection) return;
+      renameColumn(selection.signature, key, name);
+    },
+    [selection, renameColumn],
+  );
+  const tableReorderColumns = useCallback(
+    (fromKey: string, toKey: string) => {
+      if (!selection) return;
+      reorderColumns(selection.signature, fromKey, toKey);
+    },
+    [selection, reorderColumns],
+  );
+
+  const matrixExtra = useMemo(
+    () =>
+      wqi && limitExtraRows.length > 0
+        ? {
+            title: "Con límite, pero sin dato en los informes",
+            rows: limitExtraRows,
+          }
+        : undefined,
+    [wqi, limitExtraRows],
+  );
+  const matrixRowNote = useMemo(() => {
+    if (!matrixEditable || !selection) return undefined;
+    const signature = selection.signature;
+    return (label: string, row: SettingsValue[]) => (
+      <BcWqiRowNote
+        label={label}
+        empty={emptySamples(row)}
+        summary={wqi}
+        params={wqiParams}
+        manual={manualValues}
+        onChange={(patch) => void setMatrixParams(signature, patch)}
+        onManual={(manual) => void saveManual(signature, manual)}
+      />
+    );
+  }, [
+    matrixEditable,
+    selection,
+    emptySamples,
+    wqi,
+    wqiParams,
+    manualValues,
+    setMatrixParams,
+    saveManual,
+  ]);
+  const matrixEdit = useMemo(
+    () =>
+      matrixEditable && selection
+        ? {
+            samples: matrixSamples,
+            onEdit: (row: string, sample: string, value: string) =>
+              editMatrixCell(selection.signature, row, sample, value),
+          }
+        : undefined,
+    [matrixEditable, selection, matrixSamples, editMatrixCell],
+  );
+  const matrixReorder = useCallback(
+    (from: string, to: string) => {
+      if (!selection) return;
+      reorderMatrixColumns(selection.signature, from, to);
+    },
+    [selection, reorderMatrixColumns],
+  );
+  const matrixRenameRow = useCallback(
+    (label: string, name: string) => {
+      if (!selection) return;
+      renameRow(selection.signature, label, name);
+    },
+    [selection, renameRow],
+  );
 
   if (!currentProject) {
     return (
@@ -1914,9 +2113,11 @@ export default function App() {
                           key={path}
                           name={basename(path)}
                           note={
-                            existingNames.has(basename(path))
+                            existingNames.has(basename(path).toLowerCase())
                               ? "Ya estaba agregado"
-                              : undefined
+                              : duplicatePaths.has(path)
+                                ? "Ya hay otro archivo con este nombre"
+                                : undefined
                           }
                           onRemove={() =>
                             setPaths((current) =>
@@ -1946,7 +2147,7 @@ export default function App() {
                     {paths.length > 0 && freshPaths.length === 0 ? (
                       <p className="mt-1 text-sm text-amber-700">
                         Todos los seleccionados ya estaban agregados al
-                        proyecto.
+                        proyecto o tienen un nombre repetido.
                       </p>
                     ) : null}
                   </div>
@@ -2098,7 +2299,7 @@ export default function App() {
                                         kind: "table",
                                         id: table.id,
                                         label: table.title,
-                                        signature: table.signature,
+                                        signature: table.config_signature,
                                       })
                                     }
                                     onDoubleClick={() => openSource(table.source)}
@@ -2176,7 +2377,7 @@ export default function App() {
                                         kind: "group",
                                         id: group.id,
                                         label: "consolidado",
-                                        signature: group.signature,
+                                        signature: group.config_signature,
                                       })
                                     }
                                     onDoubleClick={() =>
@@ -2186,7 +2387,7 @@ export default function App() {
                                   >
                                     {groupTitle(
                                       group,
-                                      tableConfigs[group.signature],
+                                      tableConfigs[group.config_signature],
                                       profiles,
                                       programLabels,
                                     ) ||
@@ -2345,101 +2546,20 @@ export default function App() {
                       {matrixMode ? (
                         <MatrixTable
                           blocks={matrixBlocks}
-                          extra={
-                            wqi && limitExtraRows.length > 0
-                              ? {
-                                  title:
-                                    "Con límite, pero sin dato en los informes",
-                                  rows: limitExtraRows,
-                                }
-                              : undefined
-                          }
-                          rowNote={
-                            matrixEditable && selection
-                              ? (label, row) => (
-                                  <BcWqiRowNote
-                                    label={label}
-                                    empty={emptySamples(row)}
-                                    summary={wqi}
-                                    params={wqiParams}
-                                    manual={manualValues}
-                                    onChange={(patch) =>
-                                      void setMatrixParams(
-                                        selection.signature,
-                                        patch,
-                                      )
-                                    }
-                                    onManual={(manual) =>
-                                      void saveManual(
-                                        selection.signature,
-                                        manual,
-                                      )
-                                    }
-                                  />
-                                )
-                              : undefined
-                          }
-                          editable={
-                            matrixEditable && selection
-                              ? {
-                                  samples: matrixSamples,
-                                  onEdit: (row, sample, value) =>
-                                    editMatrixCell(
-                                      selection.signature,
-                                      row,
-                                      sample,
-                                      value,
-                                    ),
-                                }
-                              : undefined
-                          }
-                          onReorder={
-                            selection
-                              ? (from, to) =>
-                                  reorderMatrixColumns(
-                                    selection.signature,
-                                    from,
-                                    to,
-                                  )
-                              : undefined
-                          }
-                          onRenameRow={
-                            selection
-                              ? (label, name) =>
-                                  renameRow(selection.signature, label, name)
-                              : undefined
-                          }
+                          extra={matrixExtra}
+                          rowNote={matrixRowNote}
+                          editable={matrixEdit}
+                          onReorder={selection ? matrixReorder : undefined}
+                          onRenameRow={selection ? matrixRenameRow : undefined}
                         />
                       ) : (
                         <DataTable
                           columns={visiblePreview.columns}
                           rows={visiblePreview.rows}
                           hiddenRows={hiddenRowIndexes}
-                          onToggleRow={
-                            selection
-                              ? (index) =>
-                                  toggleRow(
-                                    selection.id,
-                                    preview.row_ids?.[index] ?? index,
-                                  )
-                              : undefined
-                          }
-                          onRename={
-                            selection
-                              ? (key, name) =>
-                                  renameColumn(selection.signature, key, name)
-                              : undefined
-                          }
-                          onReorder={
-                            selection
-                              ? (fromKey, toKey) =>
-                                  reorderColumns(
-                                    selection.signature,
-                                    fromKey,
-                                    toKey,
-                                  )
-                              : undefined
-                          }
+                          onToggleRow={selection ? tableToggleRow : undefined}
+                          onRename={selection ? tableRenameColumn : undefined}
+                          onReorder={selection ? tableReorderColumns : undefined}
                         />
                       )}
                     </div>

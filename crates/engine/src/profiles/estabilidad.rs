@@ -103,7 +103,14 @@ struct MeshPoint {
     point: String,
     vaso: String,
     names: HashMap<String, String>,
-    values: HashMap<String, (f64, f64, f64)>,
+    values: HashMap<String, Reading>,
+}
+
+#[derive(Clone, Copy, Default)]
+struct Reading {
+    north: Option<f64>,
+    east: Option<f64>,
+    cota: Option<f64>,
 }
 
 struct Piezometer {
@@ -162,7 +169,26 @@ fn stability_data(group: &TableGroup) -> Option<StabilityData> {
         _ => None,
     };
 
+    let mut sequences: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for entry in &group.entries {
+        if entry.row.get(tipo).map(String::as_str) != Some("Malla") {
+            continue;
+        }
+        let campaign = entry.row.get(campana).cloned().unwrap_or_default();
+        if campaign.is_empty() {
+            continue;
+        }
+        let key = entry.row.get(clave).cloned().unwrap_or_default();
+        let sequence = sequences.entry(key).or_default();
+        if !sequence.contains(&campaign) {
+            sequence.push(campaign);
+        }
+    }
     let mut campaigns = Vec::new();
+    for sequence in sequences.values() {
+        merge_campaigns(&mut campaigns, sequence);
+    }
+
     let mut mesh: Vec<MeshPoint> = Vec::new();
     let mut mesh_index: HashMap<String, usize> = HashMap::new();
     let mut piezometers: Vec<Piezometer> = Vec::new();
@@ -176,17 +202,15 @@ fn stability_data(group: &TableGroup) -> Option<StabilityData> {
         let kind = cell(tipo);
         if kind == "Malla" {
             let campaign = cell(campana);
-            if !campaign.is_empty() && !campaigns.contains(&campaign) {
-                campaigns.push(campaign.clone());
-            }
             let key = cell(clave);
-            let (Some(north), Some(east), Some(height)) = (
-                maybe_number(&cell(norte)),
-                maybe_number(&cell(este)),
-                maybe_number(&cell(cota)),
-            ) else {
-                continue;
+            let reading = Reading {
+                north: maybe_number(&cell(norte)),
+                east: maybe_number(&cell(este)),
+                cota: maybe_number(&cell(cota)),
             };
+            if reading.north.is_none() && reading.east.is_none() && reading.cota.is_none() {
+                continue;
+            }
             let index = *mesh_index.entry(key.clone()).or_insert_with(|| {
                 mesh.push(MeshPoint {
                     point: cell(punto),
@@ -200,7 +224,7 @@ fn stability_data(group: &TableGroup) -> Option<StabilityData> {
             point.point = cell(punto);
             point.vaso = cell(vaso);
             point.names.insert(campaign.clone(), cell(nombre));
-            point.values.insert(campaign, (north, east, height));
+            point.values.insert(campaign, reading);
         } else if kind == "Piezómetro" {
             let name = cell(punto);
             if name.is_empty() {
@@ -278,6 +302,33 @@ fn stability_data(group: &TableGroup) -> Option<StabilityData> {
     })
 }
 
+/// Campaigns follow the sheet column order. Every point lists its campaigns in
+/// that order, so a point without the reading of one campaign still places the
+/// later campaigns where the sheet does.
+fn merge_campaigns(order: &mut Vec<String>, sequence: &[String]) {
+    for (index, campaign) in sequence.iter().enumerate() {
+        if order.contains(campaign) {
+            continue;
+        }
+        let position = sequence[..index]
+            .iter()
+            .rev()
+            .find_map(|previous| {
+                order
+                    .iter()
+                    .position(|item| item.as_str() == previous.as_str())
+            })
+            .map(|position| position + 1)
+            .or_else(|| {
+                sequence[index + 1..]
+                    .iter()
+                    .find_map(|next| order.iter().position(|item| item.as_str() == next.as_str()))
+            })
+            .unwrap_or(order.len());
+        order.insert(position, campaign.clone());
+    }
+}
+
 fn difference_table(
     data: &StabilityData,
     before: usize,
@@ -313,14 +364,14 @@ fn difference_table(
             rows.push(row);
             continue;
         };
-        let delta = Delta::new(*before_values, *after_values);
+        let delta = Delta::new(before_values, after_values);
         let mut row = vec![
             point.point.clone(),
             point.vaso.clone(),
-            fmt(delta.north),
-            fmt(delta.east),
-            fmt(delta.cota),
-            fmt(delta.horizontal),
+            fmt_reading(delta.north),
+            fmt_reading(delta.east),
+            fmt_reading(delta.cota),
+            fmt_reading(delta.horizontal),
             if delta.alert { "Sí" } else { "" }.to_string(),
         ];
         let mut flags = vec![false; row.len()];
@@ -371,14 +422,11 @@ fn monthly_tables(data: &StabilityData, baseline: usize) -> Vec<ProfileBlock> {
                 ) else {
                     continue;
                 };
-                let delta = Delta::new(*before_values, *after_values);
+                let delta = Delta::new(before_values, after_values);
                 let label = format!("{} → {}", data.campaigns[before], data.campaigns[after]);
                 if best
                     .as_ref()
-                    .map(|(_, current)| {
-                        delta.horizontal.max(delta.cota.abs())
-                            > current.horizontal.max(current.cota.abs())
-                    })
+                    .map(|(_, current)| delta.magnitude() > current.magnitude())
                     .unwrap_or(true)
                 {
                     best = Some((label, delta));
@@ -400,10 +448,10 @@ fn monthly_tables(data: &StabilityData, baseline: usize) -> Vec<ProfileBlock> {
                 point.point.clone(),
                 point.vaso.clone(),
                 label,
-                fmt(delta.north),
-                fmt(delta.east),
-                fmt(delta.cota),
-                fmt(delta.horizontal),
+                fmt_reading(delta.north),
+                fmt_reading(delta.east),
+                fmt_reading(delta.cota),
+                fmt_reading(delta.horizontal),
                 if delta.alert { "Sí" } else { "" }.to_string(),
             ];
             let mut flags = vec![false; row.len()];
@@ -771,27 +819,48 @@ fn notes(data: &StabilityData, baseline_found: bool, has_previous: bool) -> Prof
 }
 
 struct Delta {
-    north: f64,
-    east: f64,
-    cota: f64,
-    horizontal: f64,
+    north: Option<f64>,
+    east: Option<f64>,
+    cota: Option<f64>,
+    horizontal: Option<f64>,
     alert: bool,
 }
 
 impl Delta {
-    fn new(before: (f64, f64, f64), after: (f64, f64, f64)) -> Self {
-        let north = (after.0 - before.0) * 1000.0;
-        let east = (after.1 - before.1) * 1000.0;
-        let cota = (after.2 - before.2) * 1000.0;
-        let horizontal = (north * north + east * east).sqrt();
+    fn new(before: &Reading, after: &Reading) -> Self {
+        let north = difference(before.north, after.north);
+        let east = difference(before.east, after.east);
+        let cota = difference(before.cota, after.cota);
+        let horizontal = match (north, east) {
+            (Some(north), Some(east)) => Some((north * north + east * east).sqrt()),
+            _ => None,
+        };
+        let alert = horizontal.is_some_and(|value| value > ALERT_MM + 1e-6)
+            || cota.is_some_and(|value| value.abs() > ALERT_MM + 1e-6);
         Self {
             north,
             east,
             cota,
             horizontal,
-            alert: horizontal > ALERT_MM + 1e-6 || cota.abs() > ALERT_MM + 1e-6,
+            alert,
         }
     }
+
+    fn magnitude(&self) -> f64 {
+        [self.horizontal, self.cota, self.north, self.east]
+            .into_iter()
+            .flatten()
+            .map(f64::abs)
+            .fold(0.0, f64::max)
+    }
+}
+
+fn difference(before: Option<f64>, after: Option<f64>) -> Option<f64> {
+    Some((after? - before?) * 1000.0)
+}
+
+fn fmt_reading(value: Option<f64>) -> String {
+    value.map(fmt).unwrap_or_default()
 }
 
 fn plain_block(title: String, columns: Vec<String>, rows: Vec<Vec<String>>) -> ProfileBlock {
@@ -799,6 +868,7 @@ fn plain_block(title: String, columns: Vec<String>, rows: Vec<Vec<String>>) -> P
         title: Some(title),
         columns,
         data_start: 1,
+        text_columns: Vec::new(),
         rows,
         extra_header_rows: Vec::new(),
         highlights: Vec::new(),
@@ -888,6 +958,64 @@ mod tests {
             .collect()
     }
 
+    fn mesh_entry(
+        key: &str,
+        point: &str,
+        campaign: &str,
+        north: &str,
+        east: &str,
+        cota: &str,
+    ) -> GroupEntry {
+        GroupEntry {
+            metadata: vec![("Archivo".to_string(), "estabilidad.xlsx".to_string())],
+            row: vec![
+                "Malla".to_string(),
+                key.to_string(),
+                point.to_string(),
+                "VASO 1".to_string(),
+                campaign.to_string(),
+                point.to_string(),
+                north.to_string(),
+                east.to_string(),
+                cota.to_string(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+                String::new(),
+            ],
+        }
+    }
+
+    fn blocks(entries: Vec<GroupEntry>) -> Vec<ProfileBlock> {
+        let group = TableGroup {
+            signature: vec!["estabilidad".to_string()],
+            header: HEADER.iter().map(|cell| cell.to_string()).collect(),
+            metadata_keys: vec!["Archivo".to_string()],
+            is_result: true,
+            entries,
+        };
+        estabilidad_profile(
+            &group,
+            &TableConfig::default(),
+            &OutputConfig::new("estabilidad", "estabilidad"),
+            &ExtractionSettings::default(),
+        )
+    }
+
+    fn table<'a>(blocks: &'a [ProfileBlock], prefix: &str) -> &'a ProfileBlock {
+        blocks
+            .iter()
+            .find(|block| {
+                block
+                    .title
+                    .as_deref()
+                    .is_some_and(|title| title.starts_with(prefix))
+            })
+            .unwrap_or_else(|| panic!("no {prefix}"))
+    }
+
     #[test]
     fn point_key_keeps_distinct_instruments_apart() {
         assert_eq!(point_key("PZ-6 S1"), point_key("PZ-6-S1"));
@@ -975,5 +1103,63 @@ mod tests {
         assert_eq!(first[2..], ["1", "3", "+2"]);
         let second = table6[0].rows.iter().find(|row| row[0] == "PZ-2").unwrap();
         assert_eq!(second[2..], ["Sin lectura", "5", "Sin lectura"]);
+    }
+
+    #[test]
+    fn campaign_order_follows_the_sheet_when_a_point_skips_one() {
+        let entries = vec![
+            mesh_entry("P001", "M # 1", "LBASE", "100", "200", "50"),
+            mesh_entry("P001", "M # 1", "ABRIL 2", "100,010", "200", "50"),
+            mesh_entry("P002", "M # 2", "LBASE", "100", "200", "50"),
+            mesh_entry("P002", "M # 2", "MARZO", "100,020", "200", "50"),
+            mesh_entry("P002", "M # 2", "ABRIL 2", "100,030", "200", "50"),
+        ];
+        let blocks = blocks(entries);
+        let first = table(&blocks, "Tabla 1");
+        let point = first
+            .rows
+            .iter()
+            .find(|row| row[0] == "M # 2")
+            .expect("point 2");
+        assert_eq!(point[2], "20");
+        let last = table(&blocks, "Tabla 2");
+        let point = last
+            .rows
+            .iter()
+            .find(|row| row[0] == "M # 1")
+            .expect("point 1");
+        assert_eq!(point[2], "10");
+    }
+
+    #[test]
+    fn a_missing_coordinate_only_empties_its_component() {
+        let entries = vec![
+            mesh_entry("P001", "M # 1", "LBASE", "100", "200", ""),
+            mesh_entry("P001", "M # 1", "SEMANA 1", "100,030", "200", "50"),
+            mesh_entry("P002", "M # 2", "LBASE", "", "", "50"),
+            mesh_entry("P002", "M # 2", "SEMANA 1", "100", "200", "50,040"),
+        ];
+        let blocks = blocks(entries);
+        let first = table(&blocks, "Tabla 1");
+        let point = first
+            .rows
+            .iter()
+            .find(|row| row[0] == "M # 1")
+            .expect("point 1 without baseline cota");
+        assert_eq!(point[2], "30");
+        assert_eq!(point[3], "0");
+        assert_eq!(point[4], "");
+        assert_eq!(point[5], "30");
+        assert_eq!(point[6], "Sí");
+        let point = first
+            .rows
+            .iter()
+            .find(|row| row[0] == "M # 2")
+            .expect("point 2 without baseline north and east");
+        assert_eq!(point[2], "");
+        assert_eq!(point[3], "");
+        assert_eq!(point[4], "40");
+        assert_eq!(point[5], "");
+        assert_eq!(point[6], "Sí");
     }
 }

@@ -1,6 +1,7 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { ConfirmHost } from "./components/ConfirmDialog";
 import { loadStored } from "./lib/persist";
 import "./index.css";
 
@@ -10,6 +11,7 @@ void loadStored().finally(() => {
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
       <App />
+      <ConfirmHost />
     </StrictMode>,
   );
 });

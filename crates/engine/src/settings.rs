@@ -63,7 +63,6 @@ pub struct ExtractionSettings {
     pub detect_running_headers: bool,
     pub running_header_min_pages: usize,
     pub group_ignore_accents: bool,
-    pub merge_same_headers: bool,
     pub parse_numbers: bool,
     pub include_metadata: bool,
     pub drop_empty_rows_cols: bool,
@@ -86,7 +85,6 @@ impl Default for ExtractionSettings {
             detect_running_headers: true,
             running_header_min_pages: 3,
             group_ignore_accents: true,
-            merge_same_headers: true,
             parse_numbers: false,
             include_metadata: true,
             drop_empty_rows_cols: true,
@@ -139,7 +137,6 @@ impl ExtractionSettings {
         vec![
             field("only_result_tables", "bool", "Mostrar solo tablas de resultados", "Oculta tablas que no son de resultados (fases, historial, anexos).", false, false, &[]),
             field("parse_numbers", "bool", "Convertir números al formato de Excel", "Convierte en números reales las columnas de datos (no la procedencia ni los identificadores).", false, false, &[]),
-            field("merge_same_headers", "bool", "Combinar tablas con los mismos encabezados", "Apila en una sola hoja las tablas que comparten encabezado.", false, true, &[]),
             field("include_metadata", "bool", "Incluir datos de la muestra", "Agrega columnas como código de muestra, hora y referencia.", true, false, &[]),
             field("group_ignore_accents", "bool", "Ignorar tildes al comparar encabezados", "Trata TÉCNICA y TECNICA como el mismo encabezado.", true, true, &[]),
             field("detect_running_headers", "bool", "Descartar encabezados y pies repetidos", "Elimina el texto que se repite en cada página del informe.", true, true, &[]),

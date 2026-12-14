@@ -1,4 +1,4 @@
-import { Fragment, useRef, useState } from "react";
+import { Fragment, memo, useRef, useState } from "react";
 import type { DragEvent, ReactNode } from "react";
 import type { BlockRows, SettingsValue } from "../lib/types";
 import { cn } from "../lib/utils";
@@ -21,7 +21,7 @@ function cellText(cell: SettingsValue | undefined): string {
     : String(cell ?? "");
 }
 
-export function MatrixTable({
+export const MatrixTable = memo(function MatrixTable({
   blocks,
   onReorder,
   onRenameRow,
@@ -333,4 +333,4 @@ export function MatrixTable({
       })}
     </div>
   );
-}
+});

@@ -199,6 +199,10 @@ pub struct ProfileBlock {
     pub columns: Vec<String>,
     /// How many leading columns are provenance/identifiers (not data).
     pub data_start: usize,
+    /// Columns that always hold text even when `parse_numbers` is on
+    /// (provenance/identifiers that a custom order may have moved elsewhere).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub text_columns: Vec<usize>,
     pub rows: Vec<Vec<String>>,
     /// Centre the header and the values in their columns (stability tables).
     #[serde(default)]

@@ -40,6 +40,7 @@ pub(super) fn pma_profile(
             .map(String::from)
             .to_vec(),
         data_start: 2,
+        text_columns: Vec::new(),
         rows,
         extra_header_rows: Vec::new(),
         highlights: Vec::new(),

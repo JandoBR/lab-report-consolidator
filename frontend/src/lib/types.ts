@@ -14,6 +14,7 @@ export type SettingsField = {
 export type TableInfo = {
   id: string;
   signature: string;
+  config_signature: string;
   source: string;
   page: number;
   title: string;
@@ -34,6 +35,7 @@ export type DocumentInfo = {
 export type GroupInfo = {
   id: string;
   signature: string;
+  config_signature: string;
   header: string[];
   metadata_keys: string[];
   sources: string[];

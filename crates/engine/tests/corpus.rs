@@ -133,19 +133,6 @@ fn result_classification() {
 }
 
 #[test]
-fn merge_disabled_keeps_tables_separate() {
-    let default = ExtractionSettings::default();
-    let settings = ExtractionSettings {
-        merge_same_headers: false,
-        ..Default::default()
-    };
-    let mut tables = extract("lab-01.pdf", &default);
-    tables.extend(extract("lab-02.pdf", &default));
-    let groups = consolidate(&tables, &settings);
-    assert_eq!(groups.len(), tables.len());
-}
-
-#[test]
 fn writes_workbook_with_per_file_and_type_sheets() {
     let settings = ExtractionSettings::default();
     let tables = extract("lab-01.pdf", &settings);
