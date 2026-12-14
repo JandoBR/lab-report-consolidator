@@ -55,6 +55,38 @@ Open questions (the ones that stopped the design):
 - [ ] Does the annual report have sheets or calculations different from the
       quarterly ones?
 
+### Annual report app (ANLA, groundwater)
+
+The second program in the repo (`annual-app/`, crate `crates/anla`), separate
+from the annual project above: it builds the ANLA tables from the PDFs. Today it
+covers groundwater only. See `implementation-log.md`, 2026-12-12.
+
+For the client / ANLA:
+
+- [ ] **`LIM_DETECC`**: the external laboratory reports a limit of
+      *quantification*, not of detection. The column stays empty until they
+      confirm which value goes there.
+- [ ] **Reactive phosphorus basis**: the report gives mg P-PO4/L and the domain
+      says «Ortofosfatos en mg/L». It stays in `1081 Otro`; confirm the basis
+      (×3.06612 if the domain is expressed as PO4).
+- [ ] **1052 or 1053**: `Dom_Parametro` repeats the code of ammoniacal nitrogen.
+      Today 1052 is used; confirm which one ANLA expects.
+- [ ] **Delivery shape**: confirm the one-file-per-table naming and the header in
+      row 1 against the ANLA guide.
+- [ ] **Coordinates**: the reports print degrees only and the table needs the
+      Magna-Sirgas local origin, so they are not converted yet.
+- [ ] **Surface water** (`agua_superficial`) as the next ANLA section.
+
+Technical:
+
+- [ ] **Share the frontend properly** instead of the relative import of
+      `../../frontend/src` and the `node_modules` symlink (npm workspaces), so
+      the second program does not depend on the folder layout.
+- [ ] The report header (sampling date and time, site, city, test period,
+      geoposition) is read from the raw text by `crates/anla/src/header.rs`; the
+      engine's extractor does not capture those fields. Move it into the engine
+      so both programs share it.
+
 ### Distribution
 
 - [ ] **Keep the flake's `nixpkgs` aligned with the system's.** If the system
@@ -113,11 +145,24 @@ Missing:
       with the client the differences in the restrictions file (see
       `implementation-log.md`, 2026-10-11).
 - [x] **Stability (9.5)**: the `.xlsx` stability annexes are ingested as the
-      `estabilidad` program. Tables 1, 2, 3A–3C and 4 are calculated; tables 5–7
-      stay pending until the previous quarter and the inclinometers arrive.
-      Points are compared by their row in the mesh, not by name.
+      `estabilidad` program. Tables 1, 2, 3A–3C, 4, 5 (the calendar quarter
+      before the latest one), 6 (difference against that quarter, with each
+      piezometer's own last reading) and 7 (inclinometers, from the KLION
+      exports) are calculated; 5–7 only when their data is in the files. Points
+      are compared by their row in the mesh, not by name, and piezometers by
+      token list (`PZ-6 S1` = `PZ-6-S1`, `PZ-13` ≠ `PZ1-3`); a missing reading
+      shows as «Sin lectura» and an unreadable date is reported in the notes. OCR for image-only
+      PDFs (`ANEXO 2_PIEZOMETROS_2026-I.pdf`) was evaluated and rejected for
+      now: the OCR runtime would have to ship inside the Windows app and its
+      digit errors would be silent. Instead the app warns that such a PDF has
+      no text layer. The biota and ANLA GDB sample files in `muestras/` are
+      inputs for 9.6/9.7, not stability data.
 - [ ] **PMA cards from PDF**: only `.docx` is read; a real PDF of the plan is
       needed. The layout is vertical (one action per row).
+- [ ] **Two-level headers enable controls that do nothing**: a block with
+      `extra_header_rows` (Tabla 7, PMA) shows the column reorder/rename
+      controls, but those profiles ignore `column_order` and renames. Hide the
+      controls unless the profile consumes them.
 - [ ] Define the set of real profiles. For now only `BC_WQI` (groundwater/
       laboratory), the leachate pivot and the **biogas** one
       (`biogas`). For the rest (9.1.A,

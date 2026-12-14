@@ -9,7 +9,9 @@ PDF reports and consolidates them by type. The engine
 (`crates/engine`) is deterministic and testable without an interface; the profiles
 (`default`, `pivote`, `bc_wqi`) define the shape of each sheet; and
 **projects** accumulate reports over time and regenerate a read-only
-Excel workbook. The rest of the document is the chronological detail.
+Excel workbook. A second program in the same repository (`annual-app`, §13 of
+the design document) builds the ANLA tables of the annual report from the same
+engine. The rest of the document is the chronological detail.
 
 ## 2026-09-28 — Migration to Rust + Tauri
 
@@ -1146,3 +1148,95 @@ reference to another card. The `pma` profile stacks them with one action per
 row, and `pma_sheet.rs` merges the card and measure cells and writes the colours.
 PDF input is pending: a PDF exported from Word is needed to build it against.
 The group is recognised by its header, so site `rules.json` files need no rule.
+
+## 2026-12-10 — Stability tables 5, 6 and 7
+
+The stability profile now calculates the tables that were pending. The KLION
+inclinometer exports (`ICP 02 ENE 2026.xlsx` …) are read by content, not by
+sheet name: any sheet whose first rows say `KLION` or `Inclinometer survey of`
+gives the point (`Nombre:`), the survey date (`Fecha/hora:`, written
+`dd/mm/yyyy`) and the `Resultados` block (depth and the absolute north, east and
+resultant movements). A recognised KLION sheet without the point, the date or
+the results block fails with a source error that names the missing field,
+instead of an empty table. Those rows join the same flattened `estabilidad`
+table as the mesh and the piezometers, with four new columns at the end
+(`Profundidad (m)`, `Mov. Norte (mm)`, `Mov. Este (mm)`, `Mov. Resultante
+(mm)`), so the inclinometer files merge into the existing group.
+`CACHE_VERSION` goes to 9 so cached projects re-extract, and the saved
+selection of an existing project is migrated from the 11-column signature to
+the 15-column one when it is read, so hidden tables and rows keep applying.
+
+The piezometer dates are sorted chronologically; table 4 keeps the quarter of
+the latest reading and table 5 only the calendar quarter right before it, with
+the year rollover. If that quarter has no readings, 5 and 6 stay as a pending
+note. Table 6 compares each piezometer's own last reading of both quarters, so a
+point read only in the first month of a quarter is not shown as missing; names
+are compared as token lists (`PZ-6 S1` = `PZ-6-S1`, but `PZ-13` ≠ `PZ1-3`) and
+the spelling of the first annex of the group is the one shown, one row per
+point, difference with sign. A point without a reading in one of the two
+quarters shows `Sin lectura` in that column and in the difference. Dates
+written as text (`dd/mm/yyyy` or ISO) are normalised; a date that cannot be
+parsed is left out of tables 4–6 and the notes say how many there are and which
+values. Table 7 is a plain listing: one block per inclinometer, one row per
+depth and three columns (north, east, resultant) per survey date, in
+chronological order, with the date in a single header row over each group of
+three columns. The pending notes only stay when the preceding quarter or the
+inclinometers are missing, and the 20 mm criterion for the mesh is unchanged.
+
+This entry also covers the fix of `3b84428`, which had no log line: a mesh point
+without a reading in a campaign is no longer dropped from tables 1, 2 and
+3A–3C. It appears with `Sin lectura` in the compared values and, in tables 1
+and 2, the campaign that has no reading; the notes say so instead of warning
+that such points disappear. No alert is painted for those rows.
+
+## 2026-12-12 — Second program: the annual report app and the ANLA tables
+
+The repository now holds a **second program** next to the consolidator:
+`annual-app/` (package `consucaribe-annual-app`, window «Consucaribe Informe
+Anual»), a Tauri app for the **annual reports**. It is a separate binary, not a
+mode of the main one. It shares `crates/engine` (PDF extraction) and a few
+frontend components through a relative import of `../../frontend/src`
+(`frontend/node_modules` is a symlink to the main one and Vite dedupes React).
+It runs with `npm run dev:annual`. The first section it covers is the **ANLA**
+deliverable, and only **groundwater** for now; surface water comes later.
+
+The new crate `crates/anla` (`consucaribe-anla`) builds the three ANLA
+groundwater tables — `PuntoMuestreoAguaSubter`,
+`MuestreoFisicoquimSubterTB` and `ParamFisicoquimSubterTB` — from the lab-report
+PDFs, validates them and writes **one `.xlsx` per table** (sheet named after the
+table, header in row 1). The layouts are not in the code: `crates/anla/schema/*.json`
+comes from the ANLA data dictionary (2022), transposed by
+`scripts/gen_anla_schema.py DICCIONARIO.xlsx crates/anla/schema` (fields, types,
+sizes, domains and obligations, plus the domains the tables use), so no field
+list is hard-coded.
+
+Parameter mapping is data too (`crates/anla/rules/parametros_subterranea.json`).
+A rule applies only when the report name **and** the unit match; the exact
+stoichiometric conversions carry a `factor` (nitrate as mg N-NO3/L ×4.4268,
+nitrite ×3.28454, ammonia as mg NH3/L ×0.82245, bicarbonate as mg CaCO3/L
+×1.21928, carbonate ×0.59957). Everything without an exact code goes to
+`1081 Otro` with the name and the unit in `OT_PARAM`; it is never mapped to the
+"nearest" code. `Dom_Parametro` repeats the code of ammoniacal nitrogen
+(1052/1053): 1052 is used and noted. Reactive phosphorus (the report gives
+mg P-PO4/L, the domain says «Ortofosfatos en mg/L») stays in `1081` until the
+basis is confirmed. A second, independent mapping check agreed on the rest.
+
+What the reports do not carry stays empty and is listed as **pending** (operator,
+project, expediente, levels, coordinates, cota, `LIM_DETECC`…); `ND` results
+stay empty and pending as well. A sample is identified by `Código Muestra`, and
+several reports with the same code are merged (the one with the sampling date is
+the sample and the others only add their missing parameters, e.g. the
+subcontracted molybdenum report). Two readings of the same analyte keep the
+unconverted one; `MET_DETERM` falls back to the reference method when the
+technique exceeds the 50-char field; `ID_PUNTO_M` is derived from the printed
+point name unless the project form gives one; `MUNICIPIO` is looked up in
+`Dom_Municipio` from the printed city; `FEC_TOM` is the sampling date plus the
+time and `FEC_ANALIS` the first day of the test period. Issues carry a severity
+(error, pending, info) and the export is refused while there are errors.
+
+The screen (Spanish) holds the report list (drop or pick PDFs and folders), the
+project data form saved as `proyecto.json` in the app data directory, the
+per-point blocks, a preview of the three tables, the issues panel and
+«Exportar tablas ANLA». Tested on the 57 groundwater sample PDFs of the private
+data repository: 36 samples, 8 points, 0 errors and 56 pending. The crate has 11
+unit tests.

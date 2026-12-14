@@ -90,6 +90,52 @@ and `uv run --with openpyxl python tests/fixtures/generate_stability.py`).
   An invalid or unreadable file falls back to the bundled defaults.
 - Program ids and profile ids are stable; only labels are display strings.
 
+## Annual report app
+
+A second program in the same repository, for the **annual** reports. It is a
+separate binary (not a mode of the consolidator) and its first section is the
+**ANLA** deliverable, groundwater only for now.
+
+```bash
+nix develop
+npm --prefix frontend ci
+npm run dev:annual
+```
+
+The annual app resolves its dependencies from the main `frontend` through the
+`node_modules` symlink, so the install above covers both.
+
+- `annual-app/` — the Tauri app (`consucaribe-annual-app`). Its
+  `frontend/node_modules` is a symlink to the main one; Vite dedupes React, and
+  a few components are imported from `../../frontend/src`.
+- `crates/anla` (`consucaribe-anla`) — builds the three ANLA groundwater tables,
+  validates them and writes **one `.xlsx` per table**. The layouts come from the
+  ANLA data dictionary: `scripts/gen_anla_schema.py DICCIONARIO.xlsx
+  crates/anla/schema` fills `crates/anla/schema/*.json` (no field list in the
+  code).
+- `crates/anla/rules/parametros_subterranea.json` — the parameter mapping as
+  data (name + unit must match; no exact code means `1081 Otro`).
+- The interface is Spanish: projects (one per annual report), report list,
+  project data form saved as `proyecto.json` inside each project folder
+  (`<app data>/projects/<id>/`), per-point blocks, preview of the three tables,
+  issues panel and «Exportar tablas ANLA». Missing data is left empty and listed
+  as pending; the export is refused while there are errors.
+
+### Windows installer
+
+The annual app is cross-compiled from Linux in the `windows` dev shell:
+
+```bash
+nix develop .#windows -c bash scripts/build-windows-annual.sh
+```
+
+The script installs the main `frontend` dependencies (which the annual frontend
+resolves through the `node_modules` symlink), builds the annual frontend, and
+leaves the NSIS `.exe` in `dist-windows-annual/`. Building for the client,
+`consucaribe-data/scripts/build-client.sh` copies the private project seed over
+`annual-app/src-tauri/proyecto.seed.json` before running this script, so the
+installer ships that seed as a resource.
+
 ## License
 
 MIT — see [LICENSE](./LICENSE).

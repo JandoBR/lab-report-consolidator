@@ -107,7 +107,10 @@ Registry in `engine::profiles`, split into modules by responsibility:
 - `indices.rs`: the ICOMO, ICOSUS and ICA indices.
 - `material_particulado.rs`: the PM10/PM2.5 air report and its ICA.
 - `estabilidad.rs`: the topographic mesh against the baseline, the monthly
-  maximum weekly difference and the piezometer readings.
+  maximum weekly difference, the piezometers of the latest quarter and of the
+  calendar quarter right before it with their difference, and the inclinometer
+  listing. Tables 5–6 are only written when that preceding quarter is in the
+  workbook; table 7 only when the KLION exports are.
 - `air.rs` (outside `profiles`): joins the daily PM10/PM2.5 tables of an air
   report and computes the ICA with the Res. 2254 cut points.
 
@@ -130,7 +133,7 @@ Current profiles:
 | `biogas` | Biogás: matriz y emisiones GEI | Biogas report: the table by monitoring point (stack) in the rows and, when it carries mass concentrations (mg/m³), the GHG emissions calculation (`CARGA = gas × caudal / 1e6` in Kg/h → Kg/d → Ton/year; `GEI = CO2(Ton/year) + 28 × CH4(Ton/year)`), with a TOTAL row. The table in % only writes the matrix. |
 | `material_particulado` | Material particulado (ICA IDEAM) | Air report: PM10 and PM2.5 daily by station, the ICA calculated from each concentration (Res. 2254 de 2017), and the summary of compliance and categories. |
 | `pma` | Plan de manejo | Management plan cards from a `.docx` (`pma.rs`): one row per action, cards stacked, the card and the measure merged over their actions, with its own Excel layout (`pma_sheet.rs`). PDF input is not supported yet. |
-| `estabilidad` | Estabilidad de la masa de residuos | Stability annex: the mesh points against the baseline, the maximum weekly difference per month (3A–3C) and the piezometer readings. Tables 5–7 stay pending until the previous quarter and the inclinometers are available. |
+| `estabilidad` | Estabilidad de la masa de residuos | Stability annex (`.xlsx`): the mesh points against the baseline, the maximum weekly difference per month (3A–3C), the piezometer readings of the latest quarter and of the immediately preceding one with their difference (4–6) and the inclinometer listing (7). The `.xlsx` reader flattens the mesh sheet, the piezometer sheet and any KLION inclinometer export into one table; tables 5–6 only appear when the workbook has that preceding quarter and table 7 when the inclinometers do, and the notes name what is missing. |
 
 All the reports (`bc_wqi`, `ccme_wqi`, `icomo`, `icosus`, `ica`) are
 **self-contained**: they carry the parameter matrix up front. When **composing**
@@ -393,7 +396,8 @@ Rule: `settings.json` only holds **settings**; data goes to the project.
 
 ## 11. Extensions and roadmap
 
-- **Annual report** that gathers the quarterly projects (to be defined).
+- **Annual report** that gathers the quarterly projects (to be defined; the
+  separate annual report app is §13).
 - Other derived calculations (sums/averages, thresholds, counts).
 - **Side-by-side composition** of several different **groups** in one sheet
   (`9.2_AGUA SUBT_3`, `9.3A`); the composition of outputs of the same group
@@ -405,6 +409,40 @@ Rule: `settings.json` only holds **settings**; data goes to the project.
 ## 12. Decisions
 
 - [ADR 0001 — Cumulative projects](./decisiones/0001-proyectos-acumulativos.md).
+
+## 13. Second program: the annual report app
+
+`annual-app/` is a separate Tauri binary (`consucaribe-annual-app`,
+«Consucaribe Informe Anual») for the **annual** reports; it is not the annual
+project of §7, which gathers quarterly projects and is still on hold. It shares
+`crates/engine` and some interface components, imported relatively from
+`../../frontend/src` (`frontend/node_modules` is a symlink to the main one and
+Vite `resolve.dedupe` keeps a single React). Run it with `npm run dev:annual`.
+
+Its first section is the **ANLA** deliverable, **groundwater only** for now:
+
+- `crates/anla` (`consucaribe-anla`) builds the three tables
+  `PuntoMuestreoAguaSubter`, `MuestreoFisicoquimSubterTB` and
+  `ParamFisicoquimSubterTB` from the reports, validates them and writes **one
+  `.xlsx` per table** (sheet named after the table, header in row 1).
+- **The schema is the dictionary.** `crates/anla/schema/*.json` is the ANLA data
+  dictionary (2022) transposed by `scripts/gen_anla_schema.py DICCIONARIO.xlsx
+  crates/anla/schema`: fields, types, sizes, domains and obligations, plus the
+  domains the tables use. No field list is hard-coded, so a new dictionary
+  version is one script run.
+- **The parameter mapping is data** (`crates/anla/rules/parametros_subterranea.json`):
+  a rule needs the report name **and** the unit to match, exact conversions
+  carry a `factor`, and anything without an exact code is `1081 Otro` with its
+  own name and unit — never a "nearest" code.
+- A sample is the `Código Muestra`; reports sharing it are merged (the one with
+  the sampling date is the sample, the others only add missing parameters).
+  Missing data is left empty and reported as **pending**, and the export is
+  refused while there are **errors**; issues carry a severity
+  (error/pending/info).
+
+The screen holds the report list, the project data form (`proyecto.json` in the
+app data directory), the per-point blocks, the preview of the three tables, the
+issues panel and «Exportar tablas ANLA».
 
 ## Glossary
 
