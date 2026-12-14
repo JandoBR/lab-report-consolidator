@@ -73,6 +73,19 @@ fn check_table(table: &AnlaTable, schemas: &Schemas, issues: &mut Vec<Issue>) {
                     format!("«{value}» no es un número"),
                 ));
             }
+            if field.is_integer() {
+                if let Ok(n) = value.replace(',', ".").parse::<f64>() {
+                    if n.fract() != 0.0 {
+                        issues.push(issue(
+                            table,
+                            r,
+                            &field.name,
+                            Severity::Error,
+                            format!("«{value}» no es un entero"),
+                        ));
+                    }
+                }
+            }
             if field.kind == "Date" && !is_date(value) {
                 issues.push(issue(
                     table,

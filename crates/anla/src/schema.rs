@@ -21,6 +21,10 @@ impl Field {
         )
     }
 
+    pub fn is_integer(&self) -> bool {
+        matches!(self.kind.as_str(), "Integer" | "SmallInteger")
+    }
+
     pub fn is_required(&self) -> bool {
         self.obligation == "Obligatorio"
     }

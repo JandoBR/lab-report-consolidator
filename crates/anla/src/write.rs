@@ -62,24 +62,29 @@ fn write_table(table: &AnlaTable, path: &Path) -> Result<(), AnlaError> {
                 continue;
             }
             if field.is_numeric() {
-                match value.replace(',', ".").parse::<f64>() {
-                    Ok(n) => sheet.write(r, c, n)?,
-                    Err(_) => sheet.write(r, c, value)?,
+                // A value that does not parse is a validation error: the cell
+                // stays empty instead of becoming text in a numeric column.
+                let Ok(n) = value.replace(',', ".").parse::<f64>() else {
+                    continue;
                 };
+                if field.is_integer() && n.fract() == 0.0 && n.abs() < 1.0e18 {
+                    sheet.write(r, c, n as i64)?;
+                } else {
+                    sheet.write(r, c, n)?;
+                }
             } else if field.kind == "Date" {
-                match excel_date(value) {
-                    Some((d, format)) => {
-                        let format = match format {
-                            DateFmt::Date => &date,
-                            DateFmt::Minutes => &date_time,
-                            DateFmt::Seconds => &date_time_s,
-                            DateFmt::Time => &time,
-                            DateFmt::TimeSeconds => &time_s,
-                        };
-                        sheet.write_with_format(r, c, &d, format)?
-                    }
-                    None => sheet.write(r, c, value)?,
+                // Same for a date the schema cannot read: empty, never text.
+                let Some((d, format)) = excel_date(value) else {
+                    continue;
                 };
+                let format = match format {
+                    DateFmt::Date => &date,
+                    DateFmt::Minutes => &date_time,
+                    DateFmt::Seconds => &date_time_s,
+                    DateFmt::Time => &time,
+                    DateFmt::TimeSeconds => &time_s,
+                };
+                sheet.write_with_format(r, c, &d, format)?;
             } else {
                 sheet.write(r, c, value)?;
             }
@@ -202,9 +207,10 @@ fn rollback(done: &[(PathBuf, Option<PathBuf>)]) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::build::{build_tables, ProjectInfo, Report, ResultRow};
+    use crate::build::{build_tables, PointInfo, ProjectInfo, Report, ResultRow};
     use crate::header::ReportHeader;
-    use crate::Schemas;
+    use crate::{Schemas, Severity};
+    use calamine::{open_workbook_auto, Data, DataType, Reader};
 
     fn tables() -> Tables {
         let report = Report {
@@ -341,6 +347,219 @@ mod tests {
                 "PuntoMuestreoAguaSubter.xlsx"
             ]
         );
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn typed_report(
+        client_ref: &str,
+        sample_id: &str,
+        date: &str,
+        time: &str,
+        analysis: &str,
+    ) -> Report {
+        let result = |name: &str, unit: &str, value: &str| ResultRow {
+            name: name.into(),
+            unit: unit.into(),
+            method: "Fotométria".into(),
+            reference: String::new(),
+            value: value.into(),
+        };
+        Report {
+            file: format!("{sample_id}.pdf"),
+            client_ref: client_ref.into(),
+            sample_id: sample_id.into(),
+            header: ReportHeader {
+                sample_date: date.into(),
+                sample_time: time.into(),
+                analysis_start: analysis.into(),
+                observations: "Agua clara".into(),
+                ..Default::default()
+            },
+            results: vec![
+                result("SULFATOS", "mg/L", "10,5"),
+                result("pH", "Unidades pH", "7,2"),
+                result("NITRATO", "mg N-NO3/L", "ND"),
+                result("FOSFORO REACTIVO TOTAL", "mg P-PO4/L", "<0,5"),
+            ],
+            skipped_tables: 0,
+            identityless_tables: 0,
+            other_samples: Vec::new(),
+        }
+    }
+
+    fn typed_tables() -> Tables {
+        let mut info = ProjectInfo {
+            expediente: "100000".into(),
+            operador: "Operador S.A.S.".into(),
+            proyecto: "Proyecto".into(),
+            num_act_ad: "49".into(),
+            fec_act_ad: "2007-02-22".into(),
+            art_act_ad: "Artículo 1".into(),
+            vereda: "Vereda Centro".into(),
+            depto: "08".into(),
+            car: "1029".into(),
+            laborat: "Laboratorio".into(),
+            cod_lab: "007".into(),
+            tipo_punto: "7002".into(),
+            fc_mon_sub: "90100".into(),
+            t_muest: "110501".into(),
+            ..Default::default()
+        };
+        let point = |id: &str, name: &str, cota: &str, este: &str, norte: &str| PointInfo {
+            id_punto_m: id.into(),
+            nombre: name.into(),
+            municipio: "08296".into(),
+            vereda: "Vereda Centro".into(),
+            id_relacio: format!("REL-{id}"),
+            cota: cota.into(),
+            coor_este: este.into(),
+            coor_norte: norte.into(),
+        };
+        info.points.insert(
+            "Pozo 1".into(),
+            point("0074", "Pozo 1", "1200.5", "1000000.25", "2000000.75"),
+        );
+        info.points.insert(
+            "Pozo 2".into(),
+            point("0075", "Pozo 2", "1180", "1000500", "2000500"),
+        );
+        let reports = [
+            typed_report(
+                "Pozo 1",
+                "100",
+                "2026-03-09",
+                "08:45",
+                "2026-03-10 08:45:12",
+            ),
+            typed_report("Pozo 2", "200", "2026-04-01", "", "2026-04-03"),
+        ];
+        build_tables(&reports, &info, &Schemas::embedded()).0
+    }
+
+    /// Reads one written table back and checks its header and the type of
+    /// every non-empty cell against the dictionary schema.
+    fn check_cell_types(table: &AnlaTable, path: &Path) {
+        let mut workbook = open_workbook_auto(path).unwrap();
+        let range = workbook.worksheet_range(&table.schema.table).unwrap();
+        let fields = &table.schema.fields;
+        assert_eq!(
+            range.width(),
+            fields.len(),
+            "{}: número de columnas",
+            table.schema.table
+        );
+        assert_eq!(
+            range.height(),
+            table.rows.len() + 1,
+            "{}: el encabezado es la fila 1 y no hay fila de tipos",
+            table.schema.table
+        );
+        for (c, field) in fields.iter().enumerate() {
+            match range.get((0, c)) {
+                Some(Data::String(text)) => assert_eq!(text, &field.name, "columna {c}"),
+                other => panic!(
+                    "{}: el encabezado {c} no es texto: {other:?}",
+                    table.schema.table
+                ),
+            }
+        }
+        for (r, row) in table.rows.iter().enumerate() {
+            for (c, field) in fields.iter().enumerate() {
+                let expected = row[c].trim();
+                let cell = range.get((r + 1, c));
+                if expected.is_empty() {
+                    assert!(
+                        matches!(cell, None | Some(Data::Empty)),
+                        "{}.{} fila {}: se esperaba vacía y hay {cell:?}",
+                        table.schema.table,
+                        field.name,
+                        r + 2
+                    );
+                    continue;
+                }
+                let cell = cell.unwrap_or_else(|| {
+                    panic!(
+                        "{}.{} fila {}: celda vacía para «{expected}»",
+                        table.schema.table,
+                        field.name,
+                        r + 2
+                    )
+                });
+                let at = format!("{}.{} fila {}", table.schema.table, field.name, r + 2);
+                if field.is_numeric() {
+                    assert!(
+                        matches!(cell, Data::Float(_) | Data::Int(_)),
+                        "{at}: número esperado y hay {cell:?}"
+                    );
+                    let written = cell.get_float().unwrap();
+                    let wanted = expected.replace(',', ".").parse::<f64>().unwrap();
+                    assert!(
+                        (written - wanted).abs() < 1e-9,
+                        "{at}: «{expected}» se escribió como {written}"
+                    );
+                } else if field.kind == "Date" {
+                    let Data::DateTime(stamp) = cell else {
+                        panic!("{at}: fecha esperada y hay {cell:?}");
+                    };
+                    let wanted = date::parse(expected).unwrap();
+                    assert_eq!(
+                        stamp.as_datetime(),
+                        Some(wanted.value),
+                        "{at}: «{expected}» se escribió como {stamp:?}"
+                    );
+                } else {
+                    match cell {
+                        Data::String(text) => assert_eq!(text, expected, "{at}"),
+                        other => panic!("{at}: texto esperado y hay {other:?}"),
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn every_cell_carries_the_type_its_schema_column_declares() {
+        let schemas = Schemas::embedded();
+        let tables = typed_tables();
+        let issues = crate::validate::validate(&tables, &schemas);
+        assert!(
+            !issues.iter().any(|i| i.severity == Severity::Error),
+            "{issues:?}"
+        );
+        let dir = temp_dir("types");
+        let paths = write_tables(&tables, &issues, &dir).unwrap();
+        assert_eq!(paths.len(), 4);
+        for table in [&tables.punto, &tables.muestreo, &tables.param] {
+            check_cell_types(table, &dir.join(format!("{}.xlsx", table.schema.table)));
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn values_the_schema_cannot_read_are_left_empty_not_written_as_text() {
+        let schemas = Schemas::embedded();
+        let mut tables = typed_tables();
+        let value = tables.param.col("VALOR_MED");
+        let analyses = tables.muestreo.col("FEC_ANALIS");
+        tables.param.rows[0][value] = "Ausencia".into();
+        tables.muestreo.rows[0][analyses] = "sin fecha".into();
+        let issues = crate::validate::validate(&tables, &schemas);
+        assert!(issues.iter().any(|i| i.severity == Severity::Error
+            && i.field == "VALOR_MED"
+            && i.message.contains("no es un número")));
+        assert!(issues.iter().any(|i| i.severity == Severity::Error
+            && i.field == "FEC_ANALIS"
+            && i.message.contains("no es una fecha")));
+        let dir = temp_dir("unreadable");
+        write_tables(&tables, &issues, &dir).unwrap();
+        let mut param = open_workbook_auto(dir.join("ParamFisicoquimSubterTB.xlsx")).unwrap();
+        let range = param.worksheet_range("ParamFisicoquimSubterTB").unwrap();
+        assert_eq!(range.get((1, value)), Some(&Data::Empty));
+        let mut muestreo = open_workbook_auto(dir.join("MuestreoFisicoquimSubterTB.xlsx")).unwrap();
+        let range = muestreo
+            .worksheet_range("MuestreoFisicoquimSubterTB")
+            .unwrap();
+        assert_eq!(range.get((1, analyses)), Some(&Data::Empty));
         std::fs::remove_dir_all(&dir).ok();
     }
 }
