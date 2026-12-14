@@ -394,6 +394,7 @@ fn block(title: &str, columns: Vec<String>, rows: Vec<Vec<String>>) -> ProfileBl
         below_detection: Vec::new(),
         tinted_columns: Vec::new(),
         accent_rows: Vec::new(),
+        centered: false,
         dedup_key: None,
     }
 }

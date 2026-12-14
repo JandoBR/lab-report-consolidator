@@ -184,6 +184,7 @@ fn gei_block(group: &TableGroup) -> Option<ProfileBlock> {
         below_detection: Vec::new(),
         tinted_columns: Vec::new(),
         accent_rows: vec![total_row],
+        centered: false,
         dedup_key: None,
     })
 }

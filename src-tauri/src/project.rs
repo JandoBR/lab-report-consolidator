@@ -17,7 +17,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use consucaribe_engine::{
     default_expected_programs, default_group_rules, default_program_labels, extract_pma_docx,
     extract_raw_cancellable, extract_stability, header_signature, merge_by_signature, process_raw,
-    EngineError, ExtractionSettings, GroupRule, ManualEntry, Table,
+    signature_key, EngineError, ExtractionSettings, GroupRule, ManualEntry, Table,
 };
 use serde::{Deserialize, Serialize};
 use tauri::Manager;
@@ -98,7 +98,8 @@ pub struct ProjectData {
 /// report carries as text.
 /// v7: the stability `.xlsx` annexes are part of the ingestion.
 /// v8: PMA cards from `.docx` documents.
-const CACHE_VERSION: u32 = 8;
+/// v9: the stability table carries the inclinometer columns.
+const CACHE_VERSION: u32 = 9;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct Cache {
@@ -319,11 +320,73 @@ fn selection_path(dir: &Path) -> PathBuf {
     dir.join("selection.json")
 }
 
+/// Columns of the flattened stability table and of its v9 inclinometer
+/// addition. Keys saved before that change carry the short header, so they are
+/// rewritten when the project is read; otherwise hidden rows and tables of an
+/// existing project would no longer match.
+const STABILITY_HEADER: [&str; 11] = [
+    "Tipo", "Clave", "Punto", "Vaso", "Campaña", "Nombre", "Norte", "Este", "Cota", "Presión",
+    "Fecha",
+];
+const INCLINOMETER_COLUMNS: [&str; 4] = [
+    "Profundidad (m)",
+    "Mov. Norte (mm)",
+    "Mov. Este (mm)",
+    "Mov. Resultante (mm)",
+];
+
+fn stability_signatures() -> Vec<(String, String)> {
+    [true, false]
+        .into_iter()
+        .map(|ignore_accents| {
+            let old: Vec<String> = STABILITY_HEADER
+                .iter()
+                .map(|cell| cell.to_string())
+                .collect();
+            let mut new = old.clone();
+            new.extend(INCLINOMETER_COLUMNS.iter().map(|cell| cell.to_string()));
+            (
+                signature_key(&header_signature(&old, ignore_accents)),
+                signature_key(&header_signature(&new, ignore_accents)),
+            )
+        })
+        .collect()
+}
+
+fn migrate_key(key: &str) -> String {
+    for (old, new) in stability_signatures() {
+        if !key.contains(&new) && key.contains(&old) {
+            return key.replace(&old, &new);
+        }
+    }
+    key.to_string()
+}
+
+fn migrate_stability(selection: &mut Selection) {
+    for key in selection
+        .tables
+        .iter_mut()
+        .chain(selection.groups.iter_mut())
+    {
+        *key = migrate_key(key);
+    }
+    selection.table_rows = std::mem::take(&mut selection.table_rows)
+        .into_iter()
+        .map(|(key, rows)| (migrate_key(&key), rows))
+        .collect();
+    selection.group_rows = std::mem::take(&mut selection.group_rows)
+        .into_iter()
+        .map(|(key, rows)| (migrate_key(&key), rows))
+        .collect();
+}
+
 fn read_selection(dir: &Path) -> Selection {
-    fs::read_to_string(selection_path(dir))
+    let mut selection: Selection = fs::read_to_string(selection_path(dir))
         .ok()
         .and_then(|text| serde_json::from_str(&text).ok())
-        .unwrap_or_default()
+        .unwrap_or_default();
+    migrate_stability(&mut selection);
+    selection
 }
 
 pub fn write_selection(
@@ -644,10 +707,21 @@ fn extract_source(
         extract_raw_cancellable(path, &settings.table_strategy, cancel)
     }));
     match outcome {
-        Ok(Ok(raw)) => Ok(Ok(merge_by_signature(
-            &process_raw(&raw, settings),
-            settings,
-        ))),
+        Ok(Ok(raw)) => {
+            // Scanned pages and screenshots have no text layer: the reader
+            // returns pages without tables and without text.
+            if raw.page_count > 0 && raw.tables.is_empty() && raw.text.trim().is_empty() {
+                return Ok(Err(
+                    "el PDF no tiene capa de texto (páginas escaneadas o capturas de pantalla), \
+                     así que no se pueden leer sus tablas"
+                        .to_string(),
+                ));
+            }
+            Ok(Ok(merge_by_signature(
+                &process_raw(&raw, settings),
+                settings,
+            )))
+        }
         Ok(Err(EngineError::Cancelled)) => Err("cancelado".to_string()),
         Ok(Err(error)) => Ok(Err(error.to_string())),
         Err(_) => Ok(Err(
@@ -983,5 +1057,55 @@ mod tests {
             ..settings.clone()
         };
         assert_ne!(fingerprint, settings_fingerprint(&other));
+    }
+
+    #[test]
+    fn a_v8_selection_keeps_matching_after_the_stability_header_change() {
+        let dir = std::env::temp_dir().join(format!("consucaribe-v8-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let settings = ExtractionSettings::default();
+        let tables = extract_stability(&muestras("stability-01.xlsx")).unwrap();
+        let groups = consucaribe_engine::consolidate(&tables, &settings);
+        let signature = &groups[0].signature;
+        let current_header = signature_key(&signature[..signature.len() - 1]);
+        let suffix = signature.last().unwrap().clone();
+        assert_eq!(
+            current_header,
+            signature_key(&header_signature(&tables[0].header, true)),
+            "the migration must build the header the extraction produces"
+        );
+
+        let old_header: Vec<String> = STABILITY_HEADER
+            .iter()
+            .map(|cell| cell.to_string())
+            .collect();
+        let old_group = format!(
+            "{}\u{1f}{suffix}",
+            signature_key(&header_signature(&old_header, true))
+        );
+        let saved = Selection {
+            groups: vec![old_group.clone()],
+            tables: vec![format!("stability.xlsx\u{1f}1\u{1f}{old_group}")],
+            table_rows: BTreeMap::from([(old_group, vec![2, 3])]),
+            group_rows: BTreeMap::new(),
+        };
+        fs::write(selection_path(&dir), serde_json::to_string(&saved).unwrap()).unwrap();
+
+        let read = read_selection(&dir);
+        let current_group = format!("{current_header}\u{1f}{suffix}");
+        assert_eq!(read.groups, vec![current_group.clone()]);
+        assert_eq!(
+            read.tables,
+            vec![format!("stability.xlsx\u{1f}1\u{1f}{current_group}")]
+        );
+        assert_eq!(read.table_rows.get(&current_group), Some(&vec![2, 3]));
+
+        // A selection saved with the current header is left alone.
+        fs::write(selection_path(&dir), serde_json::to_string(&read).unwrap()).unwrap();
+        assert_eq!(read_selection(&dir).groups, vec![current_group]);
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

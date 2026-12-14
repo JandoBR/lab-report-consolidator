@@ -699,6 +699,7 @@ pub(crate) fn default_group_profile(
         below_detection: Vec::new(),
         tinted_columns: Vec::new(),
         accent_rows: Vec::new(),
+        centered: false,
         dedup_key: None,
     }]
 }
@@ -772,31 +773,65 @@ fn write_group_blocks(
             write_cell(worksheet, row, offset, title, false, Some(&title_format))?;
             row += 1;
         }
+        let centered_limit = block
+            .centered
+            .then(|| limit_format.clone().set_align(FormatAlign::Center));
+        let centered_tinted = block
+            .centered
+            .then(|| tinted_header_format.clone().set_align(FormatAlign::Center));
+        let centered_header = block
+            .centered
+            .then(|| header_format.clone().set_align(FormatAlign::Center));
         let header_cell_format = |col: usize| {
             if block.limit_columns.contains(&col) {
-                &limit_format
+                centered_limit.as_ref().unwrap_or(&limit_format)
             } else if block.tinted_columns.contains(&col) {
-                &tinted_header_format
+                centered_tinted.as_ref().unwrap_or(&tinted_header_format)
             } else {
-                &header_format
+                centered_header.as_ref().unwrap_or(&header_format)
             }
         };
         let header_start = row;
         for header in &block.extra_header_rows {
-            for (col, name) in header.iter().enumerate() {
+            let mut col = 0;
+            while col < header.len() {
                 // The limit column has no sub-level: it is written once, in a
                 // merged cell, after the extra header rows.
                 if block.limit_columns.contains(&col) {
+                    col += 1;
                     continue;
                 }
-                write_cell(
-                    worksheet,
-                    row,
-                    offset + col as u16,
-                    name,
-                    false,
-                    Some(header_cell_format(col)),
-                )?;
+                // A label spans the empty cells that follow it, so a group
+                // (e.g. the three values of one survey) gets one header cell.
+                let mut end = col;
+                while end + 1 < header.len()
+                    && header[end + 1].is_empty()
+                    && !block.limit_columns.contains(&(end + 1))
+                {
+                    end += 1;
+                }
+                if end > col && !header[col].is_empty() {
+                    worksheet
+                        .merge_range(
+                            row,
+                            offset + col as u16,
+                            row,
+                            offset + end as u16,
+                            &header[col],
+                            header_cell_format(col),
+                        )
+                        .map_err(|e| EngineError::Excel(e.to_string()))?;
+                } else {
+                    write_cell(
+                        worksheet,
+                        row,
+                        offset + col as u16,
+                        &header[col],
+                        false,
+                        Some(header_cell_format(col)),
+                    )?;
+                }
+                col = end + 1;
             }
             row += 1;
         }
@@ -823,6 +858,29 @@ fn write_group_blocks(
                 Some(header_cell_format(col)),
             )?;
         }
+        // A label repeated in every header row is one cell spanning them.
+        for (col, name) in block.columns.iter().enumerate() {
+            if row == header_start
+                || name.is_empty()
+                || block.limit_columns.contains(&col)
+                || !block
+                    .extra_header_rows
+                    .iter()
+                    .all(|header| header.get(col).is_some_and(|cell| cell == name))
+            {
+                continue;
+            }
+            worksheet
+                .merge_range(
+                    header_start,
+                    offset + col as u16,
+                    row,
+                    offset + col as u16,
+                    name,
+                    header_cell_format(col),
+                )
+                .map_err(|e| EngineError::Excel(e.to_string()))?;
+        }
         row += 1;
         for (r, values) in block.rows.iter().enumerate() {
             let highlight_row = block.highlights.get(r);
@@ -837,20 +895,25 @@ fn write_group_blocks(
                     .and_then(|row| row.get(col))
                     .copied()
                     .unwrap_or(false);
-                let format = if below_detection {
-                    Some(&below_detection_format)
+                let chosen = if below_detection {
+                    Some(below_detection_format.clone())
                 } else if highlighted {
-                    Some(&highlight_format)
+                    Some(highlight_format.clone())
                 } else if block.limit_columns.contains(&col) {
-                    Some(&limit_format)
+                    Some(limit_format.clone())
                 } else if block.tinted_columns.contains(&col) {
-                    Some(&tinted_format)
+                    Some(tinted_format.clone())
                 } else if accent {
-                    Some(&accent_format)
+                    Some(accent_format.clone())
                 } else if block.data_start >= 1 && col == 0 {
-                    Some(&label_format)
+                    Some(label_format.clone())
                 } else {
                     None
+                };
+                let format = match (chosen, block.centered) {
+                    (Some(format), true) => Some(format.set_align(FormatAlign::Center)),
+                    (None, true) => Some(Format::new().set_align(FormatAlign::Center)),
+                    (chosen, false) => chosen,
                 };
                 write_cell(
                     worksheet,
@@ -860,7 +923,7 @@ fn write_group_blocks(
                     // Only data columns become numbers; provenance and
                     // identifiers (code, page…) stay as text.
                     settings.parse_numbers && col >= block.data_start,
-                    format,
+                    format.as_ref(),
                 )?;
             }
             row += 1;

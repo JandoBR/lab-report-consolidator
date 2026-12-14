@@ -1971,55 +1971,58 @@ export default function App() {
                 applying={applying}
               />
               <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[21rem_1fr] gap-6">
-              <div className="min-h-0 overflow-y-auto">
-                <div className="mb-2 flex rounded-lg border border-gray-200 bg-white p-1">
-                  <ViewButton active={view === "archivo"} onClick={() => setView("archivo")}>
-                    Por archivo
-                  </ViewButton>
-                  <ViewButton
-                    active={view === "consolidado"}
-                    onClick={() => setView("consolidado")}
-                  >
-                    Consolidado
-                  </ViewButton>
+              <div className="flex min-h-0 flex-col">
+                <div className="shrink-0">
+                  <div className="mb-2 flex rounded-lg border border-gray-200 bg-white p-1">
+                    <ViewButton active={view === "archivo"} onClick={() => setView("archivo")}>
+                      Por archivo
+                    </ViewButton>
+                    <ViewButton
+                      active={view === "consolidado"}
+                      onClick={() => setView("consolidado")}
+                    >
+                      Consolidado
+                    </ViewButton>
+                  </div>
+
+                  <div className="mb-3 flex items-center gap-1.5">
+                    <input
+                      type="search"
+                      value={query}
+                      onChange={(event) => setQuery(event.target.value)}
+                      placeholder="Buscar archivo, tabla o grupo…"
+                      className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm"
+                    />
+                    <button
+                      type="button"
+                      title="Expandir todo"
+                      onClick={() =>
+                        view === "archivo"
+                          ? setOpenDocs(new Set(documents.map((doc) => doc.id)))
+                          : setCollapsedSections(new Set())
+                      }
+                      className="shrink-0 rounded-lg border border-gray-200 p-1.5 text-gray-500 hover:bg-gray-100"
+                    >
+                      <ChevronsDown className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      title="Contraer todo"
+                      onClick={() =>
+                        view === "archivo"
+                          ? setOpenDocs(new Set())
+                          : setCollapsedSections(
+                              new Set(groupSections.map((section) => section.program)),
+                            )
+                      }
+                      className="shrink-0 rounded-lg border border-gray-200 p-1.5 text-gray-500 hover:bg-gray-100"
+                    >
+                      <ChevronsUp className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
 
-                <div className="mb-3 flex items-center gap-1.5">
-                  <input
-                    type="search"
-                    value={query}
-                    onChange={(event) => setQuery(event.target.value)}
-                    placeholder="Buscar archivo, tabla o grupo…"
-                    className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm"
-                  />
-                  <button
-                    type="button"
-                    title="Expandir todo"
-                    onClick={() =>
-                      view === "archivo"
-                        ? setOpenDocs(new Set(documents.map((doc) => doc.id)))
-                        : setCollapsedSections(new Set())
-                    }
-                    className="shrink-0 rounded-lg border border-gray-200 p-1.5 text-gray-500 hover:bg-gray-100"
-                  >
-                    <ChevronsDown className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    title="Contraer todo"
-                    onClick={() =>
-                      view === "archivo"
-                        ? setOpenDocs(new Set())
-                        : setCollapsedSections(
-                            new Set(groupSections.map((section) => section.program)),
-                          )
-                    }
-                    className="shrink-0 rounded-lg border border-gray-200 p-1.5 text-gray-500 hover:bg-gray-100"
-                  >
-                    <ChevronsUp className="h-4 w-4" />
-                  </button>
-                </div>
-
+                <div className="min-h-0 flex-1 overflow-y-auto">
                 {view === "archivo"
                   ? filteredDocs.map(({ doc, tables }) => {
                       const open = searching || openDocs.has(doc.id);
@@ -2219,6 +2222,7 @@ export default function App() {
                     {searching ? `Sin grupos para «${query}».` : "Sin grupos."}
                   </p>
                 ) : null}
+                </div>
               </div>
 
               <div className="relative flex min-h-0 min-w-0 flex-col">

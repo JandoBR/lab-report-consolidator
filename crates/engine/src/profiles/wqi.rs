@@ -424,6 +424,7 @@ pub(crate) fn wqi_compute(
         below_detection: Vec::new(),
         tinted_columns: Vec::new(),
         accent_rows: Vec::new(),
+        centered: false,
         dedup_key: None,
     };
 

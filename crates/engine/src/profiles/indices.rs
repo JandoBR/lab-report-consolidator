@@ -173,6 +173,7 @@ pub(crate) fn icomo_profile(
         below_detection: Vec::new(),
         tinted_columns: Vec::new(),
         accent_rows: Vec::new(),
+        centered: false,
         dedup_key: None,
     };
     // The index value is highlighted in gold, as in the model workbook.
@@ -231,6 +232,7 @@ pub(crate) fn icosus_profile(
         below_detection: Vec::new(),
         tinted_columns: Vec::new(),
         accent_rows: Vec::new(),
+        centered: false,
         dedup_key: None,
     };
     if let Some(row) = index_block
@@ -419,6 +421,7 @@ pub(crate) fn ica_profile(
         below_detection: Vec::new(),
         tinted_columns: Vec::new(),
         accent_rows: Vec::new(),
+        centered: false,
         dedup_key: None,
     };
     if let Some(row) = index_block.rows.iter().position(|r| r[0] == "Indice ICA") {

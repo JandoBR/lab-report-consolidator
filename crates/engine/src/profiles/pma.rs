@@ -48,6 +48,7 @@ pub(super) fn pma_profile(
         below_detection: Vec::new(),
         tinted_columns: Vec::new(),
         accent_rows: Vec::new(),
+        centered: false,
         dedup_key: None,
     }]
 }

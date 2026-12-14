@@ -540,4 +540,218 @@ fn stability_annex_calculates_the_mesh_and_piezometers() {
             .as_deref()
             .is_some_and(|title| title == "Pendientes y notas")
     }));
+    let notes = blocks
+        .iter()
+        .find(|block| block.title.as_deref() == Some("Pendientes y notas"))
+        .expect("notes");
+    // No previous quarter and no inclinometers in this file: both stay pending.
+    assert!(notes
+        .rows
+        .iter()
+        .any(|row| row[0].starts_with("Tablas 5 y 6")));
+    assert!(notes.rows.iter().any(|row| row[0].starts_with("Tabla 7")));
+}
+
+#[test]
+fn stability_annex_with_two_quarters_and_inclinometers() {
+    let settings = ExtractionSettings::default();
+    let tables = extract_stability(&fixture("stability-02.xlsx")).unwrap();
+    assert_eq!(tables.len(), 1);
+    let groups = consolidate(&tables, &settings);
+    assert_eq!(groups.len(), 1);
+    let output = OutputConfig::new("estabilidad", "estabilidad");
+    let blocks = build_profile(&groups[0], &TableConfig::default(), &output, &settings);
+    let titled = |prefix: &str| -> Vec<&_> {
+        blocks
+            .iter()
+            .filter(|block| {
+                block
+                    .title
+                    .as_deref()
+                    .is_some_and(|title| title.starts_with(prefix))
+            })
+            .collect()
+    };
+
+    let table4 = titled("Tabla 4 —");
+    assert_eq!(table4.len(), 1);
+    assert_eq!(
+        table4[0].columns,
+        vec![
+            "Piezómetro",
+            "Cota instalación (m.s.n.m.)",
+            "22/04/2026",
+            "20/05/2026"
+        ]
+    );
+    assert_eq!(table4[0].rows[0], vec!["PZ-1", "44,4", "1,8", "2"]);
+
+    let table5 = titled("Tabla 5 —");
+    assert_eq!(table5.len(), 1);
+    assert_eq!(
+        table5[0].columns,
+        vec![
+            "Piezómetro",
+            "Cota instalación (m.s.n.m.)",
+            "15/01/2026",
+            "12/02/2026"
+        ]
+    );
+    assert_eq!(table5[0].rows[0], vec!["PZ-1", "44,4", "1,43", "1,59"]);
+
+    let table6 = titled("Tabla 6 —");
+    assert_eq!(table6.len(), 1);
+    assert_eq!(table6[0].rows.len(), 2);
+    assert_eq!(
+        table6[0].rows[0],
+        vec!["PZ-1", "44,4", "1,59", "2", "+0,41"]
+    );
+    assert_eq!(
+        table6[0].rows[1],
+        vec!["PZ-2", "50,1", "3,31", "0,9", "-2,41"]
+    );
+
+    let table7 = titled("Tabla 7 —");
+    assert_eq!(table7.len(), 2);
+    assert_eq!(
+        table7[0].title.as_deref(),
+        Some("Tabla 7 — inclinómetros (ICP 02)")
+    );
+    assert_eq!(table7[0].rows.len(), 4);
+    // One header row with the dates; the leaf labels are the columns row only.
+    assert_eq!(table7[0].extra_header_rows.len(), 1);
+    assert_eq!(
+        table7[0].extra_header_rows[0],
+        vec![
+            "Profundidad (m)",
+            "14/01/2026",
+            "",
+            "",
+            "11/02/2026",
+            "",
+            ""
+        ]
+    );
+    assert_eq!(
+        table7[0].columns,
+        vec![
+            "Profundidad (m)",
+            "Norte (mm)",
+            "Este (mm)",
+            "Resultante (mm)",
+            "Norte (mm)",
+            "Este (mm)",
+            "Resultante (mm)"
+        ]
+    );
+    assert_eq!(
+        table7[0].rows[0],
+        vec!["0,50", "11,58", "-2,96", "11,95", "11,72", "-2,96", "12,09"]
+    );
+    assert_eq!(
+        table7[1].title.as_deref(),
+        Some("Tabla 7 — inclinómetros (ICP 03)")
+    );
+
+    // The stability tables are centred in the Excel export; the notes are not.
+    assert!(titled("Tabla 1 —")[0].centered);
+    assert!(titled("Tabla 7 —")[0].centered);
+    assert!(!titled("Pendientes y notas")[0].centered);
+
+    let table2 = titled("Tabla 2 —");
+    assert_eq!(table2.len(), 1);
+    let missing = table2[0]
+        .rows
+        .iter()
+        .find(|row| row[0] == "M # 2")
+        .expect("point 2");
+    assert_eq!(missing[2], "Sin lectura");
+    assert_eq!(missing[6], "Sin lectura en MAYO 2026");
+
+    let notes = blocks
+        .iter()
+        .find(|block| block.title.as_deref() == Some("Pendientes y notas"))
+        .expect("notes");
+    assert!(notes
+        .rows
+        .iter()
+        .any(|row| row[0].starts_with("Criterio de alerta")));
+    assert!(!notes
+        .rows
+        .iter()
+        .any(|row| row[0].starts_with("Tablas 5 y 6")));
+    assert!(!notes.rows.iter().any(|row| row[0].starts_with("Tabla 7")));
+    // The invalid date is reported instead of being assigned to the quarter.
+    assert!(notes
+        .rows
+        .iter()
+        .any(|row| row[0].contains("1 fecha") && row[0].contains("«31/02/2026»")));
+
+    // Rendered shape: the date spans its three leaf columns in the header.
+    let mut configs = TableConfigs::new();
+    configs.insert(
+        signature_key(&groups[0].signature),
+        TableConfig {
+            outputs: vec![OutputConfig::new("estabilidad", "estabilidad")],
+            ..TableConfig::default()
+        },
+    );
+    let out = TempFile::new("stability-02.xlsx");
+    write_workbook(
+        &tables,
+        &groups,
+        &out.0,
+        &settings,
+        ExportMode::ByType,
+        &configs,
+    )
+    .unwrap();
+    let mut workbook = open_workbook_auto(&out.0).unwrap();
+    let sheet = workbook
+        .sheet_names()
+        .iter()
+        .find(|name| *name != "Indice")
+        .unwrap()
+        .clone();
+    let range = workbook.worksheet_range(&sheet).unwrap();
+    let headers: Vec<Vec<String>> = range
+        .rows()
+        .map(|row| {
+            row.iter()
+                .map(|cell| cell.as_string().unwrap_or_default().trim().to_string())
+                .collect()
+        })
+        .collect();
+    let start = headers
+        .iter()
+        .position(|row| {
+            row.first()
+                .is_some_and(|cell| cell == "Tabla 7 — inclinómetros (ICP 02)")
+        })
+        .expect("rendered table 7");
+    assert_eq!(
+        headers[start + 1][..7],
+        [
+            "Profundidad (m)",
+            "14/01/2026",
+            "",
+            "",
+            "11/02/2026",
+            "",
+            ""
+        ]
+    );
+    // The depth label spans both header rows, so it is written once.
+    assert_eq!(
+        headers[start + 2][..7],
+        [
+            "",
+            "Norte (mm)",
+            "Este (mm)",
+            "Resultante (mm)",
+            "Norte (mm)",
+            "Este (mm)",
+            "Resultante (mm)"
+        ]
+    );
 }

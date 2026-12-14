@@ -729,6 +729,7 @@ pub(crate) fn pivot_profile(
             .map(|(position, _)| position + 1)
             .collect(),
         accent_rows: Vec::new(),
+        centered: false,
         dedup_key: Some(MATRIX_DEDUP_KEY.to_string()),
     };
     let supplement: SupplementParams =

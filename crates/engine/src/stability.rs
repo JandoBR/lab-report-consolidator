@@ -1,13 +1,15 @@
-//! Stability annexes (`.xlsx`): topographic mesh and piezometer readings.
+//! Stability annexes (`.xlsx`): topographic mesh, piezometers and inclinometers.
 //!
 //! The workbook is not a PDF report: the mesh is a wide sheet with one block
-//! per campaign, and the piezometers are another sheet. Both are flattened to
-//! one long table so the rest of the pipeline (grouping, profile, Excel) works
-//! the same way as with the PDFs.
+//! per campaign, the piezometers are another sheet and the inclinometers are
+//! KLION exports (one sheet per survey). All of them are flattened to one long
+//! table so the rest of the pipeline (grouping, profile, Excel) works the same
+//! way as with the PDFs.
 
 use std::path::Path;
 
 use calamine::{open_workbook_auto, Data, DataType, Range, Reader};
+use chrono::{Datelike, NaiveDate};
 
 use crate::error::EngineError;
 use crate::models::{collapse, normalize_text, Table};
@@ -32,8 +34,20 @@ struct PiezoReading {
     pressure: String,
 }
 
+/// One depth of an inclinometer survey.
+#[derive(Debug)]
+struct InclinometerReading {
+    point: String,
+    date: String,
+    depth: String,
+    north: String,
+    east: String,
+    resultant: String,
+}
+
 /// Reads a stability workbook and returns its flattened table. An `.xlsx` that
-/// does not have a mesh or a piezometer sheet returns no tables.
+/// does not have a mesh, a piezometer sheet or a KLION inclinometer sheet
+/// returns no tables.
 pub fn extract_stability(path: &Path) -> Result<Vec<Table>, EngineError> {
     let mut workbook =
         open_workbook_auto(path).map_err(|error| EngineError::Source(error.to_string()))?;
@@ -73,13 +87,27 @@ pub fn extract_stability(path: &Path) -> Result<Vec<Table>, EngineError> {
         }
     }
     let mut piezo_readings = Vec::new();
-    if let Some(name) = piezo {
+    if let Some(name) = piezo.as_deref() {
         let range = workbook
-            .worksheet_range(&name)
+            .worksheet_range(name)
             .map_err(|error| EngineError::Source(error.to_string()))?;
         piezo_readings = parse_piezometers(&range);
     }
-    if mesh_readings.is_empty() && piezo_readings.is_empty() {
+    // KLION exports are recognised by their content: one sheet per survey, no
+    // mesh and no piezometer sheet.
+    let mut inclinometer_readings = Vec::new();
+    for name in &names {
+        if mesh.as_deref() == Some(name.as_str()) || piezo.as_deref() == Some(name.as_str()) {
+            continue;
+        }
+        let Ok(range) = workbook.worksheet_range(name) else {
+            continue;
+        };
+        if let Some(readings) = parse_inclinometer(&range, name)? {
+            inclinometer_readings.extend(readings);
+        }
+    }
+    if mesh_readings.is_empty() && piezo_readings.is_empty() && inclinometer_readings.is_empty() {
         return Ok(Vec::new());
     }
 
@@ -87,9 +115,11 @@ pub fn extract_stability(path: &Path) -> Result<Vec<Table>, EngineError> {
         .file_name()
         .map(|name| name.to_string_lossy().to_string())
         .unwrap_or_default();
-    let mut rows = Vec::with_capacity(mesh_readings.len() + piezo_readings.len());
+    let mut rows = Vec::with_capacity(
+        mesh_readings.len() + piezo_readings.len() + inclinometer_readings.len(),
+    );
     for reading in &mesh_readings {
-        rows.push(vec![
+        let mut row = vec![
             "Malla".to_string(),
             reading.key.clone(),
             reading.point.clone(),
@@ -101,10 +131,12 @@ pub fn extract_stability(path: &Path) -> Result<Vec<Table>, EngineError> {
             reading.cota.clone(),
             String::new(),
             String::new(),
-        ]);
+        ];
+        row.extend(vec![String::new(); 4]);
+        rows.push(row);
     }
     for reading in &piezo_readings {
-        rows.push(vec![
+        let mut row = vec![
             "Piezómetro".to_string(),
             reading.name.clone(),
             reading.name.clone(),
@@ -116,16 +148,41 @@ pub fn extract_stability(path: &Path) -> Result<Vec<Table>, EngineError> {
             reading.cota.clone(),
             reading.pressure.clone(),
             reading.date.clone(),
+        ];
+        row.extend(vec![String::new(); 4]);
+        rows.push(row);
+    }
+    for reading in &inclinometer_readings {
+        rows.push(vec![
+            "Inclinómetro".to_string(),
+            reading.point.clone(),
+            reading.point.clone(),
+            String::new(),
+            reading.date.clone(),
+            reading.point.clone(),
+            String::new(),
+            String::new(),
+            String::new(),
+            String::new(),
+            reading.date.clone(),
+            reading.depth.clone(),
+            reading.north.clone(),
+            reading.east.clone(),
+            reading.resultant.clone(),
         ]);
     }
 
-    let title = if mesh_readings.is_empty() {
-        "Estabilidad (piezómetros)"
-    } else if piezo_readings.is_empty() {
-        "Estabilidad (malla topográfica)"
-    } else {
-        "Estabilidad (malla topográfica y piezómetros)"
-    };
+    let mut parts = Vec::new();
+    if !mesh_readings.is_empty() {
+        parts.push("malla topográfica");
+    }
+    if !piezo_readings.is_empty() {
+        parts.push("piezómetros");
+    }
+    if !inclinometer_readings.is_empty() {
+        parts.push("inclinómetros");
+    }
+    let title = format!("Estabilidad ({})", parts.join(" y "));
     Ok(vec![Table {
         source,
         page: 1,
@@ -142,6 +199,10 @@ pub fn extract_stability(path: &Path) -> Result<Vec<Table>, EngineError> {
             "Cota".to_string(),
             "Presión".to_string(),
             "Fecha".to_string(),
+            "Profundidad (m)".to_string(),
+            "Mov. Norte (mm)".to_string(),
+            "Mov. Este (mm)".to_string(),
+            "Mov. Resultante (mm)".to_string(),
         ],
         rows,
         metadata: vec![
@@ -319,6 +380,150 @@ fn parse_piezometers(range: &Range<Data>) -> Vec<PiezoReading> {
     out
 }
 
+/// Parses a KLION inclinometer export. Returns `None` when the sheet is not a
+/// KLION report; once it is, a missing point, date or results block is an error
+/// instead of an empty table.
+fn parse_inclinometer(
+    range: &Range<Data>,
+    sheet: &str,
+) -> Result<Option<Vec<InclinometerReading>>, EngineError> {
+    let rows: Vec<&[Data]> = range.rows().take(2000).collect();
+    let is_klion = rows.iter().take(25).any(|row| {
+        row.iter().any(|cell| {
+            let text = cell_text(cell);
+            text.contains("KLION") || text.contains("Inclinometer survey of")
+        })
+    });
+    if !is_klion {
+        return Ok(None);
+    }
+    let mut point = String::new();
+    let mut date = String::new();
+    for row in rows.iter().take(25) {
+        for cell in row.iter() {
+            let text = collapse(&cell_text(cell));
+            let Some((label, value)) = text.split_once(':') else {
+                continue;
+            };
+            let label = normalize_text(label, true);
+            if label == "nombre" && point.is_empty() {
+                point = collapse(value);
+            } else if label == "fecha/hora" && date.is_empty() {
+                date = survey_date(value).unwrap_or_default();
+            }
+        }
+    }
+    if date.is_empty() {
+        for row in rows.iter().take(25) {
+            for cell in row.iter() {
+                let text = collapse(&cell_text(cell));
+                if let Some(rest) = text.strip_prefix("Inclinometer survey of") {
+                    if let Some(found) = survey_date(rest) {
+                        date = found;
+                        break;
+                    }
+                }
+            }
+            if !date.is_empty() {
+                break;
+            }
+        }
+    }
+    if point.is_empty() {
+        return Err(EngineError::Source(format!(
+            "no se encontró el nombre del punto en el sondeo del inclinómetro (hoja «{sheet}»)"
+        )));
+    }
+    if date.is_empty() {
+        return Err(EngineError::Source(format!(
+            "no se encontró la fecha del sondeo del inclinómetro (hoja «{sheet}»)"
+        )));
+    }
+    let Some(header_index) = rows.iter().position(|row| {
+        let cells: Vec<String> = row
+            .iter()
+            .map(|cell| normalize_text(&cell_text(cell), true))
+            .collect();
+        cells.iter().any(|cell| cell.contains("profundidad"))
+            && cells.iter().any(|cell| cell.contains("norte"))
+    }) else {
+        return Err(EngineError::Source(format!(
+            "no se encontró el bloque de resultados del sondeo del inclinómetro (hoja «{sheet}»)"
+        )));
+    };
+    let header = rows[header_index];
+    let column = |needle: &str| {
+        header
+            .iter()
+            .position(|cell| normalize_text(&cell_text(cell), true).contains(needle))
+    };
+    let (Some(depth_column), Some(north_column), Some(east_column), Some(resultant_column)) = (
+        column("profundidad"),
+        column("norte"),
+        column("este"),
+        column("resultant"),
+    ) else {
+        return Err(EngineError::Source(format!(
+            "no se encontraron las columnas del bloque de resultados del inclinómetro (hoja «{sheet}»)"
+        )));
+    };
+    let mut out = Vec::new();
+    for row in rows.iter().skip(header_index + 1) {
+        let depth = row.get(depth_column).map(number_text).unwrap_or_default();
+        if numeric(&depth).is_none() {
+            break;
+        }
+        out.push(InclinometerReading {
+            point: point.clone(),
+            date: date.clone(),
+            depth,
+            north: row.get(north_column).map(number_text).unwrap_or_default(),
+            east: row.get(east_column).map(number_text).unwrap_or_default(),
+            resultant: row
+                .get(resultant_column)
+                .map(number_text)
+                .unwrap_or_default(),
+        });
+    }
+    Ok(Some(out))
+}
+
+fn numeric(text: &str) -> Option<f64> {
+    let text = text.trim();
+    if text.is_empty() {
+        return None;
+    }
+    text.replace('.', "").replace(',', ".").parse().ok()
+}
+
+/// Takes the `dd/mm/yyyy` date out of a KLION line
+/// (`14/01/2026 10:43:18 a. m.`), zero-padded and validated.
+fn survey_date(text: &str) -> Option<String> {
+    text.split_whitespace().find_map(|token| {
+        if !token.contains('/') {
+            return None;
+        }
+        let token = token.trim_matches(|c: char| !c.is_ascii_digit() && c != '/');
+        date_text(token)
+    })
+}
+
+/// `dd/mm/yyyy`, `d/m/yyyy` or ISO `yyyy-mm-dd[Thh:mm…]` → `dd/mm/yyyy`.
+fn date_text(text: &str) -> Option<String> {
+    let text = text.trim();
+    let head = text.get(..10).unwrap_or(text);
+    let date = NaiveDate::parse_from_str(text, "%d/%m/%Y")
+        .or_else(|_| NaiveDate::parse_from_str(head, "%d/%m/%Y"))
+        .or_else(|_| NaiveDate::parse_from_str(head, "%Y-%m-%d"))
+        .ok()?;
+    Some(format!(
+        "{:02}/{:02}/{}",
+        date.day(),
+        date.month(),
+        date.year()
+    ))
+}
+
 fn update_vasos(row: &[Data], starts: &[usize], vasos: &mut [String]) {
     for (index, cell) in row.iter().enumerate() {
         let text = cell_text(cell);
@@ -378,13 +583,108 @@ fn number_text(cell: &Data) -> String {
 
 fn cell_date(cell: &Data) -> Option<String> {
     if let Data::DateTimeIso(value) = cell {
-        return Some(value.clone());
+        return Some(date_text(value).unwrap_or_else(|| value.clone()));
+    }
+    if let Data::String(value) = cell {
+        let text = value.trim();
+        if text.is_empty() {
+            return None;
+        }
+        // A date written as text is normalised; when it looks like a date but
+        // is not one, the raw value is kept so the profile can report it.
+        let looks_like_date = text.contains('/') || text.get(4..5) == Some("-");
+        return looks_like_date.then(|| date_text(text).unwrap_or_else(|| text.to_string()));
     }
     let value = cell.as_datetime()?;
     Some(format!(
         "{:02}/{:02}/{}",
-        chrono::Datelike::day(&value),
-        chrono::Datelike::month(&value),
-        chrono::Datelike::year(&value)
+        value.day(),
+        value.month(),
+        value.year()
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sheet(rows: &[(u32, &[&str])]) -> Range<Data> {
+        let height = rows.iter().map(|(row, _)| row + 1).max().unwrap_or(1);
+        let width = rows
+            .iter()
+            .map(|(_, cells)| cells.len() as u32)
+            .max()
+            .unwrap_or(1);
+        let mut range = Range::new((0, 0), (height - 1, width - 1));
+        for (row, cells) in rows {
+            for (column, value) in cells.iter().enumerate() {
+                range.set_value((*row, column as u32), Data::String((*value).to_string()));
+            }
+        }
+        range
+    }
+
+    #[test]
+    fn a_klion_sheet_without_identity_or_date_is_a_source_error() {
+        let no_point = sheet(&[
+            (0, &["KLION Report"]),
+            (17, &["Inclinometer survey of 14/01/2026 10:43 a. m."]),
+        ]);
+        let error = parse_inclinometer(&no_point, "Table 1").unwrap_err();
+        assert!(error.to_string().contains("nombre del punto"), "{error}");
+
+        let no_date = sheet(&[
+            (0, &["KLION Report"]),
+            (2, &["Nombre: ICP 99"]),
+            (5, &["Resultados"]),
+        ]);
+        let error = parse_inclinometer(&no_date, "Table 1").unwrap_err();
+        assert!(error.to_string().contains("fecha del sondeo"), "{error}");
+
+        let no_results = sheet(&[
+            (0, &["KLION Report"]),
+            (2, &["Nombre: ICP 99"]),
+            (17, &["Inclinometer survey of 14/01/2026 10:43 a. m."]),
+        ]);
+        let error = parse_inclinometer(&no_results, "Table 1").unwrap_err();
+        assert!(
+            error.to_string().contains("bloque de resultados"),
+            "{error}"
+        );
+    }
+
+    #[test]
+    fn a_non_klion_sheet_is_not_an_inclinometer() {
+        let range = sheet(&[(0, &["Informe de laboratorio"])]);
+        assert!(parse_inclinometer(&range, "Hoja1").unwrap().is_none());
+    }
+
+    #[test]
+    fn text_and_unreadable_dates_are_kept_as_readings() {
+        let range = sheet(&[
+            (0, &["", "PIEZÓMETROS ELÉCTRICOS"]),
+            (
+                1,
+                &[
+                    "",
+                    "PIEZOMETRO",
+                    "Cota instalación (m.s.n.m.)",
+                    "PRESION (m.c.a.)",
+                ],
+            ),
+            (2, &["", "", "", "", "15/01/2026", "31/02/2026"]),
+            (3, &["", "PZ-1", "44,4", "13,6", "1,43", "2,00"]),
+        ]);
+        let readings = parse_piezometers(&range);
+        assert_eq!(readings.len(), 2);
+        assert_eq!(readings[0].date, "15/01/2026");
+        assert_eq!(readings[0].pressure, "1,43");
+        assert_eq!(readings[1].date, "31/02/2026");
+        assert_eq!(readings[1].pressure, "2,00");
+        assert_eq!(
+            date_text("2026-05-20T10:00:00"),
+            Some("20/05/2026".to_string())
+        );
+        assert!(date_text("31/02/2026").is_none());
+    }
 }

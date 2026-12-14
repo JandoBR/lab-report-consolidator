@@ -200,6 +200,9 @@ pub struct ProfileBlock {
     /// How many leading columns are provenance/identifiers (not data).
     pub data_start: usize,
     pub rows: Vec<Vec<String>>,
+    /// Centre the header and the values in their columns (stability tables).
+    #[serde(default)]
+    pub centered: bool,
     /// Multi-level header rows, written above `columns`. Each row carries its
     /// label in the first cell and one value per column (e.g.
     /// `["FECHA", "2026-04-13", ...]`). Empty in the `default` profile.
@@ -672,7 +675,7 @@ pub fn registry() -> &'static [ProfileDef] {
                 info: info(
                     "estabilidad",
                     "Estabilidad de la masa de residuos",
-                    "Malla topográfica contra la línea base, diferencia semanal máxima por mes (3A–3C) y lecturas de piezómetros. Las tablas 5–7 quedan pendientes hasta tener el trimestre anterior y los inclinómetros.",
+                    "Malla topográfica contra la línea base, diferencia semanal máxima por mes (3A–3C), lecturas de piezómetros del trimestre actual y del inmediatamente anterior con su diferencia (4–6) y listado de inclinómetros (7). Las tablas 5–6 solo se generan si el libro trae ese trimestre anterior y la 7 si vienen los exportes KLION.",
                     ProfileStatus::Active,
                     &["estabilidad"],
                 ),

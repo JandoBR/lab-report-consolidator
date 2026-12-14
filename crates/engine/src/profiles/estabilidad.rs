@@ -1,16 +1,22 @@
-//! `estabilidad` profile: topographic mesh and piezometer annexes.
+//! `estabilidad` profile: topographic mesh, piezometer and inclinometer annexes.
 //!
-//! Only the tables the current annexes support are calculated: first/last
-//! reading against the baseline, the monthly maximum weekly difference (3A–3C)
-//! and the piezometer readings. Tables 5–7 need information that is not in the
-//! workbook and are left as pending notes.
+//! Calculated tables: first/last reading against the baseline, the monthly
+//! maximum weekly difference (3A–3C), the piezometer readings of the current
+//! quarter and of the one right before it, their difference (4–6) and the
+//! inclinometer listing (7). Tables 5–6 are only written when the workbook has
+//! the quarter that precedes the latest one, and 7 only when the KLION exports
+//! are.
 
+use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap};
+
+use chrono::Datelike;
 
 use super::limits::fmt;
 use super::pivot::pivot_profile;
 use super::*;
 use crate::excel::maybe_number;
+use crate::models::strip_accents;
 
 const ALERT_MM: f64 = 20.0;
 
@@ -59,10 +65,36 @@ pub(crate) fn estabilidad_profile(
         ));
     }
     blocks.extend(monthly_tables(&data, baseline));
-    if !data.piezometers.is_empty() {
-        blocks.push(piezometer_table(&data));
+    let piezometers = normalized_piezometers(&data.piezometers);
+    let mut has_previous = false;
+    if let Some(quarter) = latest_quarter(&data.dates) {
+        let current = dates_in_quarter(&data.dates, quarter);
+        let previous = dates_in_quarter(&data.dates, preceding_quarter(quarter));
+        if !current.is_empty() && !piezometers.is_empty() {
+            blocks.push(piezometer_table(
+                &piezometers,
+                &current,
+                "Tabla 4 — lecturas de piezómetros",
+            ));
+        }
+        if !previous.is_empty() && !piezometers.is_empty() {
+            blocks.push(piezometer_table(
+                &piezometers,
+                &previous,
+                "Tabla 5 — lecturas de piezómetros del trimestre anterior",
+            ));
+            blocks.push(piezometer_difference_table(
+                &piezometers,
+                &previous,
+                &current,
+            ));
+            has_previous = true;
+        }
     }
-    blocks.push(notes(&data, baseline_found));
+    if !data.inclinometers.is_empty() {
+        blocks.extend(inclinometer_tables(&data));
+    }
+    blocks.push(notes(&data, baseline_found, has_previous));
     blocks.retain(|block| !block.rows.is_empty() || block.title.is_some());
     blocks
 }
@@ -80,11 +112,24 @@ struct Piezometer {
     values: BTreeMap<String, f64>,
 }
 
+struct Inclinometer {
+    point: String,
+    date: String,
+    depth: f64,
+    north: f64,
+    east: f64,
+    resultant: f64,
+}
+
 struct StabilityData {
     campaigns: Vec<String>,
     mesh: Vec<MeshPoint>,
     piezometers: Vec<Piezometer>,
+    inclinometers: Vec<Inclinometer>,
     dates: Vec<String>,
+    /// Piezometer dates that are not a valid calendar date, kept so the loss is
+    /// visible in the notes.
+    invalid_dates: Vec<String>,
 }
 
 fn stability_data(group: &TableGroup) -> Option<StabilityData> {
@@ -105,13 +150,26 @@ fn stability_data(group: &TableGroup) -> Option<StabilityData> {
     let cota = column("Cota")?;
     let presion = column("Presión")?;
     let fecha = column("Fecha")?;
+    let inclinometer_columns = match (
+        column("Profundidad (m)"),
+        column("Mov. Norte (mm)"),
+        column("Mov. Este (mm)"),
+        column("Mov. Resultante (mm)"),
+    ) {
+        (Some(depth), Some(north), Some(east), Some(resultant)) => {
+            Some((depth, north, east, resultant))
+        }
+        _ => None,
+    };
 
     let mut campaigns = Vec::new();
     let mut mesh: Vec<MeshPoint> = Vec::new();
     let mut mesh_index: HashMap<String, usize> = HashMap::new();
     let mut piezometers: Vec<Piezometer> = Vec::new();
     let mut piezo_index: HashMap<String, usize> = HashMap::new();
+    let mut inclinometers = Vec::new();
     let mut dates = Vec::new();
+    let mut invalid_dates = Vec::new();
 
     for entry in &group.entries {
         let cell = |index: usize| entry.row.get(index).cloned().unwrap_or_default();
@@ -149,8 +207,14 @@ fn stability_data(group: &TableGroup) -> Option<StabilityData> {
                 continue;
             }
             let date = cell(fecha);
-            if !date.is_empty() && !dates.contains(&date) {
-                dates.push(date.clone());
+            if !date.is_empty() {
+                if date_key(&date).is_some() {
+                    if !dates.contains(&date) {
+                        dates.push(date.clone());
+                    }
+                } else if !invalid_dates.contains(&date) {
+                    invalid_dates.push(date.clone());
+                }
             }
             let index = *piezo_index.entry(name.clone()).or_insert_with(|| {
                 piezometers.push(Piezometer {
@@ -164,17 +228,53 @@ fn stability_data(group: &TableGroup) -> Option<StabilityData> {
                 piezometers[index].values.insert(date, value);
             }
             piezometers[index].cota = cell(cota);
+        } else if kind == "Inclinómetro" {
+            let Some((depth_column, north_column, east_column, resultant_column)) =
+                inclinometer_columns
+            else {
+                continue;
+            };
+            let point = cell(punto);
+            let date = cell(fecha);
+            let (Some(depth), Some(north), Some(east), Some(resultant)) = (
+                maybe_number(&cell(depth_column)),
+                maybe_number(&cell(north_column)),
+                maybe_number(&cell(east_column)),
+                maybe_number(&cell(resultant_column)),
+            ) else {
+                continue;
+            };
+            if point.is_empty() || date.is_empty() {
+                continue;
+            }
+            inclinometers.push(Inclinometer {
+                point,
+                date,
+                depth,
+                north,
+                east,
+                resultant,
+            });
         }
     }
+    dates.sort_by(|left, right| match (date_key(left), date_key(right)) {
+        (Some(left), Some(right)) => left.cmp(&right),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => left.cmp(right),
+    });
+    invalid_dates.sort();
 
-    if campaigns.is_empty() && piezometers.is_empty() {
+    if campaigns.is_empty() && piezometers.is_empty() && inclinometers.is_empty() {
         return None;
     }
     Some(StabilityData {
         campaigns,
         mesh,
         piezometers,
+        inclinometers,
         dates,
+        invalid_dates,
     })
 }
 
@@ -362,16 +462,47 @@ fn monthly_tables(data: &StabilityData, baseline: usize) -> Vec<ProfileBlock> {
     blocks
 }
 
-fn piezometer_table(data: &StabilityData) -> ProfileBlock {
+/// Merges the piezometers of the two annexes: the same point can be written
+/// `PZ-6 S1` in one and `PZ-6-S1` in the other. The spelling of the first
+/// annex of the group is kept for every table.
+fn normalized_piezometers(piezometers: &[Piezometer]) -> Vec<Piezometer> {
+    let mut merged: Vec<Piezometer> = Vec::new();
+    let mut index: HashMap<Vec<String>, usize> = HashMap::new();
+    for piezometer in piezometers {
+        let position = *index.entry(point_key(&piezometer.name)).or_insert_with(|| {
+            merged.push(Piezometer {
+                name: piezometer.name.clone(),
+                cota: piezometer.cota.clone(),
+                values: BTreeMap::new(),
+            });
+            merged.len() - 1
+        });
+        if merged[position].cota.is_empty() {
+            merged[position].cota = piezometer.cota.clone();
+        }
+        for (date, value) in &piezometer.values {
+            merged[position].values.insert(date.clone(), *value);
+        }
+    }
+    merged
+}
+
+fn piezometer_table(piezometers: &[Piezometer], dates: &[String], title: &str) -> ProfileBlock {
     let mut columns = vec![
         "Piezómetro".to_string(),
         "Cota instalación (m.s.n.m.)".to_string(),
     ];
-    columns.extend(data.dates.iter().cloned());
+    columns.extend(dates.iter().cloned());
     let mut rows = Vec::new();
-    for piezometer in &data.piezometers {
+    for piezometer in piezometers {
+        if !dates
+            .iter()
+            .any(|date| piezometer.values.contains_key(date))
+        {
+            continue;
+        }
         let mut row = vec![piezometer.name.clone(), piezometer.cota.clone()];
-        for date in &data.dates {
+        for date in dates {
             row.push(
                 piezometer
                     .values
@@ -382,21 +513,219 @@ fn piezometer_table(data: &StabilityData) -> ProfileBlock {
         }
         rows.push(row);
     }
+    let mut block = plain_block(title.to_string(), columns, rows);
+    block.data_start = 2;
+    block
+}
+
+type Quarter = (i32, u32);
+
+/// The quarter of the latest piezometer date: the tables 4–6 are about it.
+fn latest_quarter(dates: &[String]) -> Option<Quarter> {
+    dates
+        .iter()
+        .filter_map(|date| date_key(date))
+        .max()
+        .map(quarter_of)
+}
+
+fn quarter_of((year, month, _): (i32, u32, u32)) -> Quarter {
+    (year, (month - 1) / 3 + 1)
+}
+
+/// The calendar quarter right before `quarter`, with the year rollover.
+fn preceding_quarter((year, quarter): Quarter) -> Quarter {
+    if quarter > 1 {
+        (year, quarter - 1)
+    } else {
+        (year - 1, 4)
+    }
+}
+
+fn dates_in_quarter(dates: &[String], quarter: Quarter) -> Vec<String> {
+    dates
+        .iter()
+        .filter(|date| date_key(date).map(quarter_of) == Some(quarter))
+        .cloned()
+        .collect()
+}
+
+fn date_key(date: &str) -> Option<(i32, u32, u32)> {
+    let text = date.trim();
+    let head = text.get(..10).unwrap_or(text);
+    let date = chrono::NaiveDate::parse_from_str(head, "%d/%m/%Y").ok()?;
+    Some((date.year(), date.month(), date.day()))
+}
+
+/// Last reading of the piezometer inside `dates`, in that order.
+fn latest_reading(piezometer: &Piezometer, dates: &[String]) -> Option<f64> {
+    dates
+        .iter()
+        .rev()
+        .find_map(|date| piezometer.values.get(date).copied())
+}
+
+/// Difference between each piezometer's own last reading of the current
+/// quarter and its own last reading of the previous one, one row per point. A
+/// missing reading is `Sin lectura`; the instructivo defines no alert criterion
+/// for piezometers.
+fn piezometer_difference_table(
+    piezometers: &[Piezometer],
+    previous: &[String],
+    current: &[String],
+) -> ProfileBlock {
+    let mut rows = Vec::new();
+    for piezometer in piezometers {
+        let previous_value = latest_reading(piezometer, previous);
+        let current_value = latest_reading(piezometer, current);
+        if previous_value.is_none() && current_value.is_none() {
+            continue;
+        }
+        let (previous, current, difference) = match (previous_value, current_value) {
+            (Some(previous), Some(current)) => {
+                (fmt(previous), fmt(current), signed(current - previous))
+            }
+            (previous, current) => (
+                previous
+                    .map(fmt)
+                    .unwrap_or_else(|| "Sin lectura".to_string()),
+                current
+                    .map(fmt)
+                    .unwrap_or_else(|| "Sin lectura".to_string()),
+                "Sin lectura".to_string(),
+            ),
+        };
+        rows.push(vec![
+            piezometer.name.clone(),
+            piezometer.cota.clone(),
+            previous,
+            current,
+            difference,
+        ]);
+    }
     let mut block = plain_block(
-        "Tabla 4 — lecturas de piezómetros".to_string(),
-        columns,
+        "Tabla 6 — diferencia de piezómetros".to_string(),
+        vec![
+            "Piezómetro".to_string(),
+            "Cota instalación (m.s.n.m.)".to_string(),
+            "Lectura trimestre anterior".to_string(),
+            "Lectura actual".to_string(),
+            "Diferencia (m.c.a.)".to_string(),
+        ],
         rows,
     );
     block.data_start = 2;
     block
 }
 
-fn notes(data: &StabilityData, baseline_found: bool) -> ProfileBlock {
-    let mut rows = vec![
-        vec!["Criterio de alerta: diferencia horizontal o vertical mayor a 20 mm.".to_string()],
-        vec!["Tablas 5 y 6: pendientes; falta el trimestre anterior de piezómetros.".to_string()],
-        vec!["Tabla 7: pendiente; faltan los inclinómetros.".to_string()],
-    ];
+fn signed(value: f64) -> String {
+    let rounded = (value * 100.0).round() / 100.0;
+    let text = fmt(rounded);
+    if rounded > 0.0 {
+        format!("+{text}")
+    } else {
+        text
+    }
+}
+
+/// One block per inclinometer, one row per depth and three columns per survey.
+fn inclinometer_tables(data: &StabilityData) -> Vec<ProfileBlock> {
+    let mut points: Vec<(String, Vec<&Inclinometer>)> = Vec::new();
+    let mut index: HashMap<Vec<String>, usize> = HashMap::new();
+    for reading in &data.inclinometers {
+        let position = *index.entry(point_key(&reading.point)).or_insert_with(|| {
+            points.push((reading.point.clone(), Vec::new()));
+            points.len() - 1
+        });
+        points[position].1.push(reading);
+    }
+    points.sort_by(|left, right| natural_cmp(&left.0, &right.0));
+    points
+        .into_iter()
+        .map(|(point, readings)| inclinometer_table(&point, &readings))
+        .collect()
+}
+
+fn inclinometer_table(point: &str, readings: &[&Inclinometer]) -> ProfileBlock {
+    let mut dates: Vec<String> = readings
+        .iter()
+        .map(|reading| reading.date.clone())
+        .collect();
+    dates.sort_by(|left, right| match (date_key(left), date_key(right)) {
+        (Some(left), Some(right)) => left.cmp(&right),
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => left.cmp(right),
+    });
+    dates.dedup();
+    let mut depths: Vec<f64> = readings.iter().map(|reading| reading.depth).collect();
+    depths.sort_by(f64::total_cmp);
+    depths.dedup_by(|left, right| (*left - *right).abs() < 1e-9);
+    let mut cells: HashMap<(String, i64), &Inclinometer> = HashMap::new();
+    for reading in readings {
+        cells.insert((reading.date.clone(), depth_key(reading.depth)), reading);
+    }
+    let mut rows = Vec::new();
+    for depth in &depths {
+        let mut row = vec![format!("{depth:.2}").replace('.', ",")];
+        for date in &dates {
+            match cells.get(&(date.clone(), depth_key(*depth))) {
+                Some(reading) => row.extend([
+                    fmt(reading.north),
+                    fmt(reading.east),
+                    fmt(reading.resultant),
+                ]),
+                None => row.extend(vec![String::new(); 3]),
+            }
+        }
+        rows.push(row);
+    }
+    let mut dates_row = vec!["Profundidad (m)".to_string()];
+    let mut columns = vec!["Profundidad (m)".to_string()];
+    for date in &dates {
+        dates_row.push(date.clone());
+        dates_row.extend([String::new(), String::new()]);
+        columns.extend([
+            "Norte (mm)".to_string(),
+            "Este (mm)".to_string(),
+            "Resultante (mm)".to_string(),
+        ]);
+    }
+    let mut block = plain_block(format!("Tabla 7 — inclinómetros ({point})"), columns, rows);
+    block.extra_header_rows = vec![dates_row];
+    block.data_start = 1;
+    block
+}
+
+fn depth_key(depth: f64) -> i64 {
+    (depth * 1000.0).round() as i64
+}
+
+/// Identity of an instrument as a token list: `PZ-6 S1` and `PZ-6-S1` match,
+/// while `PZ-13` and `PZ1-3` stay apart.
+fn point_key(name: &str) -> Vec<String> {
+    strip_accents(name)
+        .to_lowercase()
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|token| !token.is_empty())
+        .map(str::to_string)
+        .collect()
+}
+
+fn notes(data: &StabilityData, baseline_found: bool, has_previous: bool) -> ProfileBlock {
+    let mut rows = vec![vec![
+        "Criterio de alerta: diferencia horizontal o vertical mayor a 20 mm.".to_string(),
+    ]];
+    if !has_previous {
+        rows.push(vec![
+            "Tablas 5 y 6: pendientes; falta el trimestre anterior de piezómetros.".to_string(),
+        ]);
+    }
+    if data.inclinometers.is_empty() {
+        rows.push(vec![
+            "Tabla 7: pendiente; faltan los inclinómetros.".to_string()
+        ]);
+    }
     if !baseline_found && !data.mesh.is_empty() {
         rows.push(vec![
             "No se encontró una campaña marcada como línea base; se usó la primera.".to_string(),
@@ -408,17 +737,37 @@ fn notes(data: &StabilityData, baseline_found: bool) -> ProfileBlock {
     if data.piezometers.is_empty() {
         rows.push(vec!["No se encontraron piezómetros.".to_string()]);
     }
+    if !data.invalid_dates.is_empty() {
+        let values = data
+            .invalid_dates
+            .iter()
+            .map(|date| format!("«{date}»"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        let count = data.invalid_dates.len();
+        rows.push(vec![if count == 1 {
+            format!(
+                "1 fecha de piezómetro no se pudo interpretar y quedó fuera de las tablas 4–6: {values}."
+            )
+        } else {
+            format!(
+                "{count} fechas de piezómetro no se pudieron interpretar y quedaron fuera de las tablas 4–6: {values}."
+            )
+        }]);
+    }
     rows.push(vec![
         "Las tablas 3A–3C usan la diferencia semanal máxima de cada mes.".to_string(),
     ]);
     rows.push(vec![
         "Los puntos sin lectura en alguna de las campañas comparadas aparecen marcados como «Sin lectura».".to_string(),
     ]);
-    plain_block(
+    let mut block = plain_block(
         "Pendientes y notas".to_string(),
         vec!["Nota".to_string()],
         rows,
-    )
+    );
+    block.centered = false;
+    block
 }
 
 struct Delta {
@@ -458,6 +807,173 @@ fn plain_block(title: String, columns: Vec<String>, rows: Vec<Vec<String>>) -> P
         below_detection: Vec::new(),
         tinted_columns: Vec::new(),
         accent_rows: Vec::new(),
+        centered: true,
         dedup_key: None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::models::GroupEntry;
+
+    const HEADER: [&str; 15] = [
+        "Tipo",
+        "Clave",
+        "Punto",
+        "Vaso",
+        "Campaña",
+        "Nombre",
+        "Norte",
+        "Este",
+        "Cota",
+        "Presión",
+        "Fecha",
+        "Profundidad (m)",
+        "Mov. Norte (mm)",
+        "Mov. Este (mm)",
+        "Mov. Resultante (mm)",
+    ];
+
+    fn piezometer_group(readings: &[(&str, &str, &str)]) -> TableGroup {
+        TableGroup {
+            signature: Vec::new(),
+            header: HEADER.iter().map(|cell| cell.to_string()).collect(),
+            metadata_keys: Vec::new(),
+            is_result: true,
+            entries: readings
+                .iter()
+                .map(|(name, date, pressure)| GroupEntry {
+                    metadata: Vec::new(),
+                    row: vec![
+                        "Piezómetro".to_string(),
+                        name.to_string(),
+                        name.to_string(),
+                        String::new(),
+                        date.to_string(),
+                        name.to_string(),
+                        String::new(),
+                        String::new(),
+                        "44,4".to_string(),
+                        pressure.to_string(),
+                        date.to_string(),
+                        String::new(),
+                        String::new(),
+                        String::new(),
+                        String::new(),
+                    ],
+                })
+                .collect(),
+        }
+    }
+
+    fn build(readings: &[(&str, &str, &str)]) -> Vec<ProfileBlock> {
+        estabilidad_profile(
+            &piezometer_group(readings),
+            &TableConfig::default(),
+            &OutputConfig::new("estabilidad", "estabilidad"),
+            &ExtractionSettings::default(),
+        )
+    }
+
+    fn titled<'a>(blocks: &'a [ProfileBlock], prefix: &str) -> Vec<&'a ProfileBlock> {
+        blocks
+            .iter()
+            .filter(|block| {
+                block
+                    .title
+                    .as_deref()
+                    .is_some_and(|title| title.starts_with(prefix))
+            })
+            .collect()
+    }
+
+    #[test]
+    fn point_key_keeps_distinct_instruments_apart() {
+        assert_eq!(point_key("PZ-6 S1"), point_key("PZ-6-S1"));
+        assert_eq!(point_key("PZ-6 S1"), vec!["pz", "6", "s1"]);
+        assert_eq!(point_key("PZ-13"), vec!["pz", "13"]);
+        assert_eq!(point_key("PZ1-3"), vec!["pz1", "3"]);
+        assert_ne!(point_key("PZ-13"), point_key("PZ1-3"));
+    }
+
+    #[test]
+    fn signed_does_not_paint_a_sign_on_a_rounded_zero() {
+        assert_eq!(signed(0.001), "0");
+        assert_eq!(signed(-0.001), "0");
+        assert_eq!(signed(0.0), "0");
+        assert_eq!(signed(0.006), "+0,01");
+        assert_eq!(signed(-0.006), "-0,01");
+        assert_eq!(signed(2.0 - 1.59), "+0,41");
+    }
+
+    #[test]
+    fn the_previous_quarter_is_the_calendar_one_before() {
+        assert_eq!(preceding_quarter((2026, 2)), (2026, 1));
+        assert_eq!(preceding_quarter((2026, 4)), (2026, 3));
+        assert_eq!(preceding_quarter((2026, 1)), (2025, 4));
+        assert!(date_key("31/02/2026").is_none());
+        assert!(date_key("15/01/2026").is_some());
+    }
+
+    #[test]
+    fn table_five_skips_the_quarters_before_the_previous_one() {
+        let blocks = build(&[
+            ("PZ-1", "10/11/2025", "1"),
+            ("PZ-1", "15/01/2026", "2"),
+            ("PZ-1", "22/04/2026", "3"),
+        ]);
+        let table4 = titled(&blocks, "Tabla 4 —");
+        assert_eq!(
+            table4[0].columns,
+            vec!["Piezómetro", "Cota instalación (m.s.n.m.)", "22/04/2026"]
+        );
+        let table5 = titled(&blocks, "Tabla 5 —");
+        assert_eq!(
+            table5[0].columns,
+            vec!["Piezómetro", "Cota instalación (m.s.n.m.)", "15/01/2026"]
+        );
+        let table6 = titled(&blocks, "Tabla 6 —");
+        assert_eq!(table6[0].rows[0], vec!["PZ-1", "44,4", "2", "3", "+1"]);
+    }
+
+    #[test]
+    fn tables_five_and_six_stay_pending_when_a_quarter_is_missing() {
+        let blocks = build(&[("PZ-1", "10/11/2025", "1"), ("PZ-1", "22/04/2026", "3")]);
+        assert!(titled(&blocks, "Tabla 4 —").len() == 1);
+        assert!(titled(&blocks, "Tabla 5 —").is_empty());
+        assert!(titled(&blocks, "Tabla 6 —").is_empty());
+        let notes = titled(&blocks, "Pendientes y notas");
+        assert!(notes[0]
+            .rows
+            .iter()
+            .any(|row| row[0].starts_with("Tablas 5 y 6")));
+    }
+
+    #[test]
+    fn the_previous_quarter_may_be_in_the_previous_year() {
+        let blocks = build(&[("PZ-1", "10/11/2025", "1"), ("PZ-1", "15/01/2026", "2")]);
+        let table5 = titled(&blocks, "Tabla 5 —");
+        assert_eq!(
+            table5[0].columns,
+            vec!["Piezómetro", "Cota instalación (m.s.n.m.)", "10/11/2025"]
+        );
+        let table6 = titled(&blocks, "Tabla 6 —");
+        assert_eq!(table6[0].rows[0], vec!["PZ-1", "44,4", "1", "2", "+1"]);
+    }
+
+    #[test]
+    fn table_six_uses_each_piezometers_own_latest_reading() {
+        let blocks = build(&[
+            ("PZ-1", "15/01/2026", "1"),
+            ("PZ-1", "22/04/2026", "2"),
+            ("PZ-1", "20/05/2026", "3"),
+            ("PZ-2", "22/04/2026", "5"),
+        ]);
+        let table6 = titled(&blocks, "Tabla 6 —");
+        let first = table6[0].rows.iter().find(|row| row[0] == "PZ-1").unwrap();
+        assert_eq!(first[2..], ["1", "3", "+2"]);
+        let second = table6[0].rows.iter().find(|row| row[0] == "PZ-2").unwrap();
+        assert_eq!(second[2..], ["Sin lectura", "5", "Sin lectura"]);
     }
 }
