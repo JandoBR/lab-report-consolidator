@@ -13,7 +13,7 @@ import type { ReactNode, RefObject } from "react";
 import type { SettingsValue } from "../lib/types";
 import { cn } from "../lib/utils";
 import { useArrowScroll } from "../lib/useArrowScroll";
-import { CellText } from "./CellText";
+import { CellText, wrapsCell } from "./CellText";
 
 export type TableColumn = { key: string; name: string };
 
@@ -86,24 +86,39 @@ export const DataTable = memo(function DataTable({
     [columns],
   );
 
+  // Long values wrap (see `CellText`), which gives rows different heights: the
+  // virtualized path assumes one height for all of them, so it is only used
+  // when no cell of the table wraps.
+  const wraps = useMemo(
+    () => rows.some((row) => row.some((value) => wrapsCell(String(value ?? "")))),
+    [rows],
+  );
+
   const tableColumns = useMemo<ColumnDef<Record<string, SettingsValue>>[]>(
     () =>
-      columns.map((entry, index) => ({
-        id: `c${index}`,
-        cell: (info) => <CellText value={String(info.getValue() ?? "")} />,
-        accessorKey: `c${index}`,
-        header: () => (
-          <>
-            <HeaderCell
-              entry={entry}
-              onRename={onRename}
-              onEditing={setEditingHeader}
-            />
-            {headerSuffix?.(index)}
-          </>
-        ),
-      })),
-    [columns, onRename, headerSuffix],
+      columns.map((entry, index) => {
+        const column: ColumnDef<Record<string, SettingsValue>> = {
+          id: `c${index}`,
+          accessorKey: `c${index}`,
+          header: () => (
+            <>
+              <HeaderCell
+                entry={entry}
+                onRename={onRename}
+                onEditing={setEditingHeader}
+              />
+              {headerSuffix?.(index)}
+            </>
+          ),
+        };
+        if (wraps) {
+          column.cell = (info) => (
+            <CellText value={String(info.getValue() ?? "")} />
+          );
+        }
+        return column;
+      }),
+    [columns, onRename, headerSuffix, wraps],
   );
 
   const table = useReactTable({
@@ -146,6 +161,7 @@ export const DataTable = memo(function DataTable({
 
   const measuring =
     rows.length >= VIRTUALIZE_FROM &&
+    !wraps &&
     (widths === null || rowHeight <= 0 || editingHeader);
 
   useLayoutEffect(() => {
@@ -183,7 +199,7 @@ export const DataTable = memo(function DataTable({
     return () => observer.disconnect();
   }, [widths]);
 
-  const virtualize = rows.length >= VIRTUALIZE_FROM && !measuring;
+  const virtualize = rows.length >= VIRTUALIZE_FROM && !measuring && !wraps;
   const { start, end, onScroll } = useRowWindow(
     scrollRef,
     rows.length,
@@ -292,7 +308,8 @@ export const DataTable = memo(function DataTable({
                       key={cell.id}
                       title={cellTitle?.(row.index, columnIndex, value)}
                       className={cn(
-                        "whitespace-nowrap border-b border-gray-100 px-3 py-1.5 align-top text-gray-800",
+                        "whitespace-nowrap border-b border-gray-100 px-3 py-1.5 text-gray-800",
+                        wraps && "align-top",
                         isHidden && "line-through decoration-blue-500 decoration-2",
                         cellClassName?.(row.index, columnIndex, value),
                       )}

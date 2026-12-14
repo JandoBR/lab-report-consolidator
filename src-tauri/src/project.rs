@@ -99,7 +99,8 @@ pub struct ProjectData {
 /// v7: the stability `.xlsx` annexes are part of the ingestion.
 /// v8: PMA cards from `.docx` documents.
 /// v9: the stability table carries the inclinometer columns.
-const CACHE_VERSION: u32 = 9;
+/// v10: the extraction and grouping changes merged from the remote on top of the v9 stability cache.
+const CACHE_VERSION: u32 = 10;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct Cache {
@@ -375,14 +376,22 @@ fn migrate_stability(selection: &mut Selection) {
     {
         *key = migrate_key(key);
     }
-    selection.table_rows = std::mem::take(&mut selection.table_rows)
-        .into_iter()
-        .map(|(key, rows)| (migrate_key(&key), rows))
-        .collect();
-    selection.group_rows = std::mem::take(&mut selection.group_rows)
-        .into_iter()
-        .map(|(key, rows)| (migrate_key(&key), rows))
-        .collect();
+    let mut table_rows: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (key, rows) in std::mem::take(&mut selection.table_rows) {
+        table_rows
+            .entry(migrate_key(&key))
+            .or_default()
+            .extend(rows);
+    }
+    selection.table_rows = table_rows;
+    let mut group_rows: BTreeMap<String, Vec<(String, usize)>> = BTreeMap::new();
+    for (key, rows) in std::mem::take(&mut selection.group_rows) {
+        group_rows.entry(migrate_key(&key)).or_default().extend(
+            rows.into_iter()
+                .map(|(table, row)| (migrate_key(&table), row)),
+        );
+    }
+    selection.group_rows = group_rows;
 }
 
 fn read_selection(dir: &Path) -> Selection {
@@ -1442,26 +1451,35 @@ mod tests {
             "{}\u{1f}{suffix}",
             signature_key(&header_signature(&old_header, true))
         );
+        let old_table = format!("stability.xlsx\u{1f}1\u{1f}{old_group}");
         let saved = Selection {
             groups: vec![old_group.clone()],
-            tables: vec![format!("stability.xlsx\u{1f}1\u{1f}{old_group}")],
-            table_rows: BTreeMap::from([(old_group, vec![2, 3])]),
-            group_rows: BTreeMap::new(),
+            tables: vec![old_table.clone()],
+            table_rows: BTreeMap::from([(old_group.clone(), vec![2, 3])]),
+            group_rows: BTreeMap::from([(old_group, vec![(old_table.clone(), 2), (old_table, 3)])]),
         };
         fs::write(selection_path(&dir), serde_json::to_string(&saved).unwrap()).unwrap();
 
         let read = read_selection(&dir);
         let current_group = format!("{current_header}\u{1f}{suffix}");
+        let current_table = format!("stability.xlsx\u{1f}1\u{1f}{current_group}");
         assert_eq!(read.groups, vec![current_group.clone()]);
-        assert_eq!(
-            read.tables,
-            vec![format!("stability.xlsx\u{1f}1\u{1f}{current_group}")]
-        );
+        assert_eq!(read.tables, vec![current_table.clone()]);
         assert_eq!(read.table_rows.get(&current_group), Some(&vec![2, 3]));
+        assert_eq!(
+            read.group_rows.get(&current_group),
+            Some(&vec![(current_table.clone(), 2), (current_table, 3)]),
+            "the rows of a consolidated table keep their table key"
+        );
 
         // A selection saved with the current header is left alone.
         fs::write(selection_path(&dir), serde_json::to_string(&read).unwrap()).unwrap();
-        assert_eq!(read_selection(&dir).groups, vec![current_group]);
+        let again = read_selection(&dir);
+        assert_eq!(again.groups, vec![current_group.clone()]);
+        assert_eq!(
+            again.group_rows.get(&current_group),
+            Some(&read.group_rows[&current_group])
+        );
 
         let _ = fs::remove_dir_all(&dir);
     }
