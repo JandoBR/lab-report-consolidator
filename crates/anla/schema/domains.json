@@ -1,0 +1,5170 @@
+{
+ "Dom_PeriodMuest": [
+  {
+   "code": "7001",
+   "description": "Caracterización ambiental"
+  },
+  {
+   "code": "7002",
+   "description": "Periódico PMA"
+  },
+  {
+   "code": "7003",
+   "description": "Ocasional"
+  }
+ ],
+ "Dom_FC_MonitSub": [
+  {
+   "code": "90200",
+   "description": "PuntoHidrogeologico"
+  },
+  {
+   "code": "90100",
+   "description": "CaptacionAguaSubter"
+  },
+  {
+   "code": "90300",
+   "description": "Inyeccion"
+  }
+ ],
+ "Dom_Tipo_Muest": [
+  {
+   "code": "110501",
+   "description": "Puntual"
+  },
+  {
+   "code": "110502",
+   "description": "Compuesto"
+  },
+  {
+   "code": "110503",
+   "description": "Integrado"
+  }
+ ],
+ "Dom_Met_Niveles": [
+  {
+   "code": "110111",
+   "description": "Cinta métrica con Sonda eléctrica"
+  },
+  {
+   "code": "110112",
+   "description": "Transductor de presión"
+  }
+ ],
+ "Dom_Parametro": [
+  {
+   "code": "1001",
+   "description": "Acidez Total en mg/L CaCO3"
+  },
+  {
+   "code": "1002",
+   "description": "Alcalinidad Total en mg/L CaCO3"
+  },
+  {
+   "code": "1003",
+   "description": "Aluminio en mg/L"
+  },
+  {
+   "code": "1004",
+   "description": "Arsénico en mg/L"
+  },
+  {
+   "code": "1005",
+   "description": "Bario en mg/L"
+  },
+  {
+   "code": "1006",
+   "description": "Berilio en mg/L"
+  },
+  {
+   "code": "1007",
+   "description": "Bicarbonato en mg/L"
+  },
+  {
+   "code": "1008",
+   "description": "Boro en mg/L"
+  },
+  {
+   "code": "1009",
+   "description": "BTEX de los compuestos orgánicos volátiles en µg/l"
+  },
+  {
+   "code": "1010",
+   "description": "Cadmio en mg/L"
+  },
+  {
+   "code": "1011",
+   "description": "Calcio en mg/L"
+  },
+  {
+   "code": "1012",
+   "description": "Carbonato en mg/L"
+  },
+  {
+   "code": "1013",
+   "description": "Carbono Orgánico en mg/L"
+  },
+  {
+   "code": "1014",
+   "description": "Carbono Orgánico Total en mg/L"
+  },
+  {
+   "code": "1015",
+   "description": "Cianuro en mg/L"
+  },
+  {
+   "code": "1016",
+   "description": "Clorofila-A en µg/L"
+  },
+  {
+   "code": "1017",
+   "description": "Clorofila-B en µg/L"
+  },
+  {
+   "code": "1018",
+   "description": "Cloruros en mg/L"
+  },
+  {
+   "code": "1019",
+   "description": "Cobalto en mg/L"
+  },
+  {
+   "code": "1020",
+   "description": "Cobre en mg/L"
+  },
+  {
+   "code": "1021",
+   "description": "Coliformes Fecales en NMP/100ml"
+  },
+  {
+   "code": "1022",
+   "description": "Coliformes Totales en NMP/100ml"
+  },
+  {
+   "code": "1023",
+   "description": "Color de la descarga en UPC"
+  },
+  {
+   "code": "1024",
+   "description": "Compuestos Orgánicos Halogenados Adsorbibles en mg/L"
+  },
+  {
+   "code": "1025",
+   "description": "Conductividad en µS/cm"
+  },
+  {
+   "code": "1026",
+   "description": "Cromo en mg/L"
+  },
+  {
+   "code": "1027",
+   "description": "Cromo Hexavalente en mg/L"
+  },
+  {
+   "code": "1028",
+   "description": "Demanda Bioquimica de Oxígeno en mg/L"
+  },
+  {
+   "code": "1029",
+   "description": "Demanda Química de Oxígeno en mg/L"
+  },
+  {
+   "code": "1030",
+   "description": "Dureza Cálcica de la descarga en mg/L"
+  },
+  {
+   "code": "1031",
+   "description": "Dureza Total de la descarga en mg/L"
+  },
+  {
+   "code": "1032",
+   "description": "E. Coli en NMP/100ml"
+  },
+  {
+   "code": "1033",
+   "description": "Estaño en mg/L"
+  },
+  {
+   "code": "1034",
+   "description": "Fenoles en mg/L"
+  },
+  {
+   "code": "1035",
+   "description": "Fosfato en mg/L"
+  },
+  {
+   "code": "1036",
+   "description": "Fósforo Inorganico en mg/L"
+  },
+  {
+   "code": "1037",
+   "description": "Fósforo Organico en mg/L"
+  },
+  {
+   "code": "1038",
+   "description": "Fósforo Total en mg/L"
+  },
+  {
+   "code": "1039",
+   "description": "Grasas y Aceites en mg/L"
+  },
+  {
+   "code": "1040",
+   "description": "Hidrocarburos Aromáticos Polinucleares en mg/L"
+  },
+  {
+   "code": "1041",
+   "description": "Hidrocarburos Totales en mg/L"
+  },
+  {
+   "code": "1042",
+   "description": "Hidrocarburos Totales Petrogénicos en mg/L"
+  },
+  {
+   "code": "1043",
+   "description": "Hierro en mg/L"
+  },
+  {
+   "code": "1044",
+   "description": "Litio en mg/L"
+  },
+  {
+   "code": "1045",
+   "description": "Magnesio en mg/L"
+  },
+  {
+   "code": "1046",
+   "description": "Manganeso en mg/L"
+  },
+  {
+   "code": "1047",
+   "description": "Mercurio en mg/L"
+  },
+  {
+   "code": "1048",
+   "description": "Molibdeno en mg/L"
+  },
+  {
+   "code": "1049",
+   "description": "Níquel en mg/L"
+  },
+  {
+   "code": "1050",
+   "description": "Nitratos en mg/L"
+  },
+  {
+   "code": "1051",
+   "description": "Nitritos en mg/L"
+  },
+  {
+   "code": "1052",
+   "description": "Nitrogeno Amoniacal en mg/L"
+  },
+  {
+   "code": "1053",
+   "description": "Nitrógeno Amoniacal en mg/L"
+  },
+  {
+   "code": "1054",
+   "description": "Nitrógeno Inorganico en mg/L"
+  },
+  {
+   "code": "1055",
+   "description": "Nitrógeno Organico en mg/L"
+  },
+  {
+   "code": "1056",
+   "description": "Nitrógeno Total (nit. orgánico, nit. amoniacal, nitritos y nitratos) en mg/L"
+  },
+  {
+   "code": "1057",
+   "description": "Nitrógeno Total Kjeldahl en mg/L"
+  },
+  {
+   "code": "1058",
+   "description": "Ortofosfatos en mg/L"
+  },
+  {
+   "code": "1059",
+   "description": "Oxígeno Disuelto en mg/L"
+  },
+  {
+   "code": "1060",
+   "description": "Plata en mg/L"
+  },
+  {
+   "code": "1061",
+   "description": "Plomo en mg/L"
+  },
+  {
+   "code": "1062",
+   "description": "Porcentaje de Sodio Intercambiable"
+  },
+  {
+   "code": "1063",
+   "description": "Potasio en mg/L"
+  },
+  {
+   "code": "1064",
+   "description": "Potencial Redox en mV"
+  },
+  {
+   "code": "1065",
+   "description": "Salinidad en mg/L"
+  },
+  {
+   "code": "1066",
+   "description": "Selenio en mg/L"
+  },
+  {
+   "code": "1067",
+   "description": "Sodio en mg/L"
+  },
+  {
+   "code": "1068",
+   "description": "Sólidos Disueltos en mg/L"
+  },
+  {
+   "code": "1069",
+   "description": "Sólidos sedimentables en mg/L"
+  },
+  {
+   "code": "1070",
+   "description": "Sólidos suspendidos totales en mg/L"
+  },
+  {
+   "code": "1071",
+   "description": "Sólidos Totales en mg/L"
+  },
+  {
+   "code": "1072",
+   "description": "Sulfatos en mg/L"
+  },
+  {
+   "code": "1073",
+   "description": "Sustancias activas al azul de metileno en mg/L"
+  },
+  {
+   "code": "1074",
+   "description": "Temperatura en °C"
+  },
+  {
+   "code": "1075",
+   "description": "Tensoactivos en mg/L"
+  },
+  {
+   "code": "1076",
+   "description": "Turbidez en NTU"
+  },
+  {
+   "code": "1077",
+   "description": "Valor de pH"
+  },
+  {
+   "code": "1078",
+   "description": "Valor del índice de Relación de Absorción de Sodio"
+  },
+  {
+   "code": "1079",
+   "description": "Vanadio en mg/L"
+  },
+  {
+   "code": "1080",
+   "description": "Zinc en mg/L"
+  },
+  {
+   "code": "1081",
+   "description": "Otro"
+  }
+ ],
+ "Dom_CAR": [
+  {
+   "code": "1001",
+   "description": "AMVA"
+  },
+  {
+   "code": "1002",
+   "description": "CAM"
+  },
+  {
+   "code": "1003",
+   "description": "CAR"
+  },
+  {
+   "code": "1004",
+   "description": "CARDER"
+  },
+  {
+   "code": "1005",
+   "description": "CARDIQUE"
+  },
+  {
+   "code": "1006",
+   "description": "CARSUCRE"
+  },
+  {
+   "code": "1007",
+   "description": "CAS"
+  },
+  {
+   "code": "1008",
+   "description": "CDA"
+  },
+  {
+   "code": "1009",
+   "description": "CDMB"
+  },
+  {
+   "code": "1010",
+   "description": "CODECHOCO"
+  },
+  {
+   "code": "1011",
+   "description": "CORALINA"
+  },
+  {
+   "code": "1012",
+   "description": "CORANTIOQUIA"
+  },
+  {
+   "code": "1013",
+   "description": "CORMACARENA"
+  },
+  {
+   "code": "1014",
+   "description": "CORNARE"
+  },
+  {
+   "code": "1015",
+   "description": "CORPAMAG"
+  },
+  {
+   "code": "1016",
+   "description": "CORPOAMAZONIA"
+  },
+  {
+   "code": "1017",
+   "description": "CORPOBOYACA"
+  },
+  {
+   "code": "1018",
+   "description": "CORPOCALDAS"
+  },
+  {
+   "code": "1019",
+   "description": "CORPOCESAR"
+  },
+  {
+   "code": "1020",
+   "description": "CORPOCHIVOR"
+  },
+  {
+   "code": "1021",
+   "description": "CORPOGUAJIRA"
+  },
+  {
+   "code": "1022",
+   "description": "CORPOGUAVIO"
+  },
+  {
+   "code": "1023",
+   "description": "CORPOMOJANA"
+  },
+  {
+   "code": "1024",
+   "description": "CORPONARIÑO"
+  },
+  {
+   "code": "1025",
+   "description": "CORPONOR"
+  },
+  {
+   "code": "1026",
+   "description": "CORPORINOQUIA"
+  },
+  {
+   "code": "1027",
+   "description": "CORPOURABA"
+  },
+  {
+   "code": "1028",
+   "description": "CORTOLIMA"
+  },
+  {
+   "code": "1029",
+   "description": "CRA"
+  },
+  {
+   "code": "1030",
+   "description": "CRC"
+  },
+  {
+   "code": "1031",
+   "description": "CRQ"
+  },
+  {
+   "code": "1032",
+   "description": "CSB"
+  },
+  {
+   "code": "1033",
+   "description": "CVC"
+  },
+  {
+   "code": "1034",
+   "description": "CVS"
+  },
+  {
+   "code": "1035",
+   "description": "DADMA"
+  },
+  {
+   "code": "1036",
+   "description": "DAGMA"
+  },
+  {
+   "code": "1037",
+   "description": "DAMAB"
+  },
+  {
+   "code": "1038",
+   "description": "EPA"
+  },
+  {
+   "code": "1039",
+   "description": "SDA"
+  },
+  {
+   "code": "1040",
+   "description": "MADS"
+  },
+  {
+   "code": "1041",
+   "description": "SPNN"
+  }
+ ],
+ "Dom_Departamento": [
+  {
+   "code": "91",
+   "description": "Amazonas"
+  },
+  {
+   "code": "05",
+   "description": "Antioquia"
+  },
+  {
+   "code": "81",
+   "description": "Arauca"
+  },
+  {
+   "code": "88",
+   "description": "Archipiélago de San Andrés, Providencia y Santa Catalina"
+  },
+  {
+   "code": "08",
+   "description": "Atlántico"
+  },
+  {
+   "code": "11",
+   "description": "Bogotá, D.C."
+  },
+  {
+   "code": "13",
+   "description": "Bolívar"
+  },
+  {
+   "code": "15",
+   "description": "Boyacá"
+  },
+  {
+   "code": "17",
+   "description": "Caldas"
+  },
+  {
+   "code": "18",
+   "description": "Caquetá"
+  },
+  {
+   "code": "85",
+   "description": "Casanare"
+  },
+  {
+   "code": "19",
+   "description": "Cauca"
+  },
+  {
+   "code": "20",
+   "description": "Cesar"
+  },
+  {
+   "code": "27",
+   "description": "Chocó"
+  },
+  {
+   "code": "23",
+   "description": "Córdoba"
+  },
+  {
+   "code": "25",
+   "description": "Cundinamarca"
+  },
+  {
+   "code": "94",
+   "description": "Guainía"
+  },
+  {
+   "code": "95",
+   "description": "Guaviare"
+  },
+  {
+   "code": "41",
+   "description": "Huila"
+  },
+  {
+   "code": "44",
+   "description": "La Guajira"
+  },
+  {
+   "code": "47",
+   "description": "Magdalena"
+  },
+  {
+   "code": "50",
+   "description": "Meta"
+  },
+  {
+   "code": "52",
+   "description": "Nariño"
+  },
+  {
+   "code": "54",
+   "description": "Norte de Santander"
+  },
+  {
+   "code": "86",
+   "description": "Putumayo"
+  },
+  {
+   "code": "63",
+   "description": "Quindio"
+  },
+  {
+   "code": "66",
+   "description": "Risaralda"
+  },
+  {
+   "code": "68",
+   "description": "Santander"
+  },
+  {
+   "code": "70",
+   "description": "Sucre"
+  },
+  {
+   "code": "73",
+   "description": "Tolima"
+  },
+  {
+   "code": "76",
+   "description": "Valle del Cauca"
+  },
+  {
+   "code": "97",
+   "description": "Vaupés"
+  },
+  {
+   "code": "99",
+   "description": "Vichada"
+  }
+ ],
+ "Dom_Municipio": [
+  {
+   "code": "05002",
+   "description": "ABEJORRAL"
+  },
+  {
+   "code": "54003",
+   "description": "ÁBREGO"
+  },
+  {
+   "code": "05004",
+   "description": "ABRIAQUÍ"
+  },
+  {
+   "code": "50006",
+   "description": "ACACÍAS"
+  },
+  {
+   "code": "27006",
+   "description": "ACANDÍ"
+  },
+  {
+   "code": "41006",
+   "description": "ACEVEDO"
+  },
+  {
+   "code": "13006",
+   "description": "ACHÍ"
+  },
+  {
+   "code": "41013",
+   "description": "AGRADO"
+  },
+  {
+   "code": "25001",
+   "description": "AGUA DE DIOS"
+  },
+  {
+   "code": "20011",
+   "description": "AGUACHICA"
+  },
+  {
+   "code": "68013",
+   "description": "AGUADA"
+  },
+  {
+   "code": "17013",
+   "description": "AGUADAS"
+  },
+  {
+   "code": "85010",
+   "description": "AGUAZUL"
+  },
+  {
+   "code": "20013",
+   "description": "AGUSTÍN CODAZZI"
+  },
+  {
+   "code": "41016",
+   "description": "AIPE"
+  },
+  {
+   "code": "25019",
+   "description": "ALBÁN (Cundinamarca)"
+  },
+  {
+   "code": "52019",
+   "description": "ALBÁN (Nariño)"
+  },
+  {
+   "code": "18029",
+   "description": "ALBANIA (Caquetá)"
+  },
+  {
+   "code": "44035",
+   "description": "ALBANIA (La Guajira)"
+  },
+  {
+   "code": "68020",
+   "description": "ALBANIA (Santander)"
+  },
+  {
+   "code": "76020",
+   "description": "ALCALÁ"
+  },
+  {
+   "code": "52022",
+   "description": "ALDANA"
+  },
+  {
+   "code": "05021",
+   "description": "ALEJANDRÍA"
+  },
+  {
+   "code": "47030",
+   "description": "ALGARROBO"
+  },
+  {
+   "code": "41020",
+   "description": "ALGECIRAS"
+  },
+  {
+   "code": "19022",
+   "description": "ALMAGUER"
+  },
+  {
+   "code": "15022",
+   "description": "ALMEIDA"
+  },
+  {
+   "code": "73024",
+   "description": "ALPUJARRA"
+  },
+  {
+   "code": "41026",
+   "description": "ALTAMIRA"
+  },
+  {
+   "code": "27025",
+   "description": "ALTO BAUDÓ"
+  },
+  {
+   "code": "13030",
+   "description": "ALTOS DEL ROSARIO"
+  },
+  {
+   "code": "73026",
+   "description": "ALVARADO"
+  },
+  {
+   "code": "05030",
+   "description": "AMAGÁ"
+  },
+  {
+   "code": "05031",
+   "description": "AMALFI"
+  },
+  {
+   "code": "73030",
+   "description": "AMBALEMA"
+  },
+  {
+   "code": "25035",
+   "description": "ANAPOIMA"
+  },
+  {
+   "code": "52036",
+   "description": "ANCUYÁ"
+  },
+  {
+   "code": "76036",
+   "description": "ANDALUCÍA"
+  },
+  {
+   "code": "05034",
+   "description": "ANDES"
+  },
+  {
+   "code": "05036",
+   "description": "ANGELÓPOLIS"
+  },
+  {
+   "code": "05038",
+   "description": "ANGOSTURA"
+  },
+  {
+   "code": "25040",
+   "description": "ANOLAIMA"
+  },
+  {
+   "code": "05040",
+   "description": "ANORÍ"
+  },
+  {
+   "code": "17042",
+   "description": "ANSERMA"
+  },
+  {
+   "code": "76041",
+   "description": "ANSERMANUEVO"
+  },
+  {
+   "code": "05044",
+   "description": "ANZÁ"
+  },
+  {
+   "code": "73043",
+   "description": "ANZOÁTEGUI"
+  },
+  {
+   "code": "05045",
+   "description": "APARTADÓ"
+  },
+  {
+   "code": "66045",
+   "description": "APÍA"
+  },
+  {
+   "code": "25599",
+   "description": "APULO"
+  },
+  {
+   "code": "15047",
+   "description": "AQUITANIA"
+  },
+  {
+   "code": "47053",
+   "description": "ARACATACA"
+  },
+  {
+   "code": "17050",
+   "description": "ARANZAZU"
+  },
+  {
+   "code": "68051",
+   "description": "ARATOCA"
+  },
+  {
+   "code": "81001",
+   "description": "ARAUCA"
+  },
+  {
+   "code": "81065",
+   "description": "ARAUQUITA"
+  },
+  {
+   "code": "25053",
+   "description": "ARBELÁEZ"
+  },
+  {
+   "code": "52051",
+   "description": "ARBOLEDA"
+  },
+  {
+   "code": "54051",
+   "description": "ARBOLEDAS"
+  },
+  {
+   "code": "05051",
+   "description": "ARBOLETES"
+  },
+  {
+   "code": "15051",
+   "description": "ARCABUCO"
+  },
+  {
+   "code": "13042",
+   "description": "ARENAL"
+  },
+  {
+   "code": "05055",
+   "description": "ARGELIA (Antioquia)"
+  },
+  {
+   "code": "19050",
+   "description": "ARGELIA (Cauca)"
+  },
+  {
+   "code": "76054",
+   "description": "ARGELIA (Valle del Cauca)"
+  },
+  {
+   "code": "47058",
+   "description": "ARIGUANÍ"
+  },
+  {
+   "code": "13052",
+   "description": "ARJONA"
+  },
+  {
+   "code": "05059",
+   "description": "ARMENIA (Antioquia)"
+  },
+  {
+   "code": "63001",
+   "description": "ARMENIA (Quindio)"
+  },
+  {
+   "code": "73055",
+   "description": "ARMERO GUAYABAL"
+  },
+  {
+   "code": "13062",
+   "description": "ARROYOHONDO"
+  },
+  {
+   "code": "20032",
+   "description": "ASTREA"
+  },
+  {
+   "code": "73067",
+   "description": "ATACO"
+  },
+  {
+   "code": "27050",
+   "description": "ATRATO"
+  },
+  {
+   "code": "23068",
+   "description": "AYAPEL"
+  },
+  {
+   "code": "27073",
+   "description": "BAGADÓ"
+  },
+  {
+   "code": "27075",
+   "description": "BAHÍA SOLANO"
+  },
+  {
+   "code": "27077",
+   "description": "BAJO BAUDÓ"
+  },
+  {
+   "code": "19075",
+   "description": "BALBOA (Cauca)"
+  },
+  {
+   "code": "66075",
+   "description": "BALBOA (Risaralda)"
+  },
+  {
+   "code": "08078",
+   "description": "BARANOA"
+  },
+  {
+   "code": "41078",
+   "description": "BARAYA"
+  },
+  {
+   "code": "52079",
+   "description": "BARBACOAS"
+  },
+  {
+   "code": "05079",
+   "description": "BARBOSA (Antioquia)"
+  },
+  {
+   "code": "68077",
+   "description": "BARBOSA (Santander)"
+  },
+  {
+   "code": "68079",
+   "description": "BARICHARA"
+  },
+  {
+   "code": "50110",
+   "description": "BARRANCA DE UPÍA"
+  },
+  {
+   "code": "68081",
+   "description": "BARRANCABERMEJA"
+  },
+  {
+   "code": "44078",
+   "description": "BARRANCAS"
+  },
+  {
+   "code": "13074",
+   "description": "BARRANCO DE LOBA"
+  },
+  {
+   "code": "94343",
+   "description": "BARRANCO MINAS"
+  },
+  {
+   "code": "08001",
+   "description": "BARRANQUILLA"
+  },
+  {
+   "code": "20045",
+   "description": "BECERRIL"
+  },
+  {
+   "code": "17088",
+   "description": "BELALCÁZAR"
+  },
+  {
+   "code": "15087",
+   "description": "BELÉN (Boyacá)"
+  },
+  {
+   "code": "52083",
+   "description": "BELÉN (Nariño)"
+  },
+  {
+   "code": "18094",
+   "description": "BELÉN DE LOS ANDAQUÍES"
+  },
+  {
+   "code": "66088",
+   "description": "BELÉN DE UMBRÍA"
+  },
+  {
+   "code": "05088",
+   "description": "BELLO"
+  },
+  {
+   "code": "05086",
+   "description": "BELMIRA"
+  },
+  {
+   "code": "25086",
+   "description": "BELTRÁN"
+  },
+  {
+   "code": "15090",
+   "description": "BERBEO"
+  },
+  {
+   "code": "05091",
+   "description": "BETANIA"
+  },
+  {
+   "code": "15092",
+   "description": "BETÉITIVA"
+  },
+  {
+   "code": "05093",
+   "description": "BETULIA (Antioquia)"
+  },
+  {
+   "code": "68092",
+   "description": "BETULIA (Santander)"
+  },
+  {
+   "code": "25095",
+   "description": "BITUIMA"
+  },
+  {
+   "code": "15097",
+   "description": "BOAVITA"
+  },
+  {
+   "code": "54099",
+   "description": "BOCHALEMA"
+  },
+  {
+   "code": "11001",
+   "description": "BOGOTÁ, D.C."
+  },
+  {
+   "code": "25099",
+   "description": "BOJACÁ"
+  },
+  {
+   "code": "27099",
+   "description": "BOJAYÁ"
+  },
+  {
+   "code": "19100",
+   "description": "BOLÍVAR (Cauca)"
+  },
+  {
+   "code": "68101",
+   "description": "BOLÍVAR (Santander)"
+  },
+  {
+   "code": "76100",
+   "description": "BOLÍVAR (Valle del Cauca)"
+  },
+  {
+   "code": "20060",
+   "description": "BOSCONIA"
+  },
+  {
+   "code": "15104",
+   "description": "BOYACÁ"
+  },
+  {
+   "code": "05107",
+   "description": "BRICEÑO (Antioquia)"
+  },
+  {
+   "code": "15106",
+   "description": "BRICEÑO (Boyacá)"
+  },
+  {
+   "code": "68001",
+   "description": "BUCARAMANGA"
+  },
+  {
+   "code": "54109",
+   "description": "BUCARASICA"
+  },
+  {
+   "code": "76109",
+   "description": "BUENAVENTURA"
+  },
+  {
+   "code": "15109",
+   "description": "BUENAVISTA (Boyacá)"
+  },
+  {
+   "code": "23079",
+   "description": "BUENAVISTA (Córdoba)"
+  },
+  {
+   "code": "63111",
+   "description": "BUENAVISTA (Quindio)"
+  },
+  {
+   "code": "70110",
+   "description": "BUENAVISTA (Sucre)"
+  },
+  {
+   "code": "19110",
+   "description": "BUENOS AIRES"
+  },
+  {
+   "code": "52110",
+   "description": "BUESACO"
+  },
+  {
+   "code": "76113",
+   "description": "BUGALAGRANDE"
+  },
+  {
+   "code": "05113",
+   "description": "BURITICÁ"
+  },
+  {
+   "code": "15114",
+   "description": "BUSBANZÁ"
+  },
+  {
+   "code": "25120",
+   "description": "CABRERA (Cundinamarca)"
+  },
+  {
+   "code": "68121",
+   "description": "CABRERA (Santander)"
+  },
+  {
+   "code": "50124",
+   "description": "CABUYARO"
+  },
+  {
+   "code": "94886",
+   "description": "CACAHUAL"
+  },
+  {
+   "code": "05120",
+   "description": "CÁCERES"
+  },
+  {
+   "code": "25123",
+   "description": "CACHIPAY"
+  },
+  {
+   "code": "54128",
+   "description": "CÁCHIRA"
+  },
+  {
+   "code": "54125",
+   "description": "CÁCOTA"
+  },
+  {
+   "code": "05125",
+   "description": "CAICEDO"
+  },
+  {
+   "code": "76122",
+   "description": "CAICEDONIA"
+  },
+  {
+   "code": "70124",
+   "description": "CAIMITO"
+  },
+  {
+   "code": "73124",
+   "description": "CAJAMARCA"
+  },
+  {
+   "code": "19130",
+   "description": "CAJIBÍO"
+  },
+  {
+   "code": "25126",
+   "description": "CAJICÁ"
+  },
+  {
+   "code": "13140",
+   "description": "CALAMAR (Bolívar)"
+  },
+  {
+   "code": "95015",
+   "description": "CALAMAR (Guaviare)"
+  },
+  {
+   "code": "63130",
+   "description": "CALARCÁ"
+  },
+  {
+   "code": "05129",
+   "description": "CALDAS (Antioquia)"
+  },
+  {
+   "code": "15131",
+   "description": "CALDAS (Boyacá)"
+  },
+  {
+   "code": "19137",
+   "description": "CALDONO"
+  },
+  {
+   "code": "76001",
+   "description": "CALI"
+  },
+  {
+   "code": "68132",
+   "description": "CALIFORNIA"
+  },
+  {
+   "code": "76126",
+   "description": "CALIMA"
+  },
+  {
+   "code": "19142",
+   "description": "CALOTO"
+  },
+  {
+   "code": "05134",
+   "description": "CAMPAMENTO"
+  },
+  {
+   "code": "08137",
+   "description": "CAMPO DE LA CRUZ"
+  },
+  {
+   "code": "41132",
+   "description": "CAMPOALEGRE"
+  },
+  {
+   "code": "15135",
+   "description": "CAMPOHERMOSO"
+  },
+  {
+   "code": "23090",
+   "description": "CANALETE"
+  },
+  {
+   "code": "05138",
+   "description": "CAÑASGORDAS"
+  },
+  {
+   "code": "08141",
+   "description": "CANDELARIA (Atlántico)"
+  },
+  {
+   "code": "76130",
+   "description": "CANDELARIA (Valle del Cauca)"
+  },
+  {
+   "code": "13160",
+   "description": "CANTAGALLO"
+  },
+  {
+   "code": "25148",
+   "description": "CAPARRAPÍ"
+  },
+  {
+   "code": "68147",
+   "description": "CAPITANEJO"
+  },
+  {
+   "code": "25151",
+   "description": "CÁQUEZA"
+  },
+  {
+   "code": "05142",
+   "description": "CARACOLÍ"
+  },
+  {
+   "code": "05145",
+   "description": "CARAMANTA"
+  },
+  {
+   "code": "68152",
+   "description": "CARCASÍ"
+  },
+  {
+   "code": "05147",
+   "description": "CAREPA"
+  },
+  {
+   "code": "73148",
+   "description": "CARMEN DE APICALÁ"
+  },
+  {
+   "code": "25154",
+   "description": "CARMEN DE CARUPA"
+  },
+  {
+   "code": "27150",
+   "description": "CARMEN DEL DARIÉN"
+  },
+  {
+   "code": "05150",
+   "description": "CAROLINA"
+  },
+  {
+   "code": "13001",
+   "description": "CARTAGENA DE INDIAS"
+  },
+  {
+   "code": "18150",
+   "description": "CARTAGENA DEL CHAIRÁ"
+  },
+  {
+   "code": "76147",
+   "description": "CARTAGO"
+  },
+  {
+   "code": "97161",
+   "description": "CARURÚ"
+  },
+  {
+   "code": "73152",
+   "description": "CASABIANCA"
+  },
+  {
+   "code": "50150",
+   "description": "CASTILLA LA NUEVA"
+  },
+  {
+   "code": "05154",
+   "description": "CAUCASIA"
+  },
+  {
+   "code": "68160",
+   "description": "CEPITÁ"
+  },
+  {
+   "code": "23162",
+   "description": "CERETÉ"
+  },
+  {
+   "code": "15162",
+   "description": "CERINZA"
+  },
+  {
+   "code": "68162",
+   "description": "CERRITO"
+  },
+  {
+   "code": "47161",
+   "description": "CERRO DE SAN ANTONIO"
+  },
+  {
+   "code": "27160",
+   "description": "CÉRTEGUI"
+  },
+  {
+   "code": "52240",
+   "description": "CHACHAGÜÍ"
+  },
+  {
+   "code": "25168",
+   "description": "CHAGUANÍ"
+  },
+  {
+   "code": "70230",
+   "description": "CHALÁN"
+  },
+  {
+   "code": "85015",
+   "description": "CHÁMEZA"
+  },
+  {
+   "code": "73168",
+   "description": "CHAPARRAL"
+  },
+  {
+   "code": "68167",
+   "description": "CHARALÁ"
+  },
+  {
+   "code": "68169",
+   "description": "CHARTA"
+  },
+  {
+   "code": "25175",
+   "description": "CHÍA"
+  },
+  {
+   "code": "05172",
+   "description": "CHIGORODÓ"
+  },
+  {
+   "code": "68176",
+   "description": "CHIMA"
+  },
+  {
+   "code": "23168",
+   "description": "CHIMÁ"
+  },
+  {
+   "code": "20175",
+   "description": "CHIMICHAGUA"
+  },
+  {
+   "code": "54172",
+   "description": "CHINÁCOTA"
+  },
+  {
+   "code": "15172",
+   "description": "CHINAVITA"
+  },
+  {
+   "code": "17174",
+   "description": "CHINCHINÁ"
+  },
+  {
+   "code": "23182",
+   "description": "CHINÚ"
+  },
+  {
+   "code": "25178",
+   "description": "CHIPAQUE"
+  },
+  {
+   "code": "68179",
+   "description": "CHIPATÁ"
+  },
+  {
+   "code": "15176",
+   "description": "CHIQUINQUIRÁ"
+  },
+  {
+   "code": "15232",
+   "description": "CHÍQUIZA"
+  },
+  {
+   "code": "20178",
+   "description": "CHIRIGUANÁ"
+  },
+  {
+   "code": "15180",
+   "description": "CHISCAS"
+  },
+  {
+   "code": "15183",
+   "description": "CHITA"
+  },
+  {
+   "code": "54174",
+   "description": "CHITAGÁ"
+  },
+  {
+   "code": "15185",
+   "description": "CHITARAQUE"
+  },
+  {
+   "code": "15187",
+   "description": "CHIVATÁ"
+  },
+  {
+   "code": "47170",
+   "description": "CHIVOLO"
+  },
+  {
+   "code": "15236",
+   "description": "CHIVOR"
+  },
+  {
+   "code": "25181",
+   "description": "CHOACHÍ"
+  },
+  {
+   "code": "25183",
+   "description": "CHOCONTÁ"
+  },
+  {
+   "code": "13188",
+   "description": "CICUCO"
+  },
+  {
+   "code": "47189",
+   "description": "CIÉNAGA"
+  },
+  {
+   "code": "23189",
+   "description": "CIÉNAGA DE ORO"
+  },
+  {
+   "code": "15189",
+   "description": "CIÉNEGA"
+  },
+  {
+   "code": "68190",
+   "description": "CIMITARRA"
+  },
+  {
+   "code": "63190",
+   "description": "CIRCASIA"
+  },
+  {
+   "code": "05190",
+   "description": "CISNEROS"
+  },
+  {
+   "code": "05101",
+   "description": "CIUDAD BOLÍVAR"
+  },
+  {
+   "code": "13222",
+   "description": "CLEMENCIA"
+  },
+  {
+   "code": "05197",
+   "description": "COCORNÁ"
+  },
+  {
+   "code": "73200",
+   "description": "COELLO"
+  },
+  {
+   "code": "25200",
+   "description": "COGUA"
+  },
+  {
+   "code": "41206",
+   "description": "COLOMBIA"
+  },
+  {
+   "code": "52203",
+   "description": "COLÓN (Nariño)"
+  },
+  {
+   "code": "86219",
+   "description": "COLÓN (Putumayo)"
+  },
+  {
+   "code": "70204",
+   "description": "COLOSÓ"
+  },
+  {
+   "code": "15204",
+   "description": "CÓMBITA"
+  },
+  {
+   "code": "05206",
+   "description": "CONCEPCIÓN (Antioquia)"
+  },
+  {
+   "code": "68207",
+   "description": "CONCEPCIÓN (Santander)"
+  },
+  {
+   "code": "05209",
+   "description": "CONCORDIA (Antioquia)"
+  },
+  {
+   "code": "47205",
+   "description": "CONCORDIA (Magdalena)"
+  },
+  {
+   "code": "27205",
+   "description": "CONDOTO"
+  },
+  {
+   "code": "68209",
+   "description": "CONFINES"
+  },
+  {
+   "code": "52207",
+   "description": "CONSACÁ"
+  },
+  {
+   "code": "52210",
+   "description": "CONTADERO"
+  },
+  {
+   "code": "68211",
+   "description": "CONTRATACIÓN"
+  },
+  {
+   "code": "54206",
+   "description": "CONVENCIÓN"
+  },
+  {
+   "code": "05212",
+   "description": "COPACABANA"
+  },
+  {
+   "code": "15212",
+   "description": "COPER"
+  },
+  {
+   "code": "13212",
+   "description": "CÓRDOBA (Bolívar)"
+  },
+  {
+   "code": "52215",
+   "description": "CÓRDOBA (Nariño)"
+  },
+  {
+   "code": "63212",
+   "description": "CÓRDOBA (Quindio)"
+  },
+  {
+   "code": "19212",
+   "description": "CORINTO"
+  },
+  {
+   "code": "68217",
+   "description": "COROMORO"
+  },
+  {
+   "code": "70215",
+   "description": "COROZAL"
+  },
+  {
+   "code": "15215",
+   "description": "CORRALES"
+  },
+  {
+   "code": "25214",
+   "description": "COTA"
+  },
+  {
+   "code": "23300",
+   "description": "COTORRA"
+  },
+  {
+   "code": "15218",
+   "description": "COVARACHÍA"
+  },
+  {
+   "code": "70221",
+   "description": "COVEÑAS"
+  },
+  {
+   "code": "73217",
+   "description": "COYAIMA"
+  },
+  {
+   "code": "81220",
+   "description": "CRAVO NORTE"
+  },
+  {
+   "code": "52224",
+   "description": "CUASPÚD"
+  },
+  {
+   "code": "15223",
+   "description": "CUBARÁ"
+  },
+  {
+   "code": "50223",
+   "description": "CUBARRAL"
+  },
+  {
+   "code": "15224",
+   "description": "CUCAITA"
+  },
+  {
+   "code": "25224",
+   "description": "CUCUNUBÁ"
+  },
+  {
+   "code": "54001",
+   "description": "CÚCUTA"
+  },
+  {
+   "code": "54223",
+   "description": "CUCUTILLA"
+  },
+  {
+   "code": "15226",
+   "description": "CUÍTIVA"
+  },
+  {
+   "code": "50226",
+   "description": "CUMARAL"
+  },
+  {
+   "code": "99773",
+   "description": "CUMARIBO"
+  },
+  {
+   "code": "52227",
+   "description": "CUMBAL"
+  },
+  {
+   "code": "52233",
+   "description": "CUMBITARA"
+  },
+  {
+   "code": "73226",
+   "description": "CUNDAY"
+  },
+  {
+   "code": "18205",
+   "description": "CURILLO"
+  },
+  {
+   "code": "68229",
+   "description": "CURITÍ"
+  },
+  {
+   "code": "20228",
+   "description": "CURUMANÍ"
+  },
+  {
+   "code": "05234",
+   "description": "DABEIBA"
+  },
+  {
+   "code": "76233",
+   "description": "DAGUA"
+  },
+  {
+   "code": "44090",
+   "description": "DIBULLA"
+  },
+  {
+   "code": "44098",
+   "description": "DISTRACCIÓN"
+  },
+  {
+   "code": "73236",
+   "description": "DOLORES"
+  },
+  {
+   "code": "05237",
+   "description": "DONMATÍAS"
+  },
+  {
+   "code": "66170",
+   "description": "DOSQUEBRADAS"
+  },
+  {
+   "code": "15238",
+   "description": "DUITAMA"
+  },
+  {
+   "code": "54239",
+   "description": "DURANIA"
+  },
+  {
+   "code": "05240",
+   "description": "EBÉJICO"
+  },
+  {
+   "code": "76243",
+   "description": "EL ÁGUILA"
+  },
+  {
+   "code": "05250",
+   "description": "EL BAGRE"
+  },
+  {
+   "code": "47245",
+   "description": "EL BANCO"
+  },
+  {
+   "code": "76246",
+   "description": "EL CAIRO"
+  },
+  {
+   "code": "50245",
+   "description": "EL CALVARIO"
+  },
+  {
+   "code": "27135",
+   "description": "EL CANTÓN DEL SAN PABLO"
+  },
+  {
+   "code": "54245",
+   "description": "EL CARMEN"
+  },
+  {
+   "code": "27245",
+   "description": "EL CARMEN DE ATRATO"
+  },
+  {
+   "code": "13244",
+   "description": "EL CARMEN DE BOLÍVAR"
+  },
+  {
+   "code": "68235",
+   "description": "EL CARMEN DE CHUCURÍ"
+  },
+  {
+   "code": "05148",
+   "description": "EL CARMEN DE VIBORAL"
+  },
+  {
+   "code": "50251",
+   "description": "EL CASTILLO"
+  },
+  {
+   "code": "76248",
+   "description": "EL CERRITO"
+  },
+  {
+   "code": "52250",
+   "description": "EL CHARCO"
+  },
+  {
+   "code": "15244",
+   "description": "EL COCUY"
+  },
+  {
+   "code": "25245",
+   "description": "EL COLEGIO"
+  },
+  {
+   "code": "20238",
+   "description": "EL COPEY"
+  },
+  {
+   "code": "18247",
+   "description": "EL DONCELLO"
+  },
+  {
+   "code": "50270",
+   "description": "EL DORADO"
+  },
+  {
+   "code": "76250",
+   "description": "EL DOVIO"
+  },
+  {
+   "code": "91263",
+   "description": "EL ENCANTO"
+  },
+  {
+   "code": "15248",
+   "description": "EL ESPINO"
+  },
+  {
+   "code": "68245",
+   "description": "EL GUACAMAYO"
+  },
+  {
+   "code": "13248",
+   "description": "EL GUAMO"
+  },
+  {
+   "code": "27250",
+   "description": "EL LITORAL DEL SAN JUAN"
+  },
+  {
+   "code": "44110",
+   "description": "EL MOLINO"
+  },
+  {
+   "code": "20250",
+   "description": "EL PASO"
+  },
+  {
+   "code": "18256",
+   "description": "EL PAUJÍL"
+  },
+  {
+   "code": "52254",
+   "description": "EL PEÑOL"
+  },
+  {
+   "code": "13268",
+   "description": "EL PEÑÓN (Bolívar)"
+  },
+  {
+   "code": "25258",
+   "description": "EL PEÑÓN (Cundinamarca)"
+  },
+  {
+   "code": "68250",
+   "description": "EL PEÑÓN (Santander)"
+  },
+  {
+   "code": "47258",
+   "description": "EL PIÑÓN"
+  },
+  {
+   "code": "68255",
+   "description": "EL PLAYÓN"
+  },
+  {
+   "code": "47268",
+   "description": "EL RETÉN"
+  },
+  {
+   "code": "95025",
+   "description": "EL RETORNO"
+  },
+  {
+   "code": "70233",
+   "description": "EL ROBLE"
+  },
+  {
+   "code": "25260",
+   "description": "EL ROSAL"
+  },
+  {
+   "code": "52256",
+   "description": "EL ROSARIO"
+  },
+  {
+   "code": "05697",
+   "description": "EL SANTUARIO"
+  },
+  {
+   "code": "52258",
+   "description": "EL TABLÓN DE GÓMEZ"
+  },
+  {
+   "code": "19256",
+   "description": "EL TAMBO (Cauca)"
+  },
+  {
+   "code": "52260",
+   "description": "EL TAMBO (Nariño)"
+  },
+  {
+   "code": "54250",
+   "description": "EL TARRA"
+  },
+  {
+   "code": "54261",
+   "description": "EL ZULIA"
+  },
+  {
+   "code": "41244",
+   "description": "ELÍAS"
+  },
+  {
+   "code": "68264",
+   "description": "ENCINO"
+  },
+  {
+   "code": "68266",
+   "description": "ENCISO"
+  },
+  {
+   "code": "05264",
+   "description": "ENTRERRÍOS"
+  },
+  {
+   "code": "05266",
+   "description": "ENVIGADO"
+  },
+  {
+   "code": "73268",
+   "description": "ESPINAL"
+  },
+  {
+   "code": "25269",
+   "description": "FACATATIVÁ"
+  },
+  {
+   "code": "73270",
+   "description": "FALAN"
+  },
+  {
+   "code": "17272",
+   "description": "FILADELFIA"
+  },
+  {
+   "code": "63272",
+   "description": "FILANDIA"
+  },
+  {
+   "code": "15272",
+   "description": "FIRAVITOBA"
+  },
+  {
+   "code": "73275",
+   "description": "FLANDES"
+  },
+  {
+   "code": "18001",
+   "description": "FLORENCIA (Caquetá)"
+  },
+  {
+   "code": "19290",
+   "description": "FLORENCIA (Cauca)"
+  },
+  {
+   "code": "15276",
+   "description": "FLORESTA"
+  },
+  {
+   "code": "68271",
+   "description": "FLORIÁN"
+  },
+  {
+   "code": "76275",
+   "description": "FLORIDA"
+  },
+  {
+   "code": "68276",
+   "description": "FLORIDABLANCA"
+  },
+  {
+   "code": "25279",
+   "description": "FÓMEQUE"
+  },
+  {
+   "code": "44279",
+   "description": "FONSECA"
+  },
+  {
+   "code": "81300",
+   "description": "FORTUL"
+  },
+  {
+   "code": "25281",
+   "description": "FOSCA"
+  },
+  {
+   "code": "52520",
+   "description": "FRANCISCO PIZARRO"
+  },
+  {
+   "code": "05282",
+   "description": "FREDONIA"
+  },
+  {
+   "code": "73283",
+   "description": "FRESNO"
+  },
+  {
+   "code": "05284",
+   "description": "FRONTINO"
+  },
+  {
+   "code": "50287",
+   "description": "FUENTE DE ORO"
+  },
+  {
+   "code": "47288",
+   "description": "FUNDACIÓN"
+  },
+  {
+   "code": "52287",
+   "description": "FUNES"
+  },
+  {
+   "code": "25286",
+   "description": "FUNZA"
+  },
+  {
+   "code": "25288",
+   "description": "FÚQUENE"
+  },
+  {
+   "code": "25290",
+   "description": "FUSAGASUGÁ"
+  },
+  {
+   "code": "25293",
+   "description": "GACHALÁ"
+  },
+  {
+   "code": "25295",
+   "description": "GACHANCIPÁ"
+  },
+  {
+   "code": "15293",
+   "description": "GACHANTIVÁ"
+  },
+  {
+   "code": "25297",
+   "description": "GACHETÁ"
+  },
+  {
+   "code": "68296",
+   "description": "GALÁN"
+  },
+  {
+   "code": "08296",
+   "description": "GALAPA"
+  },
+  {
+   "code": "70235",
+   "description": "GALERAS"
+  },
+  {
+   "code": "25299",
+   "description": "GAMA"
+  },
+  {
+   "code": "20295",
+   "description": "GAMARRA"
+  },
+  {
+   "code": "68298",
+   "description": "GÁMBITA"
+  },
+  {
+   "code": "15296",
+   "description": "GÁMEZA"
+  },
+  {
+   "code": "15299",
+   "description": "GARAGOA"
+  },
+  {
+   "code": "41298",
+   "description": "GARZÓN"
+  },
+  {
+   "code": "63302",
+   "description": "GÉNOVA"
+  },
+  {
+   "code": "41306",
+   "description": "GIGANTE"
+  },
+  {
+   "code": "76306",
+   "description": "GINEBRA"
+  },
+  {
+   "code": "05306",
+   "description": "GIRALDO"
+  },
+  {
+   "code": "25307",
+   "description": "GIRARDOT"
+  },
+  {
+   "code": "05308",
+   "description": "GIRARDOTA"
+  },
+  {
+   "code": "68307",
+   "description": "GIRÓN"
+  },
+  {
+   "code": "05310",
+   "description": "GÓMEZ PLATA"
+  },
+  {
+   "code": "20310",
+   "description": "GONZÁLEZ"
+  },
+  {
+   "code": "54313",
+   "description": "GRAMALOTE"
+  },
+  {
+   "code": "05313",
+   "description": "GRANADA (Antioquia)"
+  },
+  {
+   "code": "25312",
+   "description": "GRANADA (Cundinamarca)"
+  },
+  {
+   "code": "50313",
+   "description": "GRANADA (Meta)"
+  },
+  {
+   "code": "68318",
+   "description": "GUACA"
+  },
+  {
+   "code": "15317",
+   "description": "GUACAMAYAS"
+  },
+  {
+   "code": "76318",
+   "description": "GUACARÍ"
+  },
+  {
+   "code": "19300",
+   "description": "GUACHENÉ"
+  },
+  {
+   "code": "25317",
+   "description": "GUACHETÁ"
+  },
+  {
+   "code": "52317",
+   "description": "GUACHUCAL"
+  },
+  {
+   "code": "76111",
+   "description": "GUADALAJARA DE BUGA"
+  },
+  {
+   "code": "05315",
+   "description": "GUADALUPE (Antioquia)"
+  },
+  {
+   "code": "41319",
+   "description": "GUADALUPE (Huila)"
+  },
+  {
+   "code": "68320",
+   "description": "GUADALUPE (Santander)"
+  },
+  {
+   "code": "25320",
+   "description": "GUADUAS"
+  },
+  {
+   "code": "52320",
+   "description": "GUAITARILLA"
+  },
+  {
+   "code": "52323",
+   "description": "GUALMATÁN"
+  },
+  {
+   "code": "47318",
+   "description": "GUAMAL (Magdalena)"
+  },
+  {
+   "code": "50318",
+   "description": "GUAMAL (Meta)"
+  },
+  {
+   "code": "73319",
+   "description": "GUAMO"
+  },
+  {
+   "code": "19318",
+   "description": "GUAPÍ"
+  },
+  {
+   "code": "68322",
+   "description": "GUAPOTÁ"
+  },
+  {
+   "code": "70265",
+   "description": "GUARANDA"
+  },
+  {
+   "code": "05318",
+   "description": "GUARNE"
+  },
+  {
+   "code": "25322",
+   "description": "GUASCA"
+  },
+  {
+   "code": "05321",
+   "description": "GUATAPÉ"
+  },
+  {
+   "code": "25324",
+   "description": "GUATAQUÍ"
+  },
+  {
+   "code": "25326",
+   "description": "GUATAVITA"
+  },
+  {
+   "code": "15322",
+   "description": "GUATEQUE"
+  },
+  {
+   "code": "66318",
+   "description": "GUÁTICA"
+  },
+  {
+   "code": "68324",
+   "description": "GUAVATÁ"
+  },
+  {
+   "code": "25328",
+   "description": "GUAYABAL DE SÍQUIMA"
+  },
+  {
+   "code": "25335",
+   "description": "GUAYABETAL"
+  },
+  {
+   "code": "15325",
+   "description": "GUAYATÁ"
+  },
+  {
+   "code": "68327",
+   "description": "GÜEPSA"
+  },
+  {
+   "code": "15332",
+   "description": "GÜICÁN"
+  },
+  {
+   "code": "25339",
+   "description": "GUTIÉRREZ"
+  },
+  {
+   "code": "54344",
+   "description": "HACARÍ"
+  },
+  {
+   "code": "13300",
+   "description": "HATILLO DE LOBA"
+  },
+  {
+   "code": "68344",
+   "description": "HATO"
+  },
+  {
+   "code": "85125",
+   "description": "HATO COROZAL"
+  },
+  {
+   "code": "44378",
+   "description": "HATONUEVO"
+  },
+  {
+   "code": "05347",
+   "description": "HELICONIA"
+  },
+  {
+   "code": "54347",
+   "description": "HERRÁN"
+  },
+  {
+   "code": "73347",
+   "description": "HERVEO"
+  },
+  {
+   "code": "05353",
+   "description": "HISPANIA"
+  },
+  {
+   "code": "41349",
+   "description": "HOBO"
+  },
+  {
+   "code": "73349",
+   "description": "HONDA"
+  },
+  {
+   "code": "73001",
+   "description": "IBAGUÉ"
+  },
+  {
+   "code": "73352",
+   "description": "ICONONZO"
+  },
+  {
+   "code": "52352",
+   "description": "ILES"
+  },
+  {
+   "code": "52354",
+   "description": "IMUÉS"
+  },
+  {
+   "code": "94001",
+   "description": "INÍRIDA"
+  },
+  {
+   "code": "19355",
+   "description": "INZÁ"
+  },
+  {
+   "code": "52356",
+   "description": "IPIALES"
+  },
+  {
+   "code": "41357",
+   "description": "ÍQUIRA"
+  },
+  {
+   "code": "41359",
+   "description": "ISNOS"
+  },
+  {
+   "code": "27361",
+   "description": "ISTMINA"
+  },
+  {
+   "code": "05360",
+   "description": "ITAGÜÍ"
+  },
+  {
+   "code": "05361",
+   "description": "ITUANGO"
+  },
+  {
+   "code": "15362",
+   "description": "IZA"
+  },
+  {
+   "code": "19364",
+   "description": "JAMBALÓ"
+  },
+  {
+   "code": "76364",
+   "description": "JAMUNDÍ"
+  },
+  {
+   "code": "05364",
+   "description": "JARDÍN"
+  },
+  {
+   "code": "15367",
+   "description": "JENESANO"
+  },
+  {
+   "code": "05368",
+   "description": "JERICÓ (Antioquia)"
+  },
+  {
+   "code": "15368",
+   "description": "JERICÓ (Boyacá)"
+  },
+  {
+   "code": "25368",
+   "description": "JERUSALÉN"
+  },
+  {
+   "code": "68368",
+   "description": "JESÚS MARÍA"
+  },
+  {
+   "code": "68370",
+   "description": "JORDÁN"
+  },
+  {
+   "code": "08372",
+   "description": "JUAN DE ACOSTA"
+  },
+  {
+   "code": "25372",
+   "description": "JUNÍN"
+  },
+  {
+   "code": "27372",
+   "description": "JURADÓ"
+  },
+  {
+   "code": "23350",
+   "description": "LA APARTADA"
+  },
+  {
+   "code": "41378",
+   "description": "LA ARGENTINA"
+  },
+  {
+   "code": "68377",
+   "description": "LA BELLEZA"
+  },
+  {
+   "code": "25377",
+   "description": "LA CALERA"
+  },
+  {
+   "code": "15380",
+   "description": "LA CAPILLA"
+  },
+  {
+   "code": "05376",
+   "description": "LA CEJA"
+  },
+  {
+   "code": "66383",
+   "description": "LA CELIA"
+  },
+  {
+   "code": "91405",
+   "description": "LA CHORRERA"
+  },
+  {
+   "code": "52378",
+   "description": "LA CRUZ"
+  },
+  {
+   "code": "76377",
+   "description": "LA CUMBRE"
+  },
+  {
+   "code": "17380",
+   "description": "LA DORADA"
+  },
+  {
+   "code": "54385",
+   "description": "LA ESPERANZA"
+  },
+  {
+   "code": "05380",
+   "description": "LA ESTRELLA"
+  },
+  {
+   "code": "52381",
+   "description": "LA FLORIDA"
+  },
+  {
+   "code": "20383",
+   "description": "LA GLORIA"
+  },
+  {
+   "code": "94885",
+   "description": "LA GUADALUPE"
+  },
+  {
+   "code": "20400",
+   "description": "LA JAGUA DE IBIRICO"
+  },
+  {
+   "code": "44420",
+   "description": "LA JAGUA DEL PILAR"
+  },
+  {
+   "code": "52385",
+   "description": "LA LLANADA"
+  },
+  {
+   "code": "50350",
+   "description": "LA MACARENA"
+  },
+  {
+   "code": "17388",
+   "description": "LA MERCED"
+  },
+  {
+   "code": "25386",
+   "description": "LA MESA"
+  },
+  {
+   "code": "18410",
+   "description": "LA MONTAÑITA"
+  },
+  {
+   "code": "25394",
+   "description": "LA PALMA"
+  },
+  {
+   "code": "20621",
+   "description": "LA PAZ (Cesar)"
+  },
+  {
+   "code": "68397",
+   "description": "LA PAZ (Santander)"
+  },
+  {
+   "code": "91407",
+   "description": "LA PEDRERA"
+  },
+  {
+   "code": "25398",
+   "description": "LA PEÑA"
+  },
+  {
+   "code": "05390",
+   "description": "LA PINTADA"
+  },
+  {
+   "code": "41396",
+   "description": "LA PLATA"
+  },
+  {
+   "code": "54398",
+   "description": "LA PLAYA"
+  },
+  {
+   "code": "99524",
+   "description": "LA PRIMAVERA"
+  },
+  {
+   "code": "85136",
+   "description": "LA SALINA"
+  },
+  {
+   "code": "19392",
+   "description": "LA SIERRA"
+  },
+  {
+   "code": "63401",
+   "description": "LA TEBAIDA"
+  },
+  {
+   "code": "52390",
+   "description": "LA TOLA"
+  },
+  {
+   "code": "05400",
+   "description": "LA UNIÓN (Antioquia)"
+  },
+  {
+   "code": "52399",
+   "description": "LA UNIÓN (Nariño)"
+  },
+  {
+   "code": "70400",
+   "description": "LA UNIÓN (Sucre)"
+  },
+  {
+   "code": "76400",
+   "description": "LA UNIÓN (Valle del Cauca)"
+  },
+  {
+   "code": "15403",
+   "description": "LA UVITA"
+  },
+  {
+   "code": "19397",
+   "description": "LA VEGA (Cauca)"
+  },
+  {
+   "code": "25402",
+   "description": "LA VEGA (Cundinamarca)"
+  },
+  {
+   "code": "91430",
+   "description": "LA VICTORIA (Amazonas)"
+  },
+  {
+   "code": "15401",
+   "description": "LA VICTORIA (Boyacá)"
+  },
+  {
+   "code": "76403",
+   "description": "LA VICTORIA (Valle del Cauca)"
+  },
+  {
+   "code": "66400",
+   "description": "LA VIRGINIA"
+  },
+  {
+   "code": "54377",
+   "description": "LABATECA"
+  },
+  {
+   "code": "15377",
+   "description": "LABRANZAGRANDE"
+  },
+  {
+   "code": "68385",
+   "description": "LANDÁZURI"
+  },
+  {
+   "code": "68406",
+   "description": "LEBRIJA"
+  },
+  {
+   "code": "52405",
+   "description": "LEIVA"
+  },
+  {
+   "code": "50400",
+   "description": "LEJANÍAS"
+  },
+  {
+   "code": "25407",
+   "description": "LENGUAZAQUE"
+  },
+  {
+   "code": "73408",
+   "description": "LÉRIDA"
+  },
+  {
+   "code": "91001",
+   "description": "LETICIA"
+  },
+  {
+   "code": "73411",
+   "description": "LÍBANO"
+  },
+  {
+   "code": "05411",
+   "description": "LIBORINA"
+  },
+  {
+   "code": "52411",
+   "description": "LINARES"
+  },
+  {
+   "code": "27413",
+   "description": "LLORÓ"
+  },
+  {
+   "code": "19418",
+   "description": "LÓPEZ DE MICAY"
+  },
+  {
+   "code": "23417",
+   "description": "LORICA"
+  },
+  {
+   "code": "52418",
+   "description": "LOS ANDES"
+  },
+  {
+   "code": "23419",
+   "description": "LOS CÓRDOBAS"
+  },
+  {
+   "code": "70418",
+   "description": "LOS PALMITOS"
+  },
+  {
+   "code": "54405",
+   "description": "LOS PATIOS"
+  },
+  {
+   "code": "68418",
+   "description": "LOS SANTOS"
+  },
+  {
+   "code": "54418",
+   "description": "LOURDES"
+  },
+  {
+   "code": "08421",
+   "description": "LURUACO"
+  },
+  {
+   "code": "15425",
+   "description": "MACANAL"
+  },
+  {
+   "code": "68425",
+   "description": "MACARAVITA"
+  },
+  {
+   "code": "05425",
+   "description": "MACEO"
+  },
+  {
+   "code": "25426",
+   "description": "MACHETÁ"
+  },
+  {
+   "code": "25430",
+   "description": "MADRID"
+  },
+  {
+   "code": "13430",
+   "description": "MAGANGUÉ"
+  },
+  {
+   "code": "52427",
+   "description": "MAGÜÍ"
+  },
+  {
+   "code": "13433",
+   "description": "MAHATES"
+  },
+  {
+   "code": "44430",
+   "description": "MAICAO"
+  },
+  {
+   "code": "70429",
+   "description": "MAJAGUAL"
+  },
+  {
+   "code": "68432",
+   "description": "MÁLAGA"
+  },
+  {
+   "code": "08433",
+   "description": "MALAMBO"
+  },
+  {
+   "code": "52435",
+   "description": "MALLAMA"
+  },
+  {
+   "code": "08436",
+   "description": "MANATÍ"
+  },
+  {
+   "code": "44560",
+   "description": "MANAURE"
+  },
+  {
+   "code": "20443",
+   "description": "MANAURE BALCÓN DEL CESAR"
+  },
+  {
+   "code": "85139",
+   "description": "MANÍ"
+  },
+  {
+   "code": "17001",
+   "description": "MANIZALES"
+  },
+  {
+   "code": "25436",
+   "description": "MANTA"
+  },
+  {
+   "code": "17433",
+   "description": "MANZANARES"
+  },
+  {
+   "code": "50325",
+   "description": "MAPIRIPÁN"
+  },
+  {
+   "code": "94663",
+   "description": "MAPIRIPANA"
+  },
+  {
+   "code": "13440",
+   "description": "MARGARITA"
+  },
+  {
+   "code": "13442",
+   "description": "MARÍA LA BAJA"
+  },
+  {
+   "code": "05440",
+   "description": "MARINILLA"
+  },
+  {
+   "code": "15442",
+   "description": "MARIPÍ"
+  },
+  {
+   "code": "17442",
+   "description": "MARMATO"
+  },
+  {
+   "code": "17444",
+   "description": "MARQUETALIA"
+  },
+  {
+   "code": "66440",
+   "description": "MARSELLA"
+  },
+  {
+   "code": "17446",
+   "description": "MARULANDA"
+  },
+  {
+   "code": "68444",
+   "description": "MATANZA"
+  },
+  {
+   "code": "05001",
+   "description": "MEDELLÍN"
+  },
+  {
+   "code": "25438",
+   "description": "MEDINA"
+  },
+  {
+   "code": "27425",
+   "description": "MEDIO ATRATO"
+  },
+  {
+   "code": "27430",
+   "description": "MEDIO BAUDÓ"
+  },
+  {
+   "code": "27450",
+   "description": "MEDIO SAN JUAN"
+  },
+  {
+   "code": "73449",
+   "description": "MELGAR"
+  },
+  {
+   "code": "19450",
+   "description": "MERCADERES"
+  },
+  {
+   "code": "50330",
+   "description": "MESETAS"
+  },
+  {
+   "code": "18460",
+   "description": "MILÁN"
+  },
+  {
+   "code": "15455",
+   "description": "MIRAFLORES (Boyacá)"
+  },
+  {
+   "code": "95200",
+   "description": "MIRAFLORES (Guaviare)"
+  },
+  {
+   "code": "19455",
+   "description": "MIRANDA"
+  },
+  {
+   "code": "91460",
+   "description": "MIRITÍ - PARANÁ"
+  },
+  {
+   "code": "66456",
+   "description": "MISTRATÓ"
+  },
+  {
+   "code": "97001",
+   "description": "MITÚ"
+  },
+  {
+   "code": "86001",
+   "description": "MOCOA"
+  },
+  {
+   "code": "68464",
+   "description": "MOGOTES"
+  },
+  {
+   "code": "68468",
+   "description": "MOLAGAVITA"
+  },
+  {
+   "code": "23464",
+   "description": "MOMIL"
+  },
+  {
+   "code": "13468",
+   "description": "MOMPÓS"
+  },
+  {
+   "code": "15464",
+   "description": "MONGUA"
+  },
+  {
+   "code": "15466",
+   "description": "MONGUÍ"
+  },
+  {
+   "code": "15469",
+   "description": "MONIQUIRÁ"
+  },
+  {
+   "code": "23500",
+   "description": "MOÑITOS"
+  },
+  {
+   "code": "05467",
+   "description": "MONTEBELLO"
+  },
+  {
+   "code": "13458",
+   "description": "MONTECRISTO"
+  },
+  {
+   "code": "23466",
+   "description": "MONTELÍBANO"
+  },
+  {
+   "code": "63470",
+   "description": "MONTENEGRO"
+  },
+  {
+   "code": "23001",
+   "description": "MONTERÍA"
+  },
+  {
+   "code": "85162",
+   "description": "MONTERREY"
+  },
+  {
+   "code": "13473",
+   "description": "MORALES (Bolívar)"
+  },
+  {
+   "code": "19473",
+   "description": "MORALES (Cauca)"
+  },
+  {
+   "code": "18479",
+   "description": "MORELIA"
+  },
+  {
+   "code": "94888",
+   "description": "MORICHAL"
+  },
+  {
+   "code": "70473",
+   "description": "MORROA"
+  },
+  {
+   "code": "25473",
+   "description": "MOSQUERA (Cundinamarca)"
+  },
+  {
+   "code": "52473",
+   "description": "MOSQUERA (Nariño)"
+  },
+  {
+   "code": "15476",
+   "description": "MOTAVITA"
+  },
+  {
+   "code": "73461",
+   "description": "MURILLO"
+  },
+  {
+   "code": "05475",
+   "description": "MURINDÓ"
+  },
+  {
+   "code": "05480",
+   "description": "MUTATÁ"
+  },
+  {
+   "code": "54480",
+   "description": "MUTISCUA"
+  },
+  {
+   "code": "15480",
+   "description": "MUZO"
+  },
+  {
+   "code": "05483",
+   "description": "NARIÑO (Antioquia)"
+  },
+  {
+   "code": "25483",
+   "description": "NARIÑO (Cundinamarca)"
+  },
+  {
+   "code": "52480",
+   "description": "NARIÑO (Nariño)"
+  },
+  {
+   "code": "41483",
+   "description": "NÁTAGA"
+  },
+  {
+   "code": "73483",
+   "description": "NATAGAIMA"
+  },
+  {
+   "code": "05495",
+   "description": "NECHÍ"
+  },
+  {
+   "code": "05490",
+   "description": "NECOCLÍ"
+  },
+  {
+   "code": "17486",
+   "description": "NEIRA"
+  },
+  {
+   "code": "41001",
+   "description": "NEIVA"
+  },
+  {
+   "code": "25486",
+   "description": "NEMOCÓN"
+  },
+  {
+   "code": "25488",
+   "description": "NILO"
+  },
+  {
+   "code": "25489",
+   "description": "NIMAIMA"
+  },
+  {
+   "code": "15491",
+   "description": "NOBSA"
+  },
+  {
+   "code": "25491",
+   "description": "NOCAIMA"
+  },
+  {
+   "code": "17495",
+   "description": "NORCASIA"
+  },
+  {
+   "code": "13490",
+   "description": "NOROSÍ"
+  },
+  {
+   "code": "27491",
+   "description": "NÓVITA"
+  },
+  {
+   "code": "47460",
+   "description": "NUEVA GRANADA"
+  },
+  {
+   "code": "15494",
+   "description": "NUEVO COLÓN"
+  },
+  {
+   "code": "85225",
+   "description": "NUNCHÍA"
+  },
+  {
+   "code": "27495",
+   "description": "NUQUÍ"
+  },
+  {
+   "code": "76497",
+   "description": "OBANDO"
+  },
+  {
+   "code": "68498",
+   "description": "OCAMONTE"
+  },
+  {
+   "code": "54498",
+   "description": "OCAÑA"
+  },
+  {
+   "code": "68500",
+   "description": "OIBA"
+  },
+  {
+   "code": "15500",
+   "description": "OICATÁ"
+  },
+  {
+   "code": "05501",
+   "description": "OLAYA"
+  },
+  {
+   "code": "52490",
+   "description": "OLAYA HERRERA"
+  },
+  {
+   "code": "68502",
+   "description": "ONZAGA"
+  },
+  {
+   "code": "41503",
+   "description": "OPORAPA"
+  },
+  {
+   "code": "86320",
+   "description": "ORITO"
+  },
+  {
+   "code": "85230",
+   "description": "OROCUÉ"
+  },
+  {
+   "code": "73504",
+   "description": "ORTEGA"
+  },
+  {
+   "code": "52506",
+   "description": "OSPINA"
+  },
+  {
+   "code": "15507",
+   "description": "OTANCHE"
+  },
+  {
+   "code": "70508",
+   "description": "OVEJAS"
+  },
+  {
+   "code": "15511",
+   "description": "PACHAVITA"
+  },
+  {
+   "code": "25513",
+   "description": "PACHO"
+  },
+  {
+   "code": "97511",
+   "description": "PACOA"
+  },
+  {
+   "code": "17513",
+   "description": "PÁCORA"
+  },
+  {
+   "code": "19513",
+   "description": "PADILLA"
+  },
+  {
+   "code": "15514",
+   "description": "PÁEZ (Boyacá)"
+  },
+  {
+   "code": "19517",
+   "description": "PÁEZ (Cauca)"
+  },
+  {
+   "code": "41518",
+   "description": "PAICOL"
+  },
+  {
+   "code": "20517",
+   "description": "PAILITAS"
+  },
+  {
+   "code": "25518",
+   "description": "PAIME"
+  },
+  {
+   "code": "15516",
+   "description": "PAIPA"
+  },
+  {
+   "code": "15518",
+   "description": "PAJARITO"
+  },
+  {
+   "code": "41524",
+   "description": "PALERMO"
+  },
+  {
+   "code": "17524",
+   "description": "PALESTINA (Caldas)"
+  },
+  {
+   "code": "41530",
+   "description": "PALESTINA (Huila)"
+  },
+  {
+   "code": "68522",
+   "description": "PALMAR"
+  },
+  {
+   "code": "08520",
+   "description": "PALMAR DE VARELA"
+  },
+  {
+   "code": "68524",
+   "description": "PALMAS DEL SOCORRO"
+  },
+  {
+   "code": "76520",
+   "description": "PALMIRA"
+  },
+  {
+   "code": "70523",
+   "description": "PALMITO"
+  },
+  {
+   "code": "73520",
+   "description": "PALOCABILDO"
+  },
+  {
+   "code": "54518",
+   "description": "PAMPLONA"
+  },
+  {
+   "code": "54520",
+   "description": "PAMPLONITA"
+  },
+  {
+   "code": "94887",
+   "description": "PANA PANA"
+  },
+  {
+   "code": "25524",
+   "description": "PANDI"
+  },
+  {
+   "code": "15522",
+   "description": "PANQUEBA"
+  },
+  {
+   "code": "97777",
+   "description": "PAPUNAUA"
+  },
+  {
+   "code": "68533",
+   "description": "PÁRAMO"
+  },
+  {
+   "code": "25530",
+   "description": "PARATEBUENO"
+  },
+  {
+   "code": "25535",
+   "description": "PASCA"
+  },
+  {
+   "code": "52001",
+   "description": "PASTO"
+  },
+  {
+   "code": "19532",
+   "description": "PATÍA"
+  },
+  {
+   "code": "15531",
+   "description": "PAUNA"
+  },
+  {
+   "code": "15533",
+   "description": "PAYA"
+  },
+  {
+   "code": "85250",
+   "description": "PAZ DE ARIPORO"
+  },
+  {
+   "code": "15537",
+   "description": "PAZ DE RÍO"
+  },
+  {
+   "code": "47541",
+   "description": "PEDRAZA"
+  },
+  {
+   "code": "20550",
+   "description": "PELAYA"
+  },
+  {
+   "code": "05541",
+   "description": "PEÑOL"
+  },
+  {
+   "code": "17541",
+   "description": "PENSILVANIA"
+  },
+  {
+   "code": "05543",
+   "description": "PEQUE"
+  },
+  {
+   "code": "66001",
+   "description": "PEREIRA"
+  },
+  {
+   "code": "15542",
+   "description": "PESCA"
+  },
+  {
+   "code": "19533",
+   "description": "PIAMONTE"
+  },
+  {
+   "code": "68547",
+   "description": "PIEDECUESTA"
+  },
+  {
+   "code": "73547",
+   "description": "PIEDRAS"
+  },
+  {
+   "code": "19548",
+   "description": "PIENDAMÓ"
+  },
+  {
+   "code": "63548",
+   "description": "PIJAO"
+  },
+  {
+   "code": "47545",
+   "description": "PIJIÑO DEL CARMEN"
+  },
+  {
+   "code": "68549",
+   "description": "PINCHOTE"
+  },
+  {
+   "code": "13549",
+   "description": "PINILLOS"
+  },
+  {
+   "code": "08549",
+   "description": "PIOJÓ"
+  },
+  {
+   "code": "15550",
+   "description": "PISBA"
+  },
+  {
+   "code": "41548",
+   "description": "PITAL"
+  },
+  {
+   "code": "41551",
+   "description": "PITALITO"
+  },
+  {
+   "code": "47551",
+   "description": "PIVIJAY"
+  },
+  {
+   "code": "73555",
+   "description": "PLANADAS"
+  },
+  {
+   "code": "23555",
+   "description": "PLANETA RICA"
+  },
+  {
+   "code": "47555",
+   "description": "PLATO"
+  },
+  {
+   "code": "52540",
+   "description": "POLICARPA"
+  },
+  {
+   "code": "08558",
+   "description": "POLONUEVO"
+  },
+  {
+   "code": "08560",
+   "description": "PONEDERA"
+  },
+  {
+   "code": "19001",
+   "description": "POPAYÁN"
+  },
+  {
+   "code": "85263",
+   "description": "PORE"
+  },
+  {
+   "code": "52560",
+   "description": "POTOSÍ"
+  },
+  {
+   "code": "76563",
+   "description": "PRADERA"
+  },
+  {
+   "code": "73563",
+   "description": "PRADO"
+  },
+  {
+   "code": "88564",
+   "description": "PROVIDENCIA (Archipiélago de San Andrés, Providencia y Santa Catalina)"
+  },
+  {
+   "code": "52565",
+   "description": "PROVIDENCIA (Nariño)"
+  },
+  {
+   "code": "20570",
+   "description": "PUEBLO BELLO"
+  },
+  {
+   "code": "23570",
+   "description": "PUEBLO NUEVO"
+  },
+  {
+   "code": "66572",
+   "description": "PUEBLO RICO"
+  },
+  {
+   "code": "05576",
+   "description": "PUEBLORRICO"
+  },
+  {
+   "code": "47570",
+   "description": "PUEBLOVIEJO"
+  },
+  {
+   "code": "68572",
+   "description": "PUENTE NACIONAL"
+  },
+  {
+   "code": "52573",
+   "description": "PUERRES"
+  },
+  {
+   "code": "91530",
+   "description": "PUERTO ALEGRÍA"
+  },
+  {
+   "code": "91536",
+   "description": "PUERTO ARICA"
+  },
+  {
+   "code": "86568",
+   "description": "PUERTO ASÍS"
+  },
+  {
+   "code": "05579",
+   "description": "PUERTO BERRÍO"
+  },
+  {
+   "code": "15572",
+   "description": "PUERTO BOYACÁ"
+  },
+  {
+   "code": "86569",
+   "description": "PUERTO CAICEDO"
+  },
+  {
+   "code": "99001",
+   "description": "PUERTO CARREÑO"
+  },
+  {
+   "code": "08573",
+   "description": "PUERTO COLOMBIA (Atlántico)"
+  },
+  {
+   "code": "94884",
+   "description": "PUERTO COLOMBIA (Guainía)"
+  },
+  {
+   "code": "50450",
+   "description": "PUERTO CONCORDIA"
+  },
+  {
+   "code": "23574",
+   "description": "PUERTO ESCONDIDO"
+  },
+  {
+   "code": "50568",
+   "description": "PUERTO GAITÁN"
+  },
+  {
+   "code": "86571",
+   "description": "PUERTO GUZMÁN"
+  },
+  {
+   "code": "86573",
+   "description": "PUERTO LEGUÍZAMO"
+  },
+  {
+   "code": "23580",
+   "description": "PUERTO LIBERTADOR"
+  },
+  {
+   "code": "50577",
+   "description": "PUERTO LLERAS"
+  },
+  {
+   "code": "50573",
+   "description": "PUERTO LÓPEZ"
+  },
+  {
+   "code": "05585",
+   "description": "PUERTO NARE"
+  },
+  {
+   "code": "91540",
+   "description": "PUERTO NARIÑO"
+  },
+  {
+   "code": "68573",
+   "description": "PUERTO PARRA"
+  },
+  {
+   "code": "18592",
+   "description": "PUERTO RICO (Caquetá)"
+  },
+  {
+   "code": "50590",
+   "description": "PUERTO RICO (Meta)"
+  },
+  {
+   "code": "81591",
+   "description": "PUERTO RONDÓN"
+  },
+  {
+   "code": "25572",
+   "description": "PUERTO SALGAR"
+  },
+  {
+   "code": "91669",
+   "description": "PUERTO SANTANDER (Amazonas)"
+  },
+  {
+   "code": "54553",
+   "description": "PUERTO SANTANDER (Norte de Santander)"
+  },
+  {
+   "code": "19573",
+   "description": "PUERTO TEJADA"
+  },
+  {
+   "code": "05591",
+   "description": "PUERTO TRIUNFO"
+  },
+  {
+   "code": "68575",
+   "description": "PUERTO WILCHES"
+  },
+  {
+   "code": "25580",
+   "description": "PULÍ"
+  },
+  {
+   "code": "52585",
+   "description": "PUPIALES"
+  },
+  {
+   "code": "19585",
+   "description": "PURACÉ"
+  },
+  {
+   "code": "73585",
+   "description": "PURIFICACIÓN"
+  },
+  {
+   "code": "23586",
+   "description": "PURÍSIMA DE LA CONCEPCIÓN"
+  },
+  {
+   "code": "25592",
+   "description": "QUEBRADANEGRA"
+  },
+  {
+   "code": "25594",
+   "description": "QUETAME"
+  },
+  {
+   "code": "27001",
+   "description": "QUIBDÓ"
+  },
+  {
+   "code": "63594",
+   "description": "QUIMBAYA"
+  },
+  {
+   "code": "66594",
+   "description": "QUINCHÍA"
+  },
+  {
+   "code": "15580",
+   "description": "QUÍPAMA"
+  },
+  {
+   "code": "25596",
+   "description": "QUIPILE"
+  },
+  {
+   "code": "54599",
+   "description": "RAGONVALIA"
+  },
+  {
+   "code": "15599",
+   "description": "RAMIRIQUÍ"
+  },
+  {
+   "code": "15600",
+   "description": "RÁQUIRA"
+  },
+  {
+   "code": "85279",
+   "description": "RECETOR"
+  },
+  {
+   "code": "13580",
+   "description": "REGIDOR"
+  },
+  {
+   "code": "05604",
+   "description": "REMEDIOS"
+  },
+  {
+   "code": "47605",
+   "description": "REMOLINO"
+  },
+  {
+   "code": "08606",
+   "description": "REPELÓN"
+  },
+  {
+   "code": "50606",
+   "description": "RESTREPO (Meta)"
+  },
+  {
+   "code": "76606",
+   "description": "RESTREPO (Valle del Cauca)"
+  },
+  {
+   "code": "05607",
+   "description": "RETIRO"
+  },
+  {
+   "code": "25612",
+   "description": "RICAURTE (Cundinamarca)"
+  },
+  {
+   "code": "52612",
+   "description": "RICAURTE (Nariño)"
+  },
+  {
+   "code": "20614",
+   "description": "RÍO DE ORO"
+  },
+  {
+   "code": "27580",
+   "description": "RÍO IRÓ"
+  },
+  {
+   "code": "27600",
+   "description": "RÍO QUITO"
+  },
+  {
+   "code": "13600",
+   "description": "RÍO VIEJO"
+  },
+  {
+   "code": "73616",
+   "description": "RIOBLANCO"
+  },
+  {
+   "code": "76616",
+   "description": "RIOFRÍO"
+  },
+  {
+   "code": "44001",
+   "description": "RIOHACHA"
+  },
+  {
+   "code": "05615",
+   "description": "RIONEGRO (Antioquia)"
+  },
+  {
+   "code": "68615",
+   "description": "RIONEGRO (Santander)"
+  },
+  {
+   "code": "17614",
+   "description": "RIOSUCIO (Caldas)"
+  },
+  {
+   "code": "27615",
+   "description": "RIOSUCIO (Chocó)"
+  },
+  {
+   "code": "17616",
+   "description": "RISARALDA"
+  },
+  {
+   "code": "41615",
+   "description": "RIVERA"
+  },
+  {
+   "code": "52621",
+   "description": "ROBERTO PAYÁN"
+  },
+  {
+   "code": "76622",
+   "description": "ROLDANILLO"
+  },
+  {
+   "code": "73622",
+   "description": "RONCESVALLES"
+  },
+  {
+   "code": "15621",
+   "description": "RONDÓN"
+  },
+  {
+   "code": "19622",
+   "description": "ROSAS"
+  },
+  {
+   "code": "73624",
+   "description": "ROVIRA"
+  },
+  {
+   "code": "68655",
+   "description": "SABANA DE TORRES"
+  },
+  {
+   "code": "08634",
+   "description": "SABANAGRANDE"
+  },
+  {
+   "code": "05628",
+   "description": "SABANALARGA (Antioquia)"
+  },
+  {
+   "code": "08638",
+   "description": "SABANALARGA (Atlántico)"
+  },
+  {
+   "code": "85300",
+   "description": "SABANALARGA (Casanare)"
+  },
+  {
+   "code": "47660",
+   "description": "SABANAS DE SAN ÁNGEL"
+  },
+  {
+   "code": "05631",
+   "description": "SABANETA"
+  },
+  {
+   "code": "15632",
+   "description": "SABOYÁ"
+  },
+  {
+   "code": "85315",
+   "description": "SÁCAMA"
+  },
+  {
+   "code": "15638",
+   "description": "SÁCHICA"
+  },
+  {
+   "code": "23660",
+   "description": "SAHAGÚN"
+  },
+  {
+   "code": "41660",
+   "description": "SALADOBLANCO"
+  },
+  {
+   "code": "17653",
+   "description": "SALAMINA (Caldas)"
+  },
+  {
+   "code": "47675",
+   "description": "SALAMINA (Magdalena)"
+  },
+  {
+   "code": "54660",
+   "description": "SALAZAR"
+  },
+  {
+   "code": "73671",
+   "description": "SALDAÑA"
+  },
+  {
+   "code": "63690",
+   "description": "SALENTO"
+  },
+  {
+   "code": "05642",
+   "description": "SALGAR"
+  },
+  {
+   "code": "15646",
+   "description": "SAMACÁ"
+  },
+  {
+   "code": "17662",
+   "description": "SAMANÁ"
+  },
+  {
+   "code": "52678",
+   "description": "SAMANIEGO"
+  },
+  {
+   "code": "70670",
+   "description": "SAMPUÉS"
+  },
+  {
+   "code": "41668",
+   "description": "SAN AGUSTÍN"
+  },
+  {
+   "code": "20710",
+   "description": "SAN ALBERTO"
+  },
+  {
+   "code": "88001",
+   "description": "SAN ANDRÉS (Archipiélago de San Andrés, Providencia y Santa Catalina)"
+  },
+  {
+   "code": "68669",
+   "description": "SAN ANDRÉS (Santander)"
+  },
+  {
+   "code": "05647",
+   "description": "SAN ANDRÉS DE CUERQUÍA"
+  },
+  {
+   "code": "23670",
+   "description": "SAN ANDRÉS DE SOTAVENTO"
+  },
+  {
+   "code": "52835",
+   "description": "SAN ANDRÉS DE TUMACO"
+  },
+  {
+   "code": "23672",
+   "description": "SAN ANTERO"
+  },
+  {
+   "code": "73675",
+   "description": "SAN ANTONIO"
+  },
+  {
+   "code": "25645",
+   "description": "SAN ANTONIO DEL TEQUENDAMA"
+  },
+  {
+   "code": "68673",
+   "description": "SAN BENITO"
+  },
+  {
+   "code": "70678",
+   "description": "SAN BENITO ABAD"
+  },
+  {
+   "code": "25649",
+   "description": "SAN BERNARDO (Cundinamarca)"
+  },
+  {
+   "code": "52685",
+   "description": "SAN BERNARDO (Nariño)"
+  },
+  {
+   "code": "23675",
+   "description": "SAN BERNARDO DEL VIENTO"
+  },
+  {
+   "code": "54670",
+   "description": "SAN CALIXTO"
+  },
+  {
+   "code": "05649",
+   "description": "SAN CARLOS (Antioquia)"
+  },
+  {
+   "code": "23678",
+   "description": "SAN CARLOS (Córdoba)"
+  },
+  {
+   "code": "50680",
+   "description": "SAN CARLOS DE GUAROA"
+  },
+  {
+   "code": "25653",
+   "description": "SAN CAYETANO (Cundinamarca)"
+  },
+  {
+   "code": "54673",
+   "description": "SAN CAYETANO (Norte de Santander)"
+  },
+  {
+   "code": "13620",
+   "description": "SAN CRISTÓBAL"
+  },
+  {
+   "code": "20750",
+   "description": "SAN DIEGO"
+  },
+  {
+   "code": "15660",
+   "description": "SAN EDUARDO"
+  },
+  {
+   "code": "13647",
+   "description": "SAN ESTANISLAO"
+  },
+  {
+   "code": "94883",
+   "description": "SAN FELIPE"
+  },
+  {
+   "code": "13650",
+   "description": "SAN FERNANDO"
+  },
+  {
+   "code": "05652",
+   "description": "SAN FRANCISCO (Antioquia)"
+  },
+  {
+   "code": "25658",
+   "description": "SAN FRANCISCO (Cundinamarca)"
+  },
+  {
+   "code": "86755",
+   "description": "SAN FRANCISCO (Putumayo)"
+  },
+  {
+   "code": "68679",
+   "description": "SAN GIL"
+  },
+  {
+   "code": "13654",
+   "description": "SAN JACINTO"
+  },
+  {
+   "code": "13655",
+   "description": "SAN JACINTO DEL CAUCA"
+  },
+  {
+   "code": "05656",
+   "description": "SAN JERÓNIMO"
+  },
+  {
+   "code": "68682",
+   "description": "SAN JOAQUÍN"
+  },
+  {
+   "code": "17665",
+   "description": "SAN JOSÉ"
+  },
+  {
+   "code": "05658",
+   "description": "SAN JOSÉ DE LA MONTAÑA"
+  },
+  {
+   "code": "68684",
+   "description": "SAN JOSÉ DE MIRANDA"
+  },
+  {
+   "code": "15664",
+   "description": "SAN JOSÉ DE PARE"
+  },
+  {
+   "code": "23682",
+   "description": "SAN JOSÉ DE URÉ"
+  },
+  {
+   "code": "18610",
+   "description": "SAN JOSÉ DEL FRAGUA"
+  },
+  {
+   "code": "95001",
+   "description": "SAN JOSÉ DEL GUAVIARE"
+  },
+  {
+   "code": "27660",
+   "description": "SAN JOSÉ DEL PALMAR"
+  },
+  {
+   "code": "50683",
+   "description": "SAN JUAN DE ARAMA"
+  },
+  {
+   "code": "70702",
+   "description": "SAN JUAN DE BETULIA"
+  },
+  {
+   "code": "25662",
+   "description": "SAN JUAN DE RIOSECO"
+  },
+  {
+   "code": "05659",
+   "description": "SAN JUAN DE URABÁ"
+  },
+  {
+   "code": "44650",
+   "description": "SAN JUAN DEL CESAR"
+  },
+  {
+   "code": "13657",
+   "description": "SAN JUAN NEPOMUCENO"
+  },
+  {
+   "code": "50686",
+   "description": "SAN JUANITO"
+  },
+  {
+   "code": "52687",
+   "description": "SAN LORENZO"
+  },
+  {
+   "code": "05660",
+   "description": "SAN LUIS (Antioquia)"
+  },
+  {
+   "code": "73678",
+   "description": "SAN LUIS (Tolima)"
+  },
+  {
+   "code": "15667",
+   "description": "SAN LUIS DE GACENO"
+  },
+  {
+   "code": "85325",
+   "description": "SAN LUIS DE PALENQUE"
+  },
+  {
+   "code": "70742",
+   "description": "SAN LUIS DE SINCÉ"
+  },
+  {
+   "code": "70708",
+   "description": "SAN MARCOS"
+  },
+  {
+   "code": "20770",
+   "description": "SAN MARTÍN (Cesar)"
+  },
+  {
+   "code": "50689",
+   "description": "SAN MARTÍN (Meta)"
+  },
+  {
+   "code": "13667",
+   "description": "SAN MARTÍN DE LOBA"
+  },
+  {
+   "code": "15673",
+   "description": "SAN MATEO"
+  },
+  {
+   "code": "86757",
+   "description": "SAN MIGUEL (Putumayo)"
+  },
+  {
+   "code": "68686",
+   "description": "SAN MIGUEL (Santander)"
+  },
+  {
+   "code": "15676",
+   "description": "SAN MIGUEL DE SEMA"
+  },
+  {
+   "code": "70713",
+   "description": "SAN ONOFRE"
+  },
+  {
+   "code": "13670",
+   "description": "SAN PABLO (Bolívar)"
+  },
+  {
+   "code": "52693",
+   "description": "SAN PABLO (Nariño)"
+  },
+  {
+   "code": "15681",
+   "description": "SAN PABLO DE BORBUR"
+  },
+  {
+   "code": "70717",
+   "description": "SAN PEDRO (Sucre)"
+  },
+  {
+   "code": "76670",
+   "description": "SAN PEDRO (Valle del Cauca)"
+  },
+  {
+   "code": "52694",
+   "description": "SAN PEDRO DE CARTAGO"
+  },
+  {
+   "code": "05664",
+   "description": "SAN PEDRO DE LOS MILAGROS"
+  },
+  {
+   "code": "05665",
+   "description": "SAN PEDRO DE URABÁ"
+  },
+  {
+   "code": "23686",
+   "description": "SAN PELAYO"
+  },
+  {
+   "code": "05667",
+   "description": "SAN RAFAEL"
+  },
+  {
+   "code": "05670",
+   "description": "SAN ROQUE"
+  },
+  {
+   "code": "19693",
+   "description": "SAN SEBASTIÁN"
+  },
+  {
+   "code": "47692",
+   "description": "SAN SEBASTIÁN DE BUENAVISTA"
+  },
+  {
+   "code": "73443",
+   "description": "SAN SEBASTIÁN DE MARIQUITA"
+  },
+  {
+   "code": "68689",
+   "description": "SAN VICENTE DE CHUCURÍ"
+  },
+  {
+   "code": "18753",
+   "description": "SAN VICENTE DEL CAGUÁN"
+  },
+  {
+   "code": "05674",
+   "description": "SAN VICENTE FERRER"
+  },
+  {
+   "code": "47703",
+   "description": "SAN ZENÓN"
+  },
+  {
+   "code": "52683",
+   "description": "SANDONÁ"
+  },
+  {
+   "code": "47707",
+   "description": "SANTA ANA"
+  },
+  {
+   "code": "05679",
+   "description": "SANTA BÁRBARA (Antioquia)"
+  },
+  {
+   "code": "52696",
+   "description": "SANTA BÁRBARA (Nariño)"
+  },
+  {
+   "code": "68705",
+   "description": "SANTA BÁRBARA (Santander)"
+  },
+  {
+   "code": "47720",
+   "description": "SANTA BÁRBARA DE PINTO"
+  },
+  {
+   "code": "13673",
+   "description": "SANTA CATALINA"
+  },
+  {
+   "code": "05042",
+   "description": "SANTA FÉ DE ANTIOQUIA"
+  },
+  {
+   "code": "68720",
+   "description": "SANTA HELENA DEL OPÓN"
+  },
+  {
+   "code": "73686",
+   "description": "SANTA ISABEL"
+  },
+  {
+   "code": "08675",
+   "description": "SANTA LUCÍA"
+  },
+  {
+   "code": "15690",
+   "description": "SANTA MARÍA (Boyacá)"
+  },
+  {
+   "code": "41676",
+   "description": "SANTA MARÍA (Huila)"
+  },
+  {
+   "code": "47001",
+   "description": "SANTA MARTA"
+  },
+  {
+   "code": "13683",
+   "description": "SANTA ROSA (Bolívar)"
+  },
+  {
+   "code": "19701",
+   "description": "SANTA ROSA (Cauca)"
+  },
+  {
+   "code": "66682",
+   "description": "SANTA ROSA DE CABAL"
+  },
+  {
+   "code": "05686",
+   "description": "SANTA ROSA DE OSOS"
+  },
+  {
+   "code": "15693",
+   "description": "SANTA ROSA DE VITERBO"
+  },
+  {
+   "code": "13688",
+   "description": "SANTA ROSA DEL SUR"
+  },
+  {
+   "code": "99624",
+   "description": "SANTA ROSALÍA"
+  },
+  {
+   "code": "15696",
+   "description": "SANTA SOFÍA"
+  },
+  {
+   "code": "52699",
+   "description": "SANTACRUZ"
+  },
+  {
+   "code": "15686",
+   "description": "SANTANA"
+  },
+  {
+   "code": "19698",
+   "description": "SANTANDER DE QUILICHAO"
+  },
+  {
+   "code": "54680",
+   "description": "SANTIAGO (Norte de Santander)"
+  },
+  {
+   "code": "86760",
+   "description": "SANTIAGO (Putumayo)"
+  },
+  {
+   "code": "70820",
+   "description": "SANTIAGO DE TOLÚ"
+  },
+  {
+   "code": "05690",
+   "description": "SANTO DOMINGO"
+  },
+  {
+   "code": "08685",
+   "description": "SANTO TOMÁS"
+  },
+  {
+   "code": "66687",
+   "description": "SANTUARIO"
+  },
+  {
+   "code": "52720",
+   "description": "SAPUYES"
+  },
+  {
+   "code": "81736",
+   "description": "SARAVENA"
+  },
+  {
+   "code": "54720",
+   "description": "SARDINATA"
+  },
+  {
+   "code": "25718",
+   "description": "SASAIMA"
+  },
+  {
+   "code": "15720",
+   "description": "SATIVANORTE"
+  },
+  {
+   "code": "15723",
+   "description": "SATIVASUR"
+  },
+  {
+   "code": "05736",
+   "description": "SEGOVIA"
+  },
+  {
+   "code": "25736",
+   "description": "SESQUILÉ"
+  },
+  {
+   "code": "76736",
+   "description": "SEVILLA"
+  },
+  {
+   "code": "15740",
+   "description": "SIACHOQUE"
+  },
+  {
+   "code": "25740",
+   "description": "SIBATÉ"
+  },
+  {
+   "code": "86749",
+   "description": "SIBUNDOY"
+  },
+  {
+   "code": "54743",
+   "description": "SILOS"
+  },
+  {
+   "code": "25743",
+   "description": "SILVANIA"
+  },
+  {
+   "code": "19743",
+   "description": "SILVIA"
+  },
+  {
+   "code": "68745",
+   "description": "SIMACOTA"
+  },
+  {
+   "code": "25745",
+   "description": "SIMIJACA"
+  },
+  {
+   "code": "13744",
+   "description": "SIMITÍ"
+  },
+  {
+   "code": "70001",
+   "description": "SINCELEJO"
+  },
+  {
+   "code": "27745",
+   "description": "SIPÍ"
+  },
+  {
+   "code": "47745",
+   "description": "SITIONUEVO"
+  },
+  {
+   "code": "25754",
+   "description": "SOACHA"
+  },
+  {
+   "code": "15753",
+   "description": "SOATÁ"
+  },
+  {
+   "code": "15757",
+   "description": "SOCHA"
+  },
+  {
+   "code": "68755",
+   "description": "SOCORRO"
+  },
+  {
+   "code": "15755",
+   "description": "SOCOTÁ"
+  },
+  {
+   "code": "15759",
+   "description": "SOGAMOSO"
+  },
+  {
+   "code": "18756",
+   "description": "SOLANO"
+  },
+  {
+   "code": "08758",
+   "description": "SOLEDAD"
+  },
+  {
+   "code": "18785",
+   "description": "SOLITA"
+  },
+  {
+   "code": "15761",
+   "description": "SOMONDOCO"
+  },
+  {
+   "code": "05756",
+   "description": "SONSÓN"
+  },
+  {
+   "code": "05761",
+   "description": "SOPETRÁN"
+  },
+  {
+   "code": "13760",
+   "description": "SOPLAVIENTO"
+  },
+  {
+   "code": "25758",
+   "description": "SOPÓ"
+  },
+  {
+   "code": "15762",
+   "description": "SORA"
+  },
+  {
+   "code": "15764",
+   "description": "SORACÁ"
+  },
+  {
+   "code": "15763",
+   "description": "SOTAQUIRÁ"
+  },
+  {
+   "code": "19760",
+   "description": "SOTARA"
+  },
+  {
+   "code": "68770",
+   "description": "SUAITA"
+  },
+  {
+   "code": "08770",
+   "description": "SUAN"
+  },
+  {
+   "code": "19780",
+   "description": "SUÁREZ (Cauca)"
+  },
+  {
+   "code": "73770",
+   "description": "SUÁREZ (Tolima)"
+  },
+  {
+   "code": "41770",
+   "description": "SUAZA"
+  },
+  {
+   "code": "25769",
+   "description": "SUBACHOQUE"
+  },
+  {
+   "code": "19785",
+   "description": "SUCRE (Cauca)"
+  },
+  {
+   "code": "68773",
+   "description": "SUCRE (Santander)"
+  },
+  {
+   "code": "70771",
+   "description": "SUCRE (Sucre)"
+  },
+  {
+   "code": "25772",
+   "description": "SUESCA"
+  },
+  {
+   "code": "25777",
+   "description": "SUPATÁ"
+  },
+  {
+   "code": "17777",
+   "description": "SUPÍA"
+  },
+  {
+   "code": "68780",
+   "description": "SURATÁ"
+  },
+  {
+   "code": "25779",
+   "description": "SUSA"
+  },
+  {
+   "code": "15774",
+   "description": "SUSACÓN"
+  },
+  {
+   "code": "15776",
+   "description": "SUTAMARCHÁN"
+  },
+  {
+   "code": "25781",
+   "description": "SUTATAUSA"
+  },
+  {
+   "code": "15778",
+   "description": "SUTATENZA"
+  },
+  {
+   "code": "25785",
+   "description": "TABIO"
+  },
+  {
+   "code": "27787",
+   "description": "TADÓ"
+  },
+  {
+   "code": "13780",
+   "description": "TALAIGUA NUEVO"
+  },
+  {
+   "code": "20787",
+   "description": "TAMALAMEQUE"
+  },
+  {
+   "code": "85400",
+   "description": "TÁMARA"
+  },
+  {
+   "code": "81794",
+   "description": "TAME"
+  },
+  {
+   "code": "05789",
+   "description": "TÁMESIS"
+  },
+  {
+   "code": "52786",
+   "description": "TAMINANGO"
+  },
+  {
+   "code": "52788",
+   "description": "TANGUA"
+  },
+  {
+   "code": "97666",
+   "description": "TARAIRA"
+  },
+  {
+   "code": "91798",
+   "description": "TARAPACÁ"
+  },
+  {
+   "code": "05790",
+   "description": "TARAZÁ"
+  },
+  {
+   "code": "41791",
+   "description": "TARQUI"
+  },
+  {
+   "code": "05792",
+   "description": "TARSO"
+  },
+  {
+   "code": "15790",
+   "description": "TASCO"
+  },
+  {
+   "code": "85410",
+   "description": "TAURAMENA"
+  },
+  {
+   "code": "25793",
+   "description": "TAUSA"
+  },
+  {
+   "code": "41799",
+   "description": "TELLO"
+  },
+  {
+   "code": "25797",
+   "description": "TENA"
+  },
+  {
+   "code": "47798",
+   "description": "TENERIFE"
+  },
+  {
+   "code": "25799",
+   "description": "TENJO"
+  },
+  {
+   "code": "15798",
+   "description": "TENZA"
+  },
+  {
+   "code": "54800",
+   "description": "TEORAMA"
+  },
+  {
+   "code": "41801",
+   "description": "TERUEL"
+  },
+  {
+   "code": "41797",
+   "description": "TESALIA"
+  },
+  {
+   "code": "25805",
+   "description": "TIBACUY"
+  },
+  {
+   "code": "15804",
+   "description": "TIBANÁ"
+  },
+  {
+   "code": "15806",
+   "description": "TIBASOSA"
+  },
+  {
+   "code": "25807",
+   "description": "TIBIRITA"
+  },
+  {
+   "code": "54810",
+   "description": "TIBÚ"
+  },
+  {
+   "code": "23807",
+   "description": "TIERRALTA"
+  },
+  {
+   "code": "41807",
+   "description": "TIMANÁ"
+  },
+  {
+   "code": "19807",
+   "description": "TIMBÍO"
+  },
+  {
+   "code": "19809",
+   "description": "TIMBIQUÍ"
+  },
+  {
+   "code": "15808",
+   "description": "TINJACÁ"
+  },
+  {
+   "code": "15810",
+   "description": "TIPACOQUE"
+  },
+  {
+   "code": "13810",
+   "description": "TIQUISIO"
+  },
+  {
+   "code": "05809",
+   "description": "TITIRIBÍ"
+  },
+  {
+   "code": "15814",
+   "description": "TOCA"
+  },
+  {
+   "code": "25815",
+   "description": "TOCAIMA"
+  },
+  {
+   "code": "25817",
+   "description": "TOCANCIPÁ"
+  },
+  {
+   "code": "15816",
+   "description": "TOGÜÍ"
+  },
+  {
+   "code": "05819",
+   "description": "TOLEDO (Antioquia)"
+  },
+  {
+   "code": "54820",
+   "description": "TOLEDO (Norte de Santander)"
+  },
+  {
+   "code": "70823",
+   "description": "TOLÚ VIEJO"
+  },
+  {
+   "code": "68820",
+   "description": "TONA"
+  },
+  {
+   "code": "15820",
+   "description": "TÓPAGA"
+  },
+  {
+   "code": "25823",
+   "description": "TOPAIPÍ"
+  },
+  {
+   "code": "19821",
+   "description": "TORIBÍO"
+  },
+  {
+   "code": "76823",
+   "description": "TORO"
+  },
+  {
+   "code": "15822",
+   "description": "TOTA"
+  },
+  {
+   "code": "19824",
+   "description": "TOTORÓ"
+  },
+  {
+   "code": "85430",
+   "description": "TRINIDAD"
+  },
+  {
+   "code": "76828",
+   "description": "TRUJILLO"
+  },
+  {
+   "code": "08832",
+   "description": "TUBARÁ"
+  },
+  {
+   "code": "23815",
+   "description": "TUCHÍN"
+  },
+  {
+   "code": "76834",
+   "description": "TULUÁ"
+  },
+  {
+   "code": "15001",
+   "description": "TUNJA"
+  },
+  {
+   "code": "15832",
+   "description": "TUNUNGUÁ"
+  },
+  {
+   "code": "52838",
+   "description": "TÚQUERRES"
+  },
+  {
+   "code": "13836",
+   "description": "TURBACO"
+  },
+  {
+   "code": "13838",
+   "description": "TURBANÁ"
+  },
+  {
+   "code": "05837",
+   "description": "TURBO"
+  },
+  {
+   "code": "15835",
+   "description": "TURMEQUÉ"
+  },
+  {
+   "code": "15837",
+   "description": "TUTA"
+  },
+  {
+   "code": "15839",
+   "description": "TUTAZÁ"
+  },
+  {
+   "code": "25839",
+   "description": "UBALÁ"
+  },
+  {
+   "code": "25841",
+   "description": "UBAQUE"
+  },
+  {
+   "code": "76845",
+   "description": "ULLOA"
+  },
+  {
+   "code": "15842",
+   "description": "ÚMBITA"
+  },
+  {
+   "code": "25845",
+   "description": "UNE"
+  },
+  {
+   "code": "27800",
+   "description": "UNGUÍA"
+  },
+  {
+   "code": "27810",
+   "description": "UNIÓN PANAMERICANA"
+  },
+  {
+   "code": "05842",
+   "description": "URAMITA"
+  },
+  {
+   "code": "50370",
+   "description": "URIBE"
+  },
+  {
+   "code": "44847",
+   "description": "URIBIA"
+  },
+  {
+   "code": "05847",
+   "description": "URRAO"
+  },
+  {
+   "code": "44855",
+   "description": "URUMITA"
+  },
+  {
+   "code": "08849",
+   "description": "USIACURÍ"
+  },
+  {
+   "code": "25851",
+   "description": "ÚTICA"
+  },
+  {
+   "code": "05854",
+   "description": "VALDIVIA"
+  },
+  {
+   "code": "23855",
+   "description": "VALENCIA"
+  },
+  {
+   "code": "68855",
+   "description": "VALLE DE SAN JOSÉ"
+  },
+  {
+   "code": "73854",
+   "description": "VALLE DE SAN JUAN"
+  },
+  {
+   "code": "86865",
+   "description": "VALLE DEL GUAMUEZ"
+  },
+  {
+   "code": "20001",
+   "description": "VALLEDUPAR"
+  },
+  {
+   "code": "05856",
+   "description": "VALPARAÍSO (Antioquia)"
+  },
+  {
+   "code": "18860",
+   "description": "VALPARAÍSO (Caquetá)"
+  },
+  {
+   "code": "05858",
+   "description": "VEGACHÍ"
+  },
+  {
+   "code": "68861",
+   "description": "VÉLEZ"
+  },
+  {
+   "code": "73861",
+   "description": "VENADILLO"
+  },
+  {
+   "code": "05861",
+   "description": "VENECIA (Antioquia)"
+  },
+  {
+   "code": "25506",
+   "description": "VENECIA (Cundinamarca)"
+  },
+  {
+   "code": "15861",
+   "description": "VENTAQUEMADA"
+  },
+  {
+   "code": "25862",
+   "description": "VERGARA"
+  },
+  {
+   "code": "76863",
+   "description": "VERSALLES"
+  },
+  {
+   "code": "68867",
+   "description": "VETAS"
+  },
+  {
+   "code": "25867",
+   "description": "VIANÍ"
+  },
+  {
+   "code": "17867",
+   "description": "VICTORIA"
+  },
+  {
+   "code": "05873",
+   "description": "VIGÍA DEL FUERTE"
+  },
+  {
+   "code": "76869",
+   "description": "VIJES"
+  },
+  {
+   "code": "54871",
+   "description": "VILLA CARO"
+  },
+  {
+   "code": "15407",
+   "description": "VILLA DE LEYVA"
+  },
+  {
+   "code": "25843",
+   "description": "VILLA DE SAN DIEGO DE UBATÉ"
+  },
+  {
+   "code": "54874",
+   "description": "VILLA DEL ROSARIO"
+  },
+  {
+   "code": "19845",
+   "description": "VILLA RICA"
+  },
+  {
+   "code": "86885",
+   "description": "VILLAGARZÓN"
+  },
+  {
+   "code": "25871",
+   "description": "VILLAGÓMEZ"
+  },
+  {
+   "code": "73870",
+   "description": "VILLAHERMOSA"
+  },
+  {
+   "code": "17873",
+   "description": "VILLAMARÍA"
+  },
+  {
+   "code": "13873",
+   "description": "VILLANUEVA (Bolívar)"
+  },
+  {
+   "code": "85440",
+   "description": "VILLANUEVA (Casanare)"
+  },
+  {
+   "code": "44874",
+   "description": "VILLANUEVA (La Guajira)"
+  },
+  {
+   "code": "68872",
+   "description": "VILLANUEVA (Santander)"
+  },
+  {
+   "code": "25873",
+   "description": "VILLAPINZÓN"
+  },
+  {
+   "code": "73873",
+   "description": "VILLARRICA"
+  },
+  {
+   "code": "50001",
+   "description": "VILLAVICENCIO"
+  },
+  {
+   "code": "41872",
+   "description": "VILLAVIEJA"
+  },
+  {
+   "code": "25875",
+   "description": "VILLETA"
+  },
+  {
+   "code": "25878",
+   "description": "VIOTÁ"
+  },
+  {
+   "code": "15879",
+   "description": "VIRACACHÁ"
+  },
+  {
+   "code": "50711",
+   "description": "VISTAHERMOSA"
+  },
+  {
+   "code": "17877",
+   "description": "VITERBO"
+  },
+  {
+   "code": "25885",
+   "description": "YACOPÍ"
+  },
+  {
+   "code": "52885",
+   "description": "YACUANQUER"
+  },
+  {
+   "code": "41885",
+   "description": "YAGUARÁ"
+  },
+  {
+   "code": "05885",
+   "description": "YALÍ"
+  },
+  {
+   "code": "05887",
+   "description": "YARUMAL"
+  },
+  {
+   "code": "97889",
+   "description": "YAVARATÉ"
+  },
+  {
+   "code": "05890",
+   "description": "YOLOMBÓ"
+  },
+  {
+   "code": "05893",
+   "description": "YONDÓ"
+  },
+  {
+   "code": "85001",
+   "description": "YOPAL"
+  },
+  {
+   "code": "76890",
+   "description": "YOTOCO"
+  },
+  {
+   "code": "76892",
+   "description": "YUMBO"
+  },
+  {
+   "code": "13894",
+   "description": "ZAMBRANO"
+  },
+  {
+   "code": "68895",
+   "description": "ZAPATOCA"
+  },
+  {
+   "code": "47960",
+   "description": "ZAPAYÁN"
+  },
+  {
+   "code": "05895",
+   "description": "ZARAGOZA"
+  },
+  {
+   "code": "76895",
+   "description": "ZARZAL"
+  },
+  {
+   "code": "15897",
+   "description": "ZETAQUIRA"
+  },
+  {
+   "code": "25898",
+   "description": "ZIPACÓN"
+  },
+  {
+   "code": "25899",
+   "description": "ZIPAQUIRÁ"
+  },
+  {
+   "code": "47980",
+   "description": "ZONA BANANERA"
+  }
+ ]
+}

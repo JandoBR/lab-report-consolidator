@@ -1,0 +1,166 @@
+{
+ "table": "PuntoMuestreoAguaSubter",
+ "source_sheet": "CAPAS GEOGRAFICAS",
+ "fields": [
+  {
+   "name": "EXPEDIENTE",
+   "type": "String",
+   "size": 20,
+   "description": "Número de expediente asignado por la ANLA para el licenciamiento.",
+   "domain": null,
+   "obligation": "Condicional"
+  },
+  {
+   "name": "OPERADOR",
+   "type": "String",
+   "size": 100,
+   "description": "Empresa solicitante o titular de la licencia.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "PROYECTO",
+   "type": "String",
+   "size": 200,
+   "description": "Nombre del proyecto objeto de licenciamiento o licenciado.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "NUM_ACT_AD",
+   "type": "String",
+   "size": 20,
+   "description": "Número de la resolución o acto administrativo establecido por la ANLA que otorga licencia o impone obligación (Aplica para modificación de licencia o plan de manejo).",
+   "domain": null,
+   "obligation": "Condicional"
+  },
+  {
+   "name": "FEC_ACT_AD",
+   "type": "Date",
+   "size": 8,
+   "description": "Fecha de la resolución o acto administrativo que otorga licencia o impone obligación.",
+   "domain": null,
+   "obligation": "Condicional"
+  },
+  {
+   "name": "ART_ACT_AD",
+   "type": "String",
+   "size": 50,
+   "description": "Artículo, parágrafo y/o numeral de la resolución o acto administrativo que otorga licencia o impone obligación.",
+   "domain": null,
+   "obligation": "Condicional"
+  },
+  {
+   "name": "VEREDA",
+   "type": "String",
+   "size": 100,
+   "description": "Vereda en la que se localiza el punto de monitoreo.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "MUNICIPIO",
+   "type": "String",
+   "size": 5,
+   "description": "Municipio donde se localiza el punto de monitoreo.",
+   "domain": "Dom_Municipio",
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "DEPTO",
+   "type": "String",
+   "size": 2,
+   "description": "Departamento donde se localiza el punto de monitoreo.",
+   "domain": "Dom_Departamento",
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "CAR",
+   "type": "Double",
+   "size": 8,
+   "description": "Autoridad Ambiental Competente donde se localiza geográficamente el punto de monitoreo.",
+   "domain": "Dom_CAR",
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "NOMBRE",
+   "type": "String",
+   "size": 100,
+   "description": "Nombre del punto de monitoreo.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "ID_PUNTO_M",
+   "type": "String",
+   "size": 20,
+   "description": "Identificador único del punto de monitoreo, puede ser la abreviatura o siglas del NOMBRE del punto de monitoreo y puede ser alfanumérico.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "TIPO_PUNTO",
+   "type": "SmallInteger",
+   "size": 2,
+   "description": "Tipo de punto con relación a la periodicidad de visita; caracterización ambiental, monitoreo periódico (definido en el PMA), monitoreo ocasional.",
+   "domain": "Dom_PeriodMuest",
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "OCASIONAL",
+   "type": "String",
+   "size": 255,
+   "description": "Define la razón por la cual se realiza el monitoreo cuando es 'Ocasional' (Ejemplo: Por contingencia, por requerimiento de entes de control, etc.)",
+   "domain": null,
+   "obligation": "Condicional"
+  },
+  {
+   "name": "FC_MON_SUB",
+   "type": "Double",
+   "size": 8,
+   "description": "Capa geográfica a la que está asociado el monitoreo de agua subterránea (PuntoHidrogeologico, CaptacionAguaSubter o Inyeccion).",
+   "domain": "Dom_FC_MonitSub",
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "ID_RELACIO",
+   "type": "String",
+   "size": 20,
+   "description": "Identificador del punto o registro al cual pertenece o está asociado el punto de muestreo. El dato debe coincidir con el diligenciado en el campo de identificación que comienza con ID en la respectiva capa geográfica.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "OBSERV",
+   "type": "String",
+   "size": 255,
+   "description": "Incluye las observaciones que se consideren pertinentes para el elemento.",
+   "domain": null,
+   "obligation": "Opcional"
+  },
+  {
+   "name": "COTA",
+   "type": "Double",
+   "size": 8,
+   "description": "Altura en metros sobre el nivel del mar (msnm).",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "COOR_ESTE",
+   "type": "Double",
+   "size": 8,
+   "description": "Coordenada Este del punto, debe ser calculada en el Sistema de Referencia oficial Magna Sirgas y en el Origen local establecido para el proyecto u Origen al que más se ajuste el proyecto y sus elementos o componentes según su ubicación geográfica.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "COOR_NORTE",
+   "type": "Double",
+   "size": 8,
+   "description": "Coordenada Norte del punto, debe ser calculada en el Sistema de Referencia oficial Magna Sirgas y en el Origen local establecido para el proyecto u Origen al que más se ajuste el proyecto y sus elementos o componentes según su ubicación geográfica.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  }
+ ]
+}

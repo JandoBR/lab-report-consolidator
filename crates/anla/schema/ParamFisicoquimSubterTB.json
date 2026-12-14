@@ -1,0 +1,70 @@
+{
+ "table": "ParamFisicoquimSubterTB",
+ "source_sheet": "TABLAS",
+ "fields": [
+  {
+   "name": "EXPEDIENTE",
+   "type": "String",
+   "size": 20,
+   "description": "Número de expediente asignado por la ANLA para el licenciamiento.",
+   "domain": null,
+   "obligation": "Condicional"
+  },
+  {
+   "name": "ID_MUESTRA",
+   "type": "String",
+   "size": 20,
+   "description": "Número de identificación de la muestra asignado por el laboratorio. El valor debe coincidir con el diligenciado en el campo ID_MUESTRA de la tabla <<MuestreoFisicoquimSubterTB>>",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "PARAMETRO",
+   "type": "Double",
+   "size": 8,
+   "description": "Parámetro de calidad medido.",
+   "domain": "Dom_Parametro",
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "OT_PARAM",
+   "type": "String",
+   "size": 50,
+   "description": "Indicar el Nombre, Unidad de Medida y Descripción del parámetro medido cuando se selecciona 'Otro' en el campo PARAMETRO.",
+   "domain": null,
+   "obligation": "Condicional"
+  },
+  {
+   "name": "COND_DETEC",
+   "type": "String",
+   "size": 10,
+   "description": "Indicar la condición de detección para el valor registrado. Ej. diligenciar '<' cuando se desee indicar que el resultado o valor del parámetro es menor al indicado en el campo VALOR_MED",
+   "domain": null,
+   "obligation": "Condicional"
+  },
+  {
+   "name": "VALOR_MED",
+   "type": "Single",
+   "size": 4,
+   "description": "Valor obtenido del parámetro.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "LIM_DETECC",
+   "type": "Single",
+   "size": 4,
+   "description": "Corresponde al valor del límite de detección de la técnica de análisis.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "MET_DETERM",
+   "type": "String",
+   "size": 50,
+   "description": "Método de determinación del valor.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  }
+ ]
+}

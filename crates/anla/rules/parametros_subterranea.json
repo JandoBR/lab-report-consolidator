@@ -1,0 +1,309 @@
+{
+ "description": "Lab-report parameter -> ANLA Dom_Parametro. A rule applies only when the report name and unit both match; 'factor' converts the value to the unit of the domain; code 1081 (Otro) carries 'ot' in OT_PARAM.",
+ "rules": [
+  {
+   "match": "ALUMINIO TOTAL",
+   "unit": "mg Al/L",
+   "code": 1003
+  },
+  {
+   "match": "ARSENICO TOTAL",
+   "unit": "mg As/L",
+   "code": 1004
+  },
+  {
+   "match": "BARIO TOTAL",
+   "unit": "mg Ba/L",
+   "code": 1005
+  },
+  {
+   "match": "BERILIO TOTAL",
+   "unit": "mg Be/L",
+   "code": 1006
+  },
+  {
+   "match": "BORO TOTAL",
+   "unit": "mg B/L",
+   "code": 1008
+  },
+  {
+   "match": "CADMIO TOTAL",
+   "unit": "mg Cd/L",
+   "code": 1010
+  },
+  {
+   "match": "CALCIO TOTAL",
+   "unit": "mg Ca/L",
+   "code": 1011
+  },
+  {
+   "match": "COBALTO TOTAL",
+   "unit": "mg Co/L",
+   "code": 1019
+  },
+  {
+   "match": "COBRE TOTAL",
+   "unit": "mg Cu/L",
+   "code": 1020
+  },
+  {
+   "match": "CROMO TOTAL",
+   "unit": "mg Cr/L",
+   "code": 1026
+  },
+  {
+   "match": "HIERRO TOTAL",
+   "unit": "mg Fe/L",
+   "code": 1043
+  },
+  {
+   "match": "LITIO TOTAL",
+   "unit": "mg Li/L",
+   "code": 1044
+  },
+  {
+   "match": "MAGNESIO TOTAL",
+   "unit": "mg Mg/L",
+   "code": 1045
+  },
+  {
+   "match": "MANGANESO TOTAL",
+   "unit": "mg Mn/L",
+   "code": 1046
+  },
+  {
+   "match": "MERCURIO TOTAL",
+   "unit": "mg Hg/L",
+   "code": 1047
+  },
+  {
+   "match": "NIQUEL TOTAL",
+   "unit": "mg Ni/L",
+   "code": 1049
+  },
+  {
+   "match": "PLOMO TOTAL",
+   "unit": "mg Pb/L",
+   "code": 1061
+  },
+  {
+   "match": "SELENIO TOTAL",
+   "unit": "mg Se/L",
+   "code": 1066
+  },
+  {
+   "match": "SODIO TOTAL",
+   "unit": "mg Na/L",
+   "code": 1067
+  },
+  {
+   "match": "VANADIO TOTAL",
+   "unit": "mg V/L",
+   "code": 1079
+  },
+  {
+   "match": "ZINC TOTAL",
+   "unit": "mg Zn/L",
+   "code": 1080
+  },
+  {
+   "match": "CROMO HEXAVALENTE",
+   "unit": "mg Cr+6/L",
+   "code": 1027
+  },
+  {
+   "match": "ALCALINIDAD",
+   "unit": "mg CaCO3/L",
+   "code": 1002
+  },
+  {
+   "match": "ALCALINIDAD FENOLFTALEINA",
+   "unit": "mg CaCO3/L",
+   "code": 1081,
+   "ot": "Alcalinidad fenolftaleína, mg CaCO3/L"
+  },
+  {
+   "match": "AMONIACO",
+   "unit": "mg NH3/L",
+   "code": 1081,
+   "ot": "Amoníaco, mg NH3/L"
+  },
+  {
+   "match": "BICARBONATOS",
+   "unit": "mg CaCO3/L",
+   "code": 1007,
+   "factor": 1.21928,
+   "note": "mg CaCO3/L a mg HCO3/L por peso equivalente"
+  },
+  {
+   "match": "CARBONATOS",
+   "unit": "mg CaCO3/L",
+   "code": 1012,
+   "factor": 0.59957,
+   "note": "mg CaCO3/L a mg CO3/L por peso equivalente"
+  },
+  {
+   "match": "CARBONATO DE DE SODIO RESIDUAL",
+   "unit": "meq/L",
+   "code": 1081,
+   "ot": "Carbonato de sodio residual, meq/L"
+  },
+  {
+   "match": "CLORUROS",
+   "unit": "mg Cl/L",
+   "code": 1018
+  },
+  {
+   "match": "COLIFORMES TERMOTOLERANTES",
+   "unit": "NMP/100 mL",
+   "code": 1021
+  },
+  {
+   "match": "COLIFORMES TOTALES",
+   "unit": "NMP/100 mL",
+   "code": 1022
+  },
+  {
+   "match": "CONS PERMANGANATO",
+   "unit": "mg KMnO4/L",
+   "code": 1081,
+   "ot": "Consumo de permanganato, mg KMnO4/L"
+  },
+  {
+   "match": "DBO5",
+   "unit": "mg O2/L",
+   "code": 1028
+  },
+  {
+   "match": "DQO",
+   "unit": "mg O2/L",
+   "code": 1029
+  },
+  {
+   "match": "DUREZA TOTAL",
+   "unit": "mg CaCO3/L",
+   "code": 1031
+  },
+  {
+   "match": "FLUORURO",
+   "unit": "mg F-/L",
+   "code": 1081,
+   "ot": "Fluoruro, mg F-/L"
+  },
+  {
+   "match": "FOSFORO REACTIVO TOTAL",
+   "unit": "mg P-PO4/L",
+   "code": 1058,
+   "note": "la guía de referencia reporta el ortofosfato con el valor del informe; la base (P o PO4) no la fija el diccionario"
+  },
+  {
+   "match": "FOSFORO TOTAL",
+   "unit": "mg P/L",
+   "code": 1038
+  },
+  {
+   "match": "GRASAS Y ACEITE",
+   "unit": "mg/L",
+   "code": 1039
+  },
+  {
+   "match": "NITRATO",
+   "unit": "mg N-NO3/L",
+   "code": 1050,
+   "factor": 4.4268,
+   "note": "mg N-NO3/L a mg NO3/L"
+  },
+  {
+   "match": "NITRITO",
+   "unit": "mg N-NO2/L",
+   "code": 1051,
+   "factor": 3.28454,
+   "note": "mg N-NO2/L a mg NO2/L"
+  },
+  {
+   "match": "NITRATO + NITRITO",
+   "unit": "mg N/L",
+   "code": 1081,
+   "ot": "Nitrato + nitrito, mg N/L"
+  },
+  {
+   "match": "NITROGENO KJELDAHL",
+   "unit": "mg N/L",
+   "code": 1057
+  },
+  {
+   "match": "PORCENTAJE DE SODIO POSIBLE PSP",
+   "unit": "%",
+   "code": 1081,
+   "ot": "Porcentaje de sodio posible PSP, %"
+  },
+  {
+   "match": "RAS",
+   "unit": "-",
+   "code": 1078
+  },
+  {
+   "match": "SALINIDAD EFECTIVA",
+   "unit": "meq/L",
+   "code": 1081,
+   "ot": "Salinidad efectiva, meq/L"
+  },
+  {
+   "match": "SALINIDAD POTENCIAL",
+   "unit": "meq/L",
+   "code": 1081,
+   "ot": "Salinidad potencial, meq/L"
+  },
+  {
+   "match": "SOLIDOS DISUELTOS TOTALES",
+   "unit": "mg/L",
+   "code": 1068
+  },
+  {
+   "match": "SOLIDOS SUSPENDIDOS TOTALES",
+   "unit": "mg/L",
+   "code": 1070
+  },
+  {
+   "match": "SULFATOS",
+   "unit": "mg/L",
+   "code": 1072
+  },
+  {
+   "match": "TURBIDEZ",
+   "unit": "NTU",
+   "code": 1076
+  },
+  {
+   "match": "PH",
+   "unit": "Unidades pH",
+   "code": 1077
+  },
+  {
+   "match": "TEMPERATURA",
+   "unit": "°C",
+   "code": 1074
+  },
+  {
+   "match": "OXIGENO DISUELTO",
+   "unit": "mg O2/L",
+   "code": 1059
+  },
+  {
+   "match": "CONDUCTIVIDAD",
+   "unit": "µS/cm",
+   "code": 1025
+  },
+  {
+   "match": "MOLIBDENO TOTAL",
+   "unit": "mg Mo/L",
+   "code": 1048
+  },
+  {
+   "match": "NITROGENO AMONIACAL",
+   "unit": "mg N-NH3/L",
+   "code": 1052,
+   "note": "el dominio duplica 1052 y 1053"
+  }
+ ]
+}

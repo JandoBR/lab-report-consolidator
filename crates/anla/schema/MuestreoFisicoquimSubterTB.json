@@ -1,0 +1,118 @@
+{
+ "table": "MuestreoFisicoquimSubterTB",
+ "source_sheet": "TABLAS",
+ "fields": [
+  {
+   "name": "EXPEDIENTE",
+   "type": "String",
+   "size": 20,
+   "description": "Número de expediente asignado por la ANLA para el licenciamiento.",
+   "domain": null,
+   "obligation": "Condicional"
+  },
+  {
+   "name": "ID_PUNTO_M",
+   "type": "String",
+   "size": 20,
+   "description": "Identificador único del punto de monitoreo al cual pertenece la muestra. El valor debe coincidir con el diligenciado en el campo ID_PUNTO_M de la capa <<PuntoMuestreoAguaSubter>>",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "LABORAT",
+   "type": "String",
+   "size": 100,
+   "description": "Nombre del laboratorio que genera los resultados del análisis.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "COD_LAB",
+   "type": "String",
+   "size": 100,
+   "description": "Código del laboratorio que genera los resultados del análisis.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "ID_MUESTRA",
+   "type": "String",
+   "size": 20,
+   "description": "Número de identificación de la muestra asignado por el laboratorio.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "FEC_TOM",
+   "type": "Date",
+   "size": 8,
+   "description": "Fecha y hora de toma de la muestra.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "FEC_ANALIS",
+   "type": "Date",
+   "size": 8,
+   "description": "Fecha de inicio del análisis de la muestra por el laboratorio.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "T_MUEST",
+   "type": "Double",
+   "size": 8,
+   "description": "Tipo de muestreo.",
+   "domain": "Dom_Tipo_Muest",
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "INTERV_h",
+   "type": "Double",
+   "size": 8,
+   "description": "Intervalo de tiempo entre las muestras en horas (aplica para muestreo compuesto o integrado).",
+   "domain": null,
+   "obligation": "Condicional"
+  },
+  {
+   "name": "NIV_ESTAT",
+   "type": "Double",
+   "size": 8,
+   "description": "Nivel estático o piezométrico en metros sobre el nivel del mar.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "NIV_DINAM",
+   "type": "Double",
+   "size": 8,
+   "description": "Nivel dinámico en metros sobre el nivel del mar.",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "MET_ME_NIV",
+   "type": "Double",
+   "size": 8,
+   "description": "Método empleado para la medición de niveles.",
+   "domain": "Dom_Met_Niveles",
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "ERRO_ANALI",
+   "type": "Double",
+   "size": 8,
+   "description": "Error analítico obtenido a partir del balance de aniones y cationes en % para la muestra",
+   "domain": null,
+   "obligation": "Obligatorio"
+  },
+  {
+   "name": "OBSERV",
+   "type": "String",
+   "size": 255,
+   "description": "Incluye las observaciones que se consideren pertinentes para la muestra.",
+   "domain": null,
+   "obligation": "Opcional"
+  }
+ ]
+}

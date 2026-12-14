@@ -1,0 +1,15 @@
+[package]
+name = "consucaribe-anla"
+version = "0.1.0"
+edition = "2021"
+description = "ANLA deliverable tables (groundwater) built from lab reports"
+rust-version = "1.77"
+
+[dependencies]
+consucaribe-engine = { path = "../engine" }
+rust_xlsxwriter = "0.99"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+regex = "1"
+thiserror = "2"
+chrono = "0.4"

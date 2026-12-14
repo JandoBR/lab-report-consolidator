@@ -1,0 +1,1440 @@
+use std::collections::BTreeMap;
+use std::path::Path;
+
+use regex::Regex;
+use serde::{Deserialize, Serialize};
+
+use consucaribe_engine::{extract_raw, meta_get, process_raw, ExtractionSettings, Table};
+
+use crate::header::{parse_header, ReportHeader};
+use crate::mapping::{name_key, unit_key, Mapping};
+use crate::schema::{fold, Schemas};
+use crate::text::clean;
+use crate::validate::{Issue, Severity};
+use crate::{AnlaError, AnlaTable};
+
+/// Data the lab reports never carry. Everything is optional: what is not given
+/// stays empty and the validation lists it as pending.
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct ProjectInfo {
+    pub expediente: String,
+    pub operador: String,
+    pub proyecto: String,
+    pub num_act_ad: String,
+    pub fec_act_ad: String,
+    pub art_act_ad: String,
+    pub vereda: String,
+    pub depto: String,
+    pub car: String,
+    pub laborat: String,
+    pub cod_lab: String,
+    pub tipo_punto: String,
+    pub fc_mon_sub: String,
+    pub t_muest: String,
+    /// By the name the report prints (`Referencia Cliente`).
+    pub points: BTreeMap<String, PointInfo>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PointInfo {
+    pub id_punto_m: String,
+    pub nombre: String,
+    pub municipio: String,
+    pub vereda: String,
+    pub id_relacio: String,
+    pub cota: String,
+    pub coor_este: String,
+    pub coor_norte: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct ResultRow {
+    pub name: String,
+    pub unit: String,
+    /// Analytical technique (`MÉTODO ANALÍTICO`, `TECNICA`).
+    pub method: String,
+    /// Reference method (`MÉTODO REFERENCIA`, `MÉTODO`).
+    pub reference: String,
+    pub value: String,
+}
+
+/// One sample: one lab report.
+#[derive(Debug, Clone)]
+pub struct Report {
+    pub file: String,
+    pub client_ref: String,
+    pub sample_id: String,
+    pub header: ReportHeader,
+    pub results: Vec<ResultRow>,
+    /// Result tables whose header has no name, unit or value column.
+    pub skipped_tables: usize,
+    /// Result tables whose rows carry no sample code of their own and that
+    /// arrived before the report had an identity.
+    pub identityless_tables: usize,
+    /// Codes of other samples that later result tables of the file carry.
+    pub other_samples: Vec<String>,
+}
+
+pub struct Tables {
+    pub punto: AnlaTable,
+    pub muestreo: AnlaTable,
+    pub param: AnlaTable,
+}
+
+/// The report layouts name the same column differently (`DESCRIPCIÓN`,
+/// `VARIABLE`, `Parámetro`; `MÉTODO ANALÍTICO`, `TECNICA`).
+fn column(header: &[String], prefixes: &[&str]) -> Option<usize> {
+    prefixes
+        .iter()
+        .find_map(|prefix| header.iter().position(|h| fold(h).starts_with(prefix)))
+}
+
+/// A value made only of whitespace is empty, so the mandatory check counts it
+/// as pending instead of passing it as filled.
+fn set(table: &AnlaTable, row: &mut [String], field: &str, value: impl Into<String>) {
+    let value = value.into();
+    table.set(row, field, value.trim());
+}
+
+/// Reads a lab report PDF.
+pub fn read_report(path: &Path) -> Result<Report, AnlaError> {
+    let settings = ExtractionSettings::default();
+    let raw = extract_raw(path, &settings.table_strategy)?;
+    let header = parse_header(&raw.text);
+    let tables = process_raw(&raw, &settings);
+    let file = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    Ok(collect_results(file, header, &tables))
+}
+
+fn collect_results(file: String, header: ReportHeader, tables: &[Table]) -> Report {
+    let mut report = Report {
+        file,
+        client_ref: String::new(),
+        sample_id: String::new(),
+        header,
+        results: Vec::new(),
+        skipped_tables: 0,
+        identityless_tables: 0,
+        other_samples: Vec::new(),
+    };
+    for table in tables.iter().filter(|t| t.is_result) {
+        let (Some(name), Some(unit), Some(value)) = (
+            column(&table.header, &["DESCRIP", "VARIABLE", "PARAMETRO"]),
+            column(&table.header, &["UNIDAD"]),
+            column(&table.header, &["RESULTADO"]),
+        ) else {
+            report.skipped_tables += 1;
+            continue;
+        };
+        let reference = meta_get(&table.metadata, "Referencia Cliente");
+        let sample = meta_get(&table.metadata, "Código Muestra");
+        let time = meta_get(&table.metadata, "Hora Muestreo");
+        if report.sample_id.is_empty() {
+            if sample.is_empty() {
+                report.identityless_tables += 1;
+                continue;
+            }
+            report.client_ref = reference;
+            report.sample_id = sample;
+            if report.header.sample_time.is_empty() {
+                report.header.sample_time = time;
+            }
+        } else {
+            if !sample.is_empty() && sample != report.sample_id {
+                if !report.other_samples.contains(&sample) {
+                    report.other_samples.push(sample);
+                }
+                continue;
+            }
+            if report.client_ref.is_empty() && !reference.is_empty() {
+                report.client_ref = reference;
+            }
+            if report.header.sample_time.is_empty() {
+                report.header.sample_time = time;
+            }
+        }
+        let method = column(&table.header, &["METODO ANALIT", "TECNICA"]);
+        let reference = table.header.iter().position(|h| {
+            let h = fold(h);
+            h.starts_with("METODO") && !h.starts_with("METODO ANALIT")
+        });
+        for row in &table.rows {
+            let cell = |i: usize| row.get(i).map(|c| clean(c)).unwrap_or_default();
+            let name = cell(name);
+            if name.is_empty() {
+                continue;
+            }
+            report.results.push(ResultRow {
+                name,
+                unit: cell(unit),
+                method: method.map(&cell).unwrap_or_default(),
+                reference: reference.map(&cell).unwrap_or_default(),
+                value: cell(value),
+            });
+        }
+    }
+    report
+}
+
+/// `ID_PUNTO_M` derived from the name when the project does not give one.
+fn point_id(name: &str) -> String {
+    let id: String = fold(name)
+        .chars()
+        .map(|c| if c.is_ascii_alphanumeric() { c } else { '_' })
+        .collect();
+    id.trim_matches('_').chars().take(20).collect()
+}
+
+fn unique_point_id(base: &str, taken: &BTreeMap<String, String>) -> String {
+    let stem: String = base.chars().take(17).collect();
+    let mut n = 2;
+    loop {
+        let candidate = format!("{stem}_{n}");
+        if !taken.contains_key(&candidate) {
+            return candidate;
+        }
+        n += 1;
+    }
+}
+
+fn municipality_code(schemas: &Schemas, city: &str) -> Option<String> {
+    let wanted = fold(city);
+    if wanted.is_empty() {
+        return None;
+    }
+    let found: Vec<_> = schemas.domains["Dom_Municipio"]
+        .iter()
+        .filter(|v| fold(&v.description) == wanted)
+        .collect();
+    (found.len() == 1).then(|| found[0].code.clone())
+}
+
+fn number(text: &str) -> Option<f64> {
+    static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let re = RE.get_or_init(|| Regex::new(r"^-?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?$").unwrap());
+    re.is_match(text)
+        .then(|| text.replace(',', ".").parse().ok())
+        .flatten()
+}
+
+fn significant(value: f64) -> String {
+    let rounded: f64 = format!("{value:.5e}").parse().unwrap_or(value);
+    rounded.to_string()
+}
+
+/// Splits `<0,30` into the condition and the number.
+fn split_condition(value: &str) -> (&str, &str) {
+    let value = value.trim();
+    match value.chars().next() {
+        Some('<') | Some('>') => (&value[..1], value[1..].trim()),
+        _ => ("", value),
+    }
+}
+
+/// Comparable form of a reported value: same condition and same number.
+fn reading_key(value: &str) -> String {
+    let (condition, raw) = split_condition(value);
+    match number(raw) {
+        Some(x) => format!("{condition}{}", significant(x)),
+        None => format!("{condition}{}", fold(raw)),
+    }
+}
+
+/// Two printed point names can describe the same point: the subcontracted
+/// report prints the site and then the point (`Relleno Sanitario … Pozo 3`),
+/// the main report only the point (`Pozo 3`).
+fn same_point(first: &str, second: &str) -> bool {
+    fn tokens(text: &str) -> Vec<String> {
+        fold(text)
+            .split(|c: char| !c.is_alphanumeric())
+            .filter(|t| !t.is_empty())
+            .map(str::to_string)
+            .collect()
+    }
+    let a = tokens(first);
+    let b = tokens(second);
+    if a.is_empty() || b.is_empty() {
+        return false;
+    }
+    let (short, long) = if a.len() <= b.len() {
+        (&a, &b)
+    } else {
+        (&b, &a)
+    };
+    long.ends_with(short.as_slice())
+}
+
+pub fn build_tables(
+    reports: &[Report],
+    info: &ProjectInfo,
+    schemas: &Schemas,
+) -> (Tables, Vec<Issue>) {
+    let mapping = Mapping::groundwater();
+    let mut issues = Vec::new();
+    let mut punto = AnlaTable::new(&schemas.punto);
+    let mut muestreo = AnlaTable::new(&schemas.muestreo);
+    let mut param = AnlaTable::new(&schemas.param);
+
+    // A sample can come in several reports (the lab's main report plus the one
+    // of a subcontracted test). The one with the sampling date is the sample;
+    // the others only add the results it does not have.
+    let mut samples: Vec<Report> = Vec::new();
+    for report in reports {
+        let index = if report.sample_id.is_empty() {
+            None
+        } else {
+            samples.iter().position(|s| s.sample_id == report.sample_id)
+        };
+        let Some(index) = index else {
+            samples.push(report.clone());
+            continue;
+        };
+        let existing = samples[index].clone();
+        if !existing.client_ref.is_empty()
+            && !report.client_ref.is_empty()
+            && existing.client_ref != report.client_ref
+            && !same_point(&existing.client_ref, &report.client_ref)
+        {
+            issues.push(Issue {
+                table: String::new(),
+                row: None,
+                field: String::new(),
+                severity: Severity::Error,
+                message: format!(
+                    "código de muestra repetido en puntos distintos: {} («{}») y {} («{}»)",
+                    existing.file, existing.client_ref, report.file, report.client_ref
+                ),
+            });
+            samples.push(report.clone());
+            continue;
+        }
+        if !existing.header.sample_date.is_empty()
+            && !report.header.sample_date.is_empty()
+            && existing.header.sample_date != report.header.sample_date
+        {
+            issues.push(Issue {
+                table: String::new(),
+                row: None,
+                field: String::new(),
+                severity: Severity::Error,
+                message: format!(
+                    "código de muestra con dos fechas de muestreo: {} ({}) y {} ({})",
+                    existing.file,
+                    existing.header.sample_date,
+                    report.file,
+                    report.header.sample_date
+                ),
+            });
+            samples.push(report.clone());
+            continue;
+        }
+        let mut primary = existing;
+        let other =
+            if primary.header.sample_date.is_empty() && !report.header.sample_date.is_empty() {
+                std::mem::replace(&mut primary, report.clone())
+            } else {
+                report.clone()
+            };
+        let other_file = other.file.clone();
+        primary.skipped_tables += other.skipped_tables;
+        primary.identityless_tables += other.identityless_tables;
+        for sample in &other.other_samples {
+            if !primary.other_samples.contains(sample) {
+                primary.other_samples.push(sample.clone());
+            }
+        }
+        let mut added = 0usize;
+        for result in &other.results {
+            let same = primary
+                .results
+                .iter()
+                .position(|r| name_key(&r.name) == name_key(&result.name));
+            match same {
+                Some(i) if unit_key(&primary.results[i].unit) == unit_key(&result.unit) => {
+                    let kept = primary.results[i].clone();
+                    if reading_key(&kept.value) == reading_key(&result.value) {
+                        issues.push(Issue {
+                            table: String::new(),
+                            row: None,
+                            field: String::new(),
+                            severity: Severity::Info,
+                            message: format!(
+                                "{other_file}: «{}» repite la lectura de «{}» en la muestra {}; se conserva una",
+                                result.name, kept.name, primary.sample_id
+                            ),
+                        });
+                    } else {
+                        issues.push(Issue {
+                            table: String::new(),
+                            row: None,
+                            field: String::new(),
+                            severity: Severity::Error,
+                            message: format!(
+                                "{other_file}: lecturas distintas de «{}» en la muestra {}: «{}» y «{}»",
+                                result.name, primary.sample_id, kept.value, result.value
+                            ),
+                        });
+                    }
+                }
+                Some(i) => {
+                    let kept = format!(
+                        "«{}» ({})",
+                        primary.results[i].name, primary.results[i].unit
+                    );
+                    issues.push(Issue {
+                        table: String::new(),
+                        row: None,
+                        field: String::new(),
+                        severity: Severity::Info,
+                        message: format!(
+                            "{other_file}: «{}» ({}) no coincide con la unidad de {kept}; se agrega la lectura",
+                            result.name, result.unit
+                        ),
+                    });
+                    primary.results.push(result.clone());
+                    added += 1;
+                }
+                None => {
+                    primary.results.push(result.clone());
+                    added += 1;
+                }
+            }
+        }
+        if added > 0 {
+            issues.push(Issue {
+                table: String::new(),
+                row: None,
+                field: String::new(),
+                severity: Severity::Info,
+                message: format!(
+                    "informe complementario {other_file} de la muestra {}: se agregan {added} lectura(s) a {}",
+                    primary.sample_id, primary.file
+                ),
+            });
+        }
+        samples[index] = primary;
+    }
+
+    // Two different report names can fold into the same 20-character
+    // ID_PUNTO_M: the second one gets a suffix instead of the first one's row.
+    let mut point_ids: BTreeMap<String, String> = BTreeMap::new();
+    let mut id_owner: BTreeMap<String, String> = BTreeMap::new();
+    let mut punto_refs: BTreeMap<String, usize> = BTreeMap::new();
+    for (reference, point) in &info.points {
+        if !point.id_punto_m.is_empty() {
+            id_owner
+                .entry(point.id_punto_m.clone())
+                .or_insert_with(|| reference.clone());
+        }
+    }
+
+    for report in &samples {
+        let at = |message: String, severity| Issue {
+            table: String::new(),
+            row: None,
+            field: String::new(),
+            severity,
+            message: format!("{}: {message}", report.file),
+        };
+        if report.skipped_tables > 0 {
+            issues.push(Issue {
+                table: String::new(),
+                row: None,
+                field: String::new(),
+                severity: Severity::Error,
+                message: format!(
+                    "{} tabla(s) de resultados sin columnas reconocidas en {}",
+                    report.skipped_tables, report.file
+                ),
+            });
+        }
+        if report.identityless_tables > 0 {
+            issues.push(Issue {
+                table: String::new(),
+                row: None,
+                field: String::new(),
+                severity: Severity::Error,
+                message: format!(
+                    "{} tabla(s) sin código de muestra en {}; sus filas no se atribuyen a otra muestra",
+                    report.identityless_tables, report.file
+                ),
+            });
+        }
+        if !report.other_samples.is_empty() {
+            issues.push(at(
+                format!(
+                    "el informe trae tablas de otra(s) muestra(s) ({}); sus resultados no se atribuyen a «{}»",
+                    report.other_samples.join(", "),
+                    report.sample_id
+                ),
+                Severity::Error,
+            ));
+        }
+        if report.sample_id.is_empty() {
+            issues.push(at(
+                "el informe no trae «Código Muestra»; se omite".into(),
+                Severity::Error,
+            ));
+            continue;
+        }
+        let point_info = info
+            .points
+            .get(&report.client_ref)
+            .cloned()
+            .unwrap_or_default();
+        let name = if point_info.nombre.is_empty() {
+            report.client_ref.clone()
+        } else {
+            point_info.nombre.clone()
+        };
+        let id = if !point_info.id_punto_m.is_empty() {
+            let manual = point_info.id_punto_m.clone();
+            if let Some(owner) = id_owner.get(&manual) {
+                if owner != &report.client_ref {
+                    issues.push(at(
+                        format!(
+                            "ID_PUNTO_M «{manual}» está asignado a «{owner}» y a «{}»",
+                            report.client_ref
+                        ),
+                        Severity::Error,
+                    ));
+                }
+            } else {
+                id_owner.insert(manual.clone(), report.client_ref.clone());
+            }
+            point_ids.insert(report.client_ref.clone(), manual.clone());
+            manual
+        } else if let Some(id) = point_ids.get(&report.client_ref) {
+            id.clone()
+        } else {
+            let base = point_id(&report.client_ref);
+            let id = if id_owner.contains_key(&base) {
+                unique_point_id(&base, &id_owner)
+            } else {
+                base.clone()
+            };
+            if let Some(owner) = id_owner.get(&base) {
+                issues.push(at(
+                    format!(
+                        "ID_PUNTO_M «{base}» ya lo usa «{owner}»; para «{}» se usa «{id}»",
+                        report.client_ref
+                    ),
+                    Severity::Pending,
+                ));
+            }
+            point_ids.insert(report.client_ref.clone(), id.clone());
+            id_owner.insert(id.clone(), report.client_ref.clone());
+            id
+        };
+        if point_info.id_punto_m.is_empty() {
+            issues.push(at(
+                format!(
+                    "ID_PUNTO_M «{id}» derivado del nombre «{}»; confírmalo",
+                    report.client_ref
+                ),
+                Severity::Info,
+            ));
+        }
+
+        let known = punto_refs.contains_key(&report.client_ref);
+        if !known {
+            let mut row = punto.blank_row();
+            set(&punto, &mut row, "EXPEDIENTE", &info.expediente);
+            set(&punto, &mut row, "OPERADOR", &info.operador);
+            set(&punto, &mut row, "PROYECTO", &info.proyecto);
+            set(&punto, &mut row, "NUM_ACT_AD", &info.num_act_ad);
+            set(&punto, &mut row, "FEC_ACT_AD", &info.fec_act_ad);
+            set(&punto, &mut row, "ART_ACT_AD", &info.art_act_ad);
+            let vereda = if point_info.vereda.is_empty() {
+                &info.vereda
+            } else {
+                &point_info.vereda
+            };
+            set(&punto, &mut row, "VEREDA", vereda);
+            let municipio = if point_info.municipio.is_empty() {
+                municipality_code(schemas, &report.header.city).unwrap_or_default()
+            } else {
+                point_info.municipio.clone()
+            };
+            if municipio.is_empty() && !report.header.city.is_empty() {
+                issues.push(at(
+                    format!(
+                        "la ciudad «{}» no se encontró de forma única en Dom_Municipio",
+                        report.header.city
+                    ),
+                    Severity::Pending,
+                ));
+            }
+            set(&punto, &mut row, "MUNICIPIO", municipio);
+            set(&punto, &mut row, "DEPTO", &info.depto);
+            set(&punto, &mut row, "CAR", &info.car);
+            set(&punto, &mut row, "NOMBRE", &name);
+            set(&punto, &mut row, "ID_PUNTO_M", &id);
+            set(&punto, &mut row, "TIPO_PUNTO", &info.tipo_punto);
+            set(&punto, &mut row, "FC_MON_SUB", &info.fc_mon_sub);
+            set(&punto, &mut row, "ID_RELACIO", &point_info.id_relacio);
+            set(&punto, &mut row, "COTA", &point_info.cota);
+            set(&punto, &mut row, "COOR_ESTE", &point_info.coor_este);
+            set(&punto, &mut row, "COOR_NORTE", &point_info.coor_norte);
+            punto.rows.push(row);
+            punto_refs.insert(report.client_ref.clone(), punto.rows.len() - 1);
+        }
+
+        let h = &report.header;
+        let mut row = muestreo.blank_row();
+        set(&muestreo, &mut row, "EXPEDIENTE", &info.expediente);
+        set(&muestreo, &mut row, "ID_PUNTO_M", &id);
+        set(&muestreo, &mut row, "LABORAT", &info.laborat);
+        set(&muestreo, &mut row, "COD_LAB", &info.cod_lab);
+        set(&muestreo, &mut row, "ID_MUESTRA", &report.sample_id);
+        let taken = match (h.sample_date.is_empty(), h.sample_time.is_empty()) {
+            (true, _) => String::new(),
+            (false, true) => h.sample_date.clone(),
+            (false, false) => format!("{} {}", h.sample_date, h.sample_time),
+        };
+        set(&muestreo, &mut row, "FEC_TOM", taken);
+        set(&muestreo, &mut row, "FEC_ANALIS", &h.analysis_start);
+        set(&muestreo, &mut row, "T_MUEST", &info.t_muest);
+        set(&muestreo, &mut row, "OBSERV", &h.observations);
+        muestreo.rows.push(row);
+
+        let mut seen: BTreeMap<String, String> = BTreeMap::new();
+        // Parameter rows of this sample: (code, OT_PARAM) -> (row index, converted, name).
+        let mut written: BTreeMap<(String, String), (usize, bool, String)> = BTreeMap::new();
+        for result in &report.results {
+            let key = format!("{}|{}", name_key(&result.name), unit_key(&result.unit));
+            if let Some(first) = seen.get(&key) {
+                issues.push(at(
+                    format!(
+                        "«{}» y «{}» son la misma lectura en la muestra; se conserva la primera",
+                        first, result.name
+                    ),
+                    Severity::Info,
+                ));
+                continue;
+            }
+            seen.insert(key, result.name.clone());
+            let mapped = mapping.map(&result.name, &result.unit);
+            if mapped.unmapped {
+                issues.push(at(
+                    format!(
+                        "«{}» ({}): {}; va como Otro (1081)",
+                        result.name, result.unit, mapped.note
+                    ),
+                    Severity::Pending,
+                ));
+            }
+            let (condition, raw) = split_condition(&result.value);
+            let mut value = String::new();
+            let mut detection_limit = String::new();
+            match number(raw) {
+                Some(x) => {
+                    let converted = match mapped.factor {
+                        Some(f) => {
+                            issues.push(at(
+                                format!(
+                                    "«{}» ({}): {} ×{f} ({})",
+                                    result.name, result.unit, result.value, mapped.note
+                                ),
+                                Severity::Info,
+                            ));
+                            x * f
+                        }
+                        None => x,
+                    };
+                    value = significant(converted);
+                    if !condition.is_empty() {
+                        detection_limit = value.clone();
+                    }
+                }
+                None => {
+                    let not_detected =
+                        matches!(fold(raw).as_str(), "ND" | "N.D." | "N.D" | "NO DETECTADO");
+                    issues.push(at(
+                        if not_detected {
+                            format!("«{}»: no detectado (ND) y el informe no trae el límite; queda vacío", result.name)
+                        } else {
+                            format!("«{}»: el resultado «{}» no es un número; queda vacío", result.name, result.value)
+                        },
+                        if not_detected { Severity::Pending } else { Severity::Error },
+                    ));
+                }
+            }
+            let mut out = param.blank_row();
+            set(&param, &mut out, "EXPEDIENTE", &info.expediente);
+            set(&param, &mut out, "ID_MUESTRA", &report.sample_id);
+            set(&param, &mut out, "PARAMETRO", mapped.code.to_string());
+            set(
+                &param,
+                &mut out,
+                "OT_PARAM",
+                if mapped.code == 1081 {
+                    mapped.ot_param.as_str()
+                } else {
+                    ""
+                },
+            );
+            set(&param, &mut out, "COND_DETEC", condition);
+            set(&param, &mut out, "VALOR_MED", value);
+            set(&param, &mut out, "LIM_DETECC", detection_limit);
+            let method_limit = schemas
+                .param
+                .fields
+                .iter()
+                .find(|f| f.name == "MET_DETERM")
+                .and_then(|f| f.size)
+                .unwrap_or(50) as usize;
+            let technique = result.method.trim();
+            let reference = result.reference.trim();
+            let method = if technique.is_empty() && !reference.is_empty() {
+                issues.push(at(
+                    format!(
+                        "«{}»: el informe no trae técnica; se usa el método de referencia",
+                        result.name
+                    ),
+                    Severity::Info,
+                ));
+                reference
+            } else if technique.chars().count() > method_limit && !reference.is_empty() {
+                issues.push(at(
+                    format!("«{}»: la técnica supera los {method_limit} caracteres; se usa el método de referencia", result.name),
+                    Severity::Info,
+                ));
+                reference
+            } else {
+                technique
+            };
+            if method.chars().count() > method_limit {
+                issues.push(at(
+                    format!(
+                        "«{}»: el método «{method}» supera los {method_limit} caracteres",
+                        result.name
+                    ),
+                    Severity::Error,
+                ));
+            }
+            set(&param, &mut out, "MET_DETERM", method);
+            let key = (
+                param.get(&out, "PARAMETRO").to_string(),
+                param.get(&out, "OT_PARAM").to_string(),
+            );
+            let converted = mapped.factor.is_some();
+            match written.get(&key).map(|(i, c, n)| (*i, *c, n.clone())) {
+                // The same analyte reported twice (e.g. ammonia calculated from
+                // the ammoniacal nitrogen): keep the one that was not converted.
+                Some((index, was_converted, _)) if was_converted != converted => {
+                    issues.push(at(
+                        format!("«{}»: ya hay una lectura de {} en la muestra; se conserva la que no se convirtió", result.name, key.0),
+                        Severity::Info,
+                    ));
+                    if was_converted {
+                        param.rows[index] = out;
+                        written.insert(key, (index, false, result.name.clone()));
+                    }
+                }
+                // Two different parameters under the same code and OT_PARAM:
+                // keep both rows and stop the export until they are fixed.
+                Some((_, _, first)) => {
+                    issues.push(at(
+                        format!(
+                            "«{}» y «{}» dan el mismo parámetro {} y el mismo OT_PARAM «{}» en la muestra; revisa el mapeo",
+                            first, result.name, key.0, key.1
+                        ),
+                        Severity::Error,
+                    ));
+                    written.insert(key, (param.rows.len(), converted, result.name.clone()));
+                    param.rows.push(out);
+                }
+                None => {
+                    written.insert(key, (param.rows.len(), converted, result.name.clone()));
+                    param.rows.push(out);
+                }
+            }
+        }
+    }
+    (
+        Tables {
+            punto,
+            muestreo,
+            param,
+        },
+        issues,
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::validate::validate;
+
+    fn row(name: &str, unit: &str, value: &str) -> ResultRow {
+        ResultRow {
+            name: name.into(),
+            unit: unit.into(),
+            method: "Fotométria".into(),
+            reference: String::new(),
+            value: value.into(),
+        }
+    }
+
+    fn report(value: &str) -> Report {
+        Report {
+            file: "a.pdf".into(),
+            client_ref: "Pozo 1 Sitio".into(),
+            sample_id: "100".into(),
+            header: ReportHeader {
+                sample_date: "2026-03-09".into(),
+                sample_time: "08:45".into(),
+                analysis_start: "2026-03-10".into(),
+                ..Default::default()
+            },
+            results: vec![
+                row("NITRATO", "mg N-NO3/L", value),
+                row("FLUORURO", "mg F-/L", "0,5"),
+            ],
+            skipped_tables: 0,
+            identityless_tables: 0,
+            other_samples: Vec::new(),
+        }
+    }
+
+    fn anonymous_table(sample: Option<&str>, header: &[&str], rows: &[&[&str]]) -> Table {
+        let mut table = result_table(sample.unwrap_or(""), header, rows);
+        if sample.is_none() {
+            table.metadata.retain(|(k, _)| k != "Código Muestra");
+        }
+        table
+    }
+
+    fn result_table(sample: &str, header: &[&str], rows: &[&[&str]]) -> Table {
+        Table {
+            source: "a.pdf".into(),
+            page: 1,
+            pages_end: 1,
+            header: header.iter().map(|h| h.to_string()).collect(),
+            rows: rows
+                .iter()
+                .map(|r| r.iter().map(|c| c.to_string()).collect())
+                .collect(),
+            metadata: vec![
+                ("Referencia Cliente".into(), "Pozo 1".into()),
+                ("Código Muestra".into(), sample.into()),
+            ],
+            is_result: true,
+            title: String::new(),
+        }
+    }
+
+    #[test]
+    fn builds_the_three_tables_and_converts() {
+        let schemas = Schemas::embedded();
+        let (tables, _) = build_tables(&[report("<0,61")], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.punto.rows.len(), 1);
+        assert_eq!(
+            tables.punto.get(&tables.punto.rows[0], "ID_PUNTO_M"),
+            "POZO_1_SITIO"
+        );
+        let sample = &tables.muestreo.rows[0];
+        assert_eq!(tables.muestreo.get(sample, "FEC_TOM"), "2026-03-09 08:45");
+        let nitrate = &tables.param.rows[0];
+        assert_eq!(tables.param.get(nitrate, "PARAMETRO"), "1050");
+        assert_eq!(tables.param.get(nitrate, "COND_DETEC"), "<");
+        assert_eq!(tables.param.get(nitrate, "VALOR_MED"), "2.70035");
+        assert_eq!(tables.param.get(nitrate, "LIM_DETECC"), "2.70035");
+        let other = &tables.param.rows[1];
+        assert_eq!(tables.param.get(other, "PARAMETRO"), "1081");
+        assert_eq!(tables.param.get(other, "OT_PARAM"), "Fluoruro, mg F-/L");
+        assert_eq!(tables.param.get(other, "LIM_DETECC"), "");
+    }
+
+    #[test]
+    fn a_plain_result_leaves_the_detection_limit_empty() {
+        let schemas = Schemas::embedded();
+        let (tables, _) = build_tables(&[report("0,61")], &ProjectInfo::default(), &schemas);
+        let nitrate = &tables.param.rows[0];
+        assert_eq!(tables.param.get(nitrate, "COND_DETEC"), "");
+        assert_eq!(tables.param.get(nitrate, "VALOR_MED"), "2.70035");
+        assert_eq!(tables.param.get(nitrate, "LIM_DETECC"), "");
+    }
+
+    #[test]
+    fn nd_leaves_value_and_limit_empty_and_the_pending_count_follows() {
+        let schemas = Schemas::embedded();
+        let mut r = report("ND");
+        r.results.push(row("SULFATOS", "mg/L", "<0,3"));
+        let (tables, issues) = build_tables(&[r], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.param.rows.len(), 3);
+        assert_eq!(tables.param.get(&tables.param.rows[0], "VALOR_MED"), "");
+        assert_eq!(tables.param.get(&tables.param.rows[0], "LIM_DETECC"), "");
+        assert_eq!(tables.param.get(&tables.param.rows[2], "LIM_DETECC"), "0.3");
+        assert!(issues
+            .iter()
+            .any(|i| i.severity == Severity::Pending && i.message.contains("no detectado (ND)")));
+        let pending = validate(&tables, &schemas);
+        assert!(
+            pending.iter().any(|i| i.severity == Severity::Pending
+                && i.field == "LIM_DETECC"
+                && i.message.contains("2 fila(s)")),
+            "{pending:?}"
+        );
+        assert!(
+            pending.iter().any(|i| i.severity == Severity::Pending
+                && i.field == "VALOR_MED"
+                && i.message.contains("1 fila(s)")),
+            "{pending:?}"
+        );
+    }
+
+    #[test]
+    fn unreadable_result_is_an_error_and_stays_empty() {
+        let schemas = Schemas::embedded();
+        let (tables, issues) =
+            build_tables(&[report("Ausencia")], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.param.get(&tables.param.rows[0], "VALOR_MED"), "");
+        assert!(issues.iter().any(|i| i.severity == Severity::Error));
+    }
+
+    #[test]
+    fn two_spellings_of_the_same_reading_give_one_parameter() {
+        let schemas = Schemas::embedded();
+        let mut r = report("7,2");
+        r.results = vec![
+            row("**pH", "Unidades pH", "7,2"),
+            row("pH", "Unidades pH ", "7,3"),
+        ];
+        let (tables, issues) = build_tables(&[r], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.param.rows.len(), 1);
+        assert_eq!(tables.param.get(&tables.param.rows[0], "PARAMETRO"), "1077");
+        assert_eq!(tables.param.get(&tables.param.rows[0], "VALOR_MED"), "7.2");
+        assert!(issues.iter().any(|i| i.severity == Severity::Info
+            && i.message.contains("**pH")
+            && i.message.contains("se conserva la primera")));
+        assert!(!validate(&tables, &schemas)
+            .iter()
+            .any(|i| i.message.contains("parámetro repetido")));
+    }
+
+    #[test]
+    fn long_names_that_collide_on_ot_param_keep_both_rows() {
+        let schemas = Schemas::embedded();
+        let base = "PARAMETRO SIN REGLA DE MAPEO CON UN NOMBRE LARGO";
+        let mut r = report("10");
+        r.results = vec![
+            row(&format!("{base} UNO"), "x/L", "10"),
+            row(&format!("{base} DOS"), "x/L", "20"),
+        ];
+        let (tables, issues) = build_tables(&[r], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.param.rows.len(), 2);
+        let values: Vec<&str> = tables
+            .param
+            .rows
+            .iter()
+            .map(|r| tables.param.get(r, "VALOR_MED"))
+            .collect();
+        assert_eq!(values, ["10", "20"]);
+        let labels: Vec<&str> = tables
+            .param
+            .rows
+            .iter()
+            .map(|r| tables.param.get(r, "OT_PARAM"))
+            .collect();
+        assert_eq!(labels[0], labels[1]);
+        assert!(labels[0].ends_with(", x/L"), "{}", labels[0]);
+        assert!(issues
+            .iter()
+            .any(|i| i.severity == Severity::Error && i.message.contains("el mismo OT_PARAM")));
+        assert!(validate(&tables, &schemas)
+            .iter()
+            .any(|i| i.severity == Severity::Error && i.message.contains("parámetro repetido")));
+    }
+
+    #[test]
+    fn ammonia_is_other_and_does_not_collide_with_ammoniacal_nitrogen() {
+        let schemas = Schemas::embedded();
+        let mut r = report("10");
+        r.results = vec![
+            row("AMONIACO", "mg NH3/L", "11,0"),
+            row("NITROGENO AMONIACAL", "mg N-NH3/L", "9,0"),
+        ];
+        let (tables, issues) = build_tables(&[r], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.param.rows.len(), 2);
+        let codes: Vec<&str> = tables
+            .param
+            .rows
+            .iter()
+            .map(|r| tables.param.get(r, "PARAMETRO"))
+            .collect();
+        assert_eq!(codes, ["1081", "1052"]);
+        let ammonia = &tables.param.rows[0];
+        assert_eq!(tables.param.get(ammonia, "OT_PARAM"), "Amoníaco, mg NH3/L");
+        assert_eq!(tables.param.get(ammonia, "VALOR_MED"), "11");
+        assert_eq!(tables.param.get(&tables.param.rows[1], "VALOR_MED"), "9");
+        assert!(!issues
+            .iter()
+            .any(|i| i.message.contains("ya hay una lectura")));
+    }
+
+    #[test]
+    fn reactive_phosphorus_keeps_the_code_of_orthophosphates() {
+        let schemas = Schemas::embedded();
+        let mut r = report("0,5");
+        r.results = vec![row(
+            "FOSFORO REACTIVO TOTAL(Leido como ortofosfato)",
+            "mg P_PO4/L",
+            "0,5",
+        )];
+        let (tables, issues) = build_tables(&[r], &ProjectInfo::default(), &schemas);
+        let row = &tables.param.rows[0];
+        assert_eq!(tables.param.get(row, "PARAMETRO"), "1058");
+        assert_eq!(tables.param.get(row, "OT_PARAM"), "");
+        assert_eq!(tables.param.get(row, "VALOR_MED"), "0.5");
+        assert!(!issues.iter().any(|i| i.message.contains("va como Otro")));
+    }
+
+    #[test]
+    fn long_names_with_the_same_prefix_keep_their_own_point() {
+        let schemas = Schemas::embedded();
+        let refs = [
+            "Pozo La Esperanza Sector Norte A",
+            "Pozo La Esperanza Sector Norte B",
+        ];
+        let mut info = ProjectInfo::default();
+        for (i, reference) in refs.iter().enumerate() {
+            info.points.insert(
+                reference.to_string(),
+                PointInfo {
+                    cota: (100 + i).to_string(),
+                    ..Default::default()
+                },
+            );
+        }
+        let reports: Vec<Report> = refs
+            .iter()
+            .enumerate()
+            .map(|(i, reference)| {
+                let mut r = report("10");
+                r.client_ref = reference.to_string();
+                r.sample_id = (200 + i).to_string();
+                r
+            })
+            .collect();
+        let (tables, issues) = build_tables(&reports, &info, &schemas);
+        assert_eq!(tables.punto.rows.len(), 2);
+        let ids: Vec<&str> = tables
+            .punto
+            .rows
+            .iter()
+            .map(|r| tables.punto.get(r, "ID_PUNTO_M"))
+            .collect();
+        assert_ne!(ids[0], ids[1]);
+        assert!(ids[1].ends_with("_2"), "{ids:?}");
+        let cotas: Vec<&str> = tables
+            .punto
+            .rows
+            .iter()
+            .map(|r| tables.punto.get(r, "COTA"))
+            .collect();
+        assert_eq!(cotas, ["100", "101"]);
+        assert!(issues
+            .iter()
+            .any(|i| i.severity == Severity::Pending && i.message.contains("ya lo usa")));
+    }
+
+    #[test]
+    fn a_result_table_without_columns_is_reported() {
+        let tables = vec![
+            result_table(
+                "100",
+                &["DESCRIPCION", "UNIDAD", "RESULTADO"],
+                &[&["SULFATOS", "mg/L", "10"]],
+            ),
+            result_table("100", &["OTRA", "COSA"], &[&["x", "y"]]),
+        ];
+        let report = collect_results("a.pdf".into(), ReportHeader::default(), &tables);
+        assert_eq!(report.skipped_tables, 1);
+        assert_eq!(report.results.len(), 1);
+        let (_, issues) = build_tables(&[report], &ProjectInfo::default(), &Schemas::embedded());
+        assert!(issues.iter().any(|i| i.severity == Severity::Error
+            && i.message
+                .contains("1 tabla(s) de resultados sin columnas reconocidas en a.pdf")));
+    }
+
+    #[test]
+    fn results_of_another_sample_are_not_attributed_to_the_first() {
+        let tables = vec![
+            result_table(
+                "100",
+                &["DESCRIPCION", "UNIDAD", "RESULTADO"],
+                &[&["SULFATOS", "mg/L", "10"]],
+            ),
+            result_table(
+                "200",
+                &["DESCRIPCION", "UNIDAD", "RESULTADO"],
+                &[&["SULFATOS", "mg/L", "20"]],
+            ),
+        ];
+        let report = collect_results("a.pdf".into(), ReportHeader::default(), &tables);
+        assert_eq!(report.other_samples, ["200"]);
+        assert_eq!(report.results.len(), 1);
+        let (_, issues) = build_tables(&[report], &ProjectInfo::default(), &Schemas::embedded());
+        assert!(issues
+            .iter()
+            .any(|i| i.severity == Severity::Error && i.message.contains("(200)")));
+    }
+
+    #[test]
+    fn a_supplementary_report_adds_another_unit_of_the_same_parameter() {
+        let schemas = Schemas::embedded();
+        let mut main = report("7,2");
+        main.results = vec![row("**pH", "Unidades pH", "7,2")];
+        let mut extra = report("7,2");
+        extra.file = "b.pdf".into();
+        extra.header.sample_date = String::new();
+        extra.results = vec![row("pH", "Unidades pH", "7,2"), row("**pH", "meq/L", "1")];
+        let (tables, issues) = build_tables(&[main, extra], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.muestreo.rows.len(), 1);
+        let names: Vec<&str> = tables
+            .param
+            .rows
+            .iter()
+            .map(|r| tables.param.get(r, "PARAMETRO"))
+            .collect();
+        assert_eq!(names, ["1077", "1081"], "{names:?}");
+        assert!(issues.iter().any(
+            |i| i.severity == Severity::Info && i.message.contains("no coincide con la unidad")
+        ));
+        assert!(!issues.iter().any(|i| i.severity == Severity::Error));
+    }
+
+    #[test]
+    fn a_supplementary_reading_with_the_same_value_is_only_reported() {
+        let schemas = Schemas::embedded();
+        let mut main = report("7,2");
+        main.results = vec![row("**pH", "Unidades pH", "7,2")];
+        let mut extra = report("7.20");
+        extra.file = "b.pdf".into();
+        extra.header.sample_date = String::new();
+        extra.results = vec![row("pH", "Unidades pH", "7.20")];
+        let (tables, issues) = build_tables(&[main, extra], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.param.rows.len(), 1);
+        assert!(issues
+            .iter()
+            .any(|i| i.severity == Severity::Info && i.message.contains("repite la lectura")));
+        assert!(!issues.iter().any(|i| i.severity == Severity::Error));
+    }
+
+    #[test]
+    fn a_supplementary_reading_with_another_value_is_an_error() {
+        let schemas = Schemas::embedded();
+        let mut main = report("7,2");
+        main.results = vec![row("**pH", "Unidades pH", "7,2")];
+        let mut extra = report("7,4");
+        extra.file = "b.pdf".into();
+        extra.header.sample_date = String::new();
+        extra.results = vec![row("pH", "Unidades pH", "7,4")];
+        let (tables, issues) = build_tables(&[main, extra], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.param.rows.len(), 1);
+        assert!(issues.iter().any(|i| i.severity == Severity::Error
+            && i.message
+                .contains("lecturas distintas de «pH» en la muestra 100")));
+    }
+
+    #[test]
+    fn a_supplementary_report_keeps_its_skipped_tables_and_other_samples() {
+        let schemas = Schemas::embedded();
+        let mut main = report("7,2");
+        main.results = vec![row("**pH", "Unidades pH", "7,2")];
+        let mut extra = report("7,2");
+        extra.file = "b.pdf".into();
+        extra.header.sample_date = String::new();
+        extra.skipped_tables = 1;
+        extra.other_samples = vec!["999".into()];
+        extra.results = vec![row("pH", "Unidades pH", "7,2")];
+        let (tables, issues) = build_tables(&[main, extra], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.muestreo.rows.len(), 1);
+        assert!(issues.iter().any(|i| i.severity == Severity::Error
+            && i.message
+                .contains("1 tabla(s) de resultados sin columnas reconocidas en a.pdf")));
+        assert!(issues
+            .iter()
+            .any(|i| i.severity == Severity::Error && i.message.contains("(999)")));
+    }
+
+    #[test]
+    fn one_sample_code_in_two_points_is_not_merged() {
+        let schemas = Schemas::embedded();
+        let mut first = report("10");
+        first.client_ref = "Pozo 1".into();
+        let mut second = report("20");
+        second.file = "b.pdf".into();
+        second.client_ref = "Pozo 2".into();
+        second.header.sample_date = "2026-03-10".into();
+        let (tables, issues) = build_tables(&[first, second], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.muestreo.rows.len(), 2);
+        assert_eq!(tables.punto.rows.len(), 2);
+        assert!(issues.iter().any(|i| i.severity == Severity::Error
+            && i.message
+                .contains("código de muestra repetido en puntos distintos")));
+    }
+
+    #[test]
+    fn one_sample_code_in_two_points_is_not_merged_without_a_date() {
+        let schemas = Schemas::embedded();
+        let mut first = report("10");
+        first.client_ref = "Pozo 1".into();
+        let mut second = report("20");
+        second.file = "b.pdf".into();
+        second.client_ref = "Pozo 2".into();
+        second.header.sample_date = String::new();
+        let (tables, issues) = build_tables(&[first, second], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.muestreo.rows.len(), 2);
+        assert_eq!(tables.punto.rows.len(), 2);
+        assert!(issues.iter().any(|i| i.severity == Severity::Error
+            && i.message
+                .contains("código de muestra repetido en puntos distintos")));
+    }
+
+    #[test]
+    fn one_sample_code_with_two_sampling_dates_is_an_error() {
+        let schemas = Schemas::embedded();
+        let first = report("10");
+        let mut second = report("20");
+        second.file = "b.pdf".into();
+        second.header.sample_date = "2026-03-10".into();
+        let (tables, issues) = build_tables(&[first, second], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.muestreo.rows.len(), 2);
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.severity == Severity::Error
+                    && i.message.contains("dos fechas de muestreo"))
+        );
+    }
+
+    #[test]
+    fn the_subcontracted_name_is_the_site_then_the_point() {
+        assert!(same_point("Pozo 3", "Sitio de Prueba Pozo 3"));
+        assert!(same_point(
+            "Pozo 13",
+            "Sitio de Prueba Pozo 13"
+        ));
+        assert!(!same_point("Pozo 1", "Pozo 11"));
+        assert!(!same_point("Pozo 1", "Pozo 1 Norte"));
+        assert!(!same_point("Pozo 2", "Pozo 3"));
+    }
+
+    #[test]
+    fn the_subcontracted_report_of_the_same_point_is_merged() {
+        let schemas = Schemas::embedded();
+        let mut main = report("10");
+        main.client_ref = "Pozo 3".into();
+        let mut extra = report("20");
+        extra.file = "R 1.pdf".into();
+        extra.client_ref = "Sitio de Prueba Pozo 3".into();
+        extra.header.sample_date = String::new();
+        extra.results = vec![row("MOLIBDENO TOTAL", "mg Mo/L", "0,02")];
+        let (tables, issues) = build_tables(&[main, extra], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.muestreo.rows.len(), 1);
+        assert_eq!(tables.punto.rows.len(), 1);
+        assert!(issues
+            .iter()
+            .any(|i| i.severity == Severity::Info && i.message.contains("informe complementario")));
+        assert!(!issues.iter().any(|i| i.severity == Severity::Error));
+    }
+
+    #[test]
+    fn the_same_point_with_two_sampling_dates_is_an_error() {
+        let schemas = Schemas::embedded();
+        let mut main = report("10");
+        main.client_ref = "Pozo 3".into();
+        let mut extra = report("20");
+        extra.file = "R 1.pdf".into();
+        extra.client_ref = "Sitio de Prueba Pozo 3".into();
+        extra.header.sample_date = "2026-03-10".into();
+        let (tables, issues) = build_tables(&[main, extra], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.muestreo.rows.len(), 2);
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.severity == Severity::Error
+                    && i.message.contains("dos fechas de muestreo"))
+        );
+    }
+
+    #[test]
+    fn two_points_with_the_same_manual_id_are_an_error() {
+        let schemas = Schemas::embedded();
+        let mut info = ProjectInfo::default();
+        for reference in ["Pozo 1", "Pozo 2"] {
+            info.points.insert(
+                reference.to_string(),
+                PointInfo {
+                    id_punto_m: "P1".into(),
+                    ..Default::default()
+                },
+            );
+        }
+        let mut first = report("10");
+        first.client_ref = "Pozo 1".into();
+        let mut second = report("20");
+        second.client_ref = "Pozo 2".into();
+        let (tables, issues) = build_tables(&[first, second], &info, &schemas);
+        assert_eq!(tables.punto.rows.len(), 2);
+        let ids: Vec<&str> = tables
+            .punto
+            .rows
+            .iter()
+            .map(|r| tables.punto.get(r, "ID_PUNTO_M"))
+            .collect();
+        assert_eq!(ids, ["P1", "P1"]);
+        assert!(issues.iter().any(|i| i.severity == Severity::Error
+            && i.message.contains("ID_PUNTO_M «P1» está asignado")));
+        assert!(validate(&tables, &schemas)
+            .iter()
+            .any(|i| i.severity == Severity::Error && i.message.contains("ID_PUNTO_M repetido")));
+    }
+
+    #[test]
+    fn rows_of_a_table_without_sample_code_are_not_given_to_a_later_one() {
+        let tables = vec![
+            anonymous_table(
+                None,
+                &["DESCRIPCION", "UNIDAD", "RESULTADO"],
+                &[&["SULFATOS", "mg/L", "10"]],
+            ),
+            result_table(
+                "200",
+                &["DESCRIPCION", "UNIDAD", "RESULTADO"],
+                &[&["CLORUROS", "mg Cl/L", "20"]],
+            ),
+        ];
+        let report = collect_results("a.pdf".into(), ReportHeader::default(), &tables);
+        assert_eq!(report.sample_id, "200");
+        assert_eq!(report.identityless_tables, 1);
+        assert_eq!(report.results.len(), 1);
+        assert_eq!(report.results[0].name, "CLORUROS");
+        let (_tables, issues) =
+            build_tables(&[report], &ProjectInfo::default(), &Schemas::embedded());
+        assert!(issues.iter().any(|i| i.severity == Severity::Error
+            && i.message.contains("tabla(s) sin código de muestra")));
+    }
+
+    #[test]
+    fn a_table_without_sample_code_after_the_identity_keeps_its_rows() {
+        let tables = vec![
+            result_table(
+                "100",
+                &["DESCRIPCION", "UNIDAD", "RESULTADO"],
+                &[&["SULFATOS", "mg/L", "10"]],
+            ),
+            anonymous_table(
+                None,
+                &["DESCRIPCION", "UNIDAD", "RESULTADO"],
+                &[&["CLORUROS", "mg Cl/L", "20"]],
+            ),
+        ];
+        let report = collect_results("a.pdf".into(), ReportHeader::default(), &tables);
+        assert_eq!(report.identityless_tables, 0);
+        let names: Vec<&str> = report.results.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(names, ["SULFATOS", "CLORUROS"]);
+    }
+
+    #[test]
+    fn a_word_cut_by_the_end_of_the_line_is_rejoined_in_the_tables() {
+        let tables = vec![result_table(
+            "100",
+            &["DESCRIPCION", "UNIDAD", "RESULTADO", "METODO ANALITICO"],
+            &[&[
+                "PARÁMETRO CORTADO ó ptica",
+                "x/L",
+                "10",
+                "Espectroscopía de Emisión ó ptica",
+            ]],
+        )];
+        let report = collect_results("a.pdf".into(), ReportHeader::default(), &tables);
+        let (tables, _) = build_tables(&[report], &ProjectInfo::default(), &Schemas::embedded());
+        let row = &tables.param.rows[0];
+        assert_eq!(
+            tables.param.get(row, "MET_DETERM"),
+            "Espectroscopía de Emisión óptica"
+        );
+        assert_eq!(
+            tables.param.get(row, "OT_PARAM"),
+            "PARÁMETRO CORTADO óptica, x/L"
+        );
+    }
+
+    #[test]
+    fn a_value_of_only_whitespace_counts_as_empty() {
+        let schemas = Schemas::embedded();
+        let mut info = ProjectInfo {
+            laborat: "   ".into(),
+            t_muest: "\t ".into(),
+            ..Default::default()
+        };
+        info.points.insert(
+            "Pozo 1 Sitio".into(),
+            PointInfo {
+                cota: "  ".into(),
+                ..Default::default()
+            },
+        );
+        let (tables, _) = build_tables(&[report("7,2")], &info, &schemas);
+        assert_eq!(tables.muestreo.get(&tables.muestreo.rows[0], "LABORAT"), "");
+        assert_eq!(tables.muestreo.get(&tables.muestreo.rows[0], "T_MUEST"), "");
+        assert_eq!(tables.punto.get(&tables.punto.rows[0], "COTA"), "");
+        let pending = validate(&tables, &schemas);
+        assert!(
+            pending.iter().any(|i| i.severity == Severity::Pending
+                && i.field == "LABORAT"
+                && i.message.contains("1 fila(s)")),
+            "{pending:?}"
+        );
+    }
+
+    #[test]
+    fn a_blank_technique_uses_the_reference_method() {
+        let schemas = Schemas::embedded();
+        let mut r = report("7,2");
+        r.results = vec![ResultRow {
+            name: "SULFATOS".into(),
+            unit: "mg/L".into(),
+            method: String::new(),
+            reference: "SM 4500-SO4 C".into(),
+            value: "10".into(),
+        }];
+        let (tables, issues) = build_tables(&[r], &ProjectInfo::default(), &schemas);
+        assert_eq!(
+            tables.param.get(&tables.param.rows[0], "MET_DETERM"),
+            "SM 4500-SO4 C"
+        );
+        assert!(issues
+            .iter()
+            .any(|i| i.severity == Severity::Info && i.message.contains("no trae técnica")));
+    }
+
+    #[test]
+    fn a_reference_method_that_does_not_fit_is_an_error() {
+        let schemas = Schemas::embedded();
+        let mut r = report("7,2");
+        r.results = vec![ResultRow {
+            name: "SULFATOS".into(),
+            unit: "mg/L".into(),
+            method: String::new(),
+            reference: "x".repeat(51),
+            value: "10".into(),
+        }];
+        let (tables, issues) = build_tables(&[r], &ProjectInfo::default(), &schemas);
+        assert!(issues.iter().any(
+            |i| i.severity == Severity::Error && i.message.contains("supera los 50 caracteres")
+        ));
+        assert!(validate(&tables, &schemas)
+            .iter()
+            .any(|i| i.severity == Severity::Error && i.field == "MET_DETERM"));
+    }
+}
