@@ -31,3 +31,9 @@ muestras/
 
 # Windows build output
 dist-windows/
+dist-windows-annual/
+
+# Annual app
+annual-app/frontend/dist/
+annual-app/frontend/node_modules
+annual-app/src-tauri/gen/

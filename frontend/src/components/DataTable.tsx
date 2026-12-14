@@ -1,6 +1,7 @@
 import { flexRender, getCoreRowModel, useReactTable } from "@tanstack/react-table";
 import type { ColumnDef } from "@tanstack/react-table";
 import { useEffect, useMemo, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { SettingsValue } from "../lib/types";
 import { cn } from "../lib/utils";
 import { useArrowScroll } from "../lib/useArrowScroll";
@@ -15,6 +16,10 @@ export function DataTable({
   onToggleRow,
   onRename,
   onReorder,
+  headerSuffix,
+  headerTitle,
+  cellClassName,
+  cellTitle,
 }: {
   columns: TableColumn[];
   rows: SettingsValue[][];
@@ -22,6 +27,22 @@ export function DataTable({
   onToggleRow?: (index: number) => void;
   onRename?: (key: string, name: string) => void;
   onReorder?: (fromKey: string, toKey: string) => void;
+  /// Drawn after the column name, for example a required marker.
+  headerSuffix?: (columnIndex: number) => ReactNode;
+  /// Tooltip for a column header; undefined leaves it without a title.
+  headerTitle?: (columnIndex: number) => string | undefined;
+  /// Extra classes for a cell, for example to highlight a missing value.
+  cellClassName?: (
+    rowIndex: number,
+    columnIndex: number,
+    value: string,
+  ) => string | undefined;
+  /// Tooltip for a cell; undefined leaves it without a title.
+  cellTitle?: (
+    rowIndex: number,
+    columnIndex: number,
+    value: string,
+  ) => string | undefined;
 }) {
   // Ref, not state: changing state during the drag rebuilds the columns and
   // cancels the drag.
@@ -53,9 +74,14 @@ export function DataTable({
         id: `c${index}`,
         cell: (info) => <CellText value={String(info.getValue() ?? "")} />,
         accessorKey: `c${index}`,
-        header: () => <HeaderCell entry={entry} onRename={onRename} />,
+        header: () => (
+          <>
+            <HeaderCell entry={entry} onRename={onRename} />
+            {headerSuffix?.(index)}
+          </>
+        ),
       })),
-    [columns, onRename],
+    [columns, onRename, headerSuffix],
   );
 
   const table = useReactTable({
@@ -81,6 +107,7 @@ export function DataTable({
               {headerGroup.headers.map((header) => (
                 <th
                   key={header.id}
+                  title={headerTitle?.(header.index)}
                   draggable={Boolean(onReorder)}
                   onDragStart={(event) => {
                     if (!onReorder) return;
@@ -133,17 +160,23 @@ export function DataTable({
                     />
                   </td>
                 ) : null}
-                {row.getVisibleCells().map((cell) => (
-                  <td
-                    key={cell.id}
-                    className={cn(
-                      "whitespace-nowrap border-b border-gray-100 px-3 py-1.5 align-top text-gray-800",
-                      isHidden && "line-through decoration-blue-500 decoration-2",
-                    )}
-                  >
-                    {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                  </td>
-                ))}
+                {row.getVisibleCells().map((cell) => {
+                  const columnIndex = Number(cell.column.id.replace("c", ""));
+                  const value = String(cell.getValue() ?? "");
+                  return (
+                    <td
+                      key={cell.id}
+                      title={cellTitle?.(row.index, columnIndex, value)}
+                      className={cn(
+                        "whitespace-nowrap border-b border-gray-100 px-3 py-1.5 align-top text-gray-800",
+                        isHidden && "line-through decoration-blue-500 decoration-2",
+                        cellClassName?.(row.index, columnIndex, value),
+                      )}
+                    >
+                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                    </td>
+                  );
+                })}
               </tr>
             );
           })}

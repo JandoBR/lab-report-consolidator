@@ -1,0 +1,31 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Consucaribe Informe Anual",
+  "version": "0.1.0",
+  "identifier": "com.consucaribe.annual",
+  "build": {
+    "frontendDist": "../frontend/dist",
+    "devUrl": "http://127.0.0.1:1421",
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Consucaribe Informe Anual",
+        "width": 1320,
+        "height": 820,
+        "minWidth": 1100,
+        "minHeight": 640
+      }
+    ],
+    "security": { "csp": null }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "resources": ["proyecto.seed.json"],
+    "icon": ["icons/icon.ico", "icons/icon.png"]
+  }
+}

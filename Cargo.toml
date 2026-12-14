@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/engine", "src-tauri"]
+members = ["crates/engine", "crates/anla", "src-tauri", "annual-app/src-tauri"]
 
 # El parseo de PDF (lopdf/pdfsink) es carísimo sin optimizar: en un build de
 # debug `PdfDocument::open` tarda ~6.6 s y en release ~0.5 s. Optimizamos las

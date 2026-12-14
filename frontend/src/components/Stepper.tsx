@@ -6,14 +6,17 @@ export function Stepper({
   current,
   onSelect,
   maxReached,
+  steps = STEPS,
 }: {
   current: number;
   onSelect: (step: number) => void;
   maxReached: number;
+  /// Labels of the steps, in order; defaults to the consolidator's three.
+  steps?: string[];
 }) {
   return (
     <ol className="flex items-center gap-1 rounded-xl border border-gray-200 bg-gray-50 p-1">
-      {STEPS.map((label, index) => {
+      {steps.map((label, index) => {
         const step = index + 1;
         const enabled = step <= maxReached;
         const active = step === current;
@@ -53,7 +56,7 @@ export function Stepper({
               </span>
               {label}
             </button>
-            {index < STEPS.length - 1 ? (
+            {index < steps.length - 1 ? (
               <span className="px-1 text-lg text-gray-300">›</span>
             ) : null}
           </li>

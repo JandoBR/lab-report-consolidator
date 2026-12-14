@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { ChevronRight, FolderOpen, Plus, Trash2 } from "lucide-react";
 import type { ProjectMeta } from "../lib/types";
 import { pickOutputPath } from "../lib/api";
@@ -15,6 +15,12 @@ function formatDate(seconds: number): string {
   });
 }
 
+function message(error: unknown): string {
+  if (typeof error === "string") return error;
+  if (error instanceof Error) return error.message;
+  return String(error);
+}
+
 export function ProjectPicker({
   projects,
   busy,
@@ -23,6 +29,16 @@ export function ProjectPicker({
   onOpen,
   onCreate,
   onDelete,
+  title = "Consucaribe",
+  description = "Extrae las tablas de resultados de tus informes y agrúpalas por proyecto. Los informes se acumulan a medida que llegan.",
+  namePlaceholder = "P. ej. Sample 2026",
+  outputLabel = "Excel de salida",
+  outputPlaceholder = "Elige dónde guardar el .xlsx",
+  outputEditable = false,
+  onPickOutput = pickOutputPath,
+  defaultOutput,
+  createLabel = "Crear proyecto",
+  emptyText = "Todavía no hay proyectos. Crea uno para empezar.",
 }: {
   projects: ProjectMeta[];
   busy: boolean;
@@ -31,14 +47,49 @@ export function ProjectPicker({
   onOpen: (id: string) => void;
   onCreate: (name: string, output: string) => void;
   onDelete: (id: string) => void;
+  title?: string;
+  description?: string;
+  namePlaceholder?: string;
+  outputLabel?: string;
+  outputPlaceholder?: string;
+  outputEditable?: boolean;
+  onPickOutput?: () => Promise<string | null>;
+  defaultOutput?: (name: string) => Promise<string>;
+  createLabel?: string;
+  emptyText?: string;
 }) {
   const [creating, setCreating] = useState(false);
   const [name, setName] = useState("");
   const [output, setOutput] = useState("");
+  const [outputTouched, setOutputTouched] = useState(false);
+  const [pickError, setPickError] = useState("");
 
   const canCreate = name.trim() !== "" && output.trim() !== "" && !busy;
   const open = (id: string) => {
     if (!busy) onOpen(id);
+  };
+
+  useEffect(() => {
+    if (!creating || !defaultOutput || outputTouched) return;
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      defaultOutput(trimmed)
+        .then((path) => {
+          if (live) setOutput(path);
+        })
+        .catch(() => undefined);
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [name, creating, defaultOutput, outputTouched]);
+
+  const closeForm = () => {
+    setCreating(false);
+    setPickError("");
   };
 
   return (
@@ -46,11 +97,8 @@ export function ProjectPicker({
       <div className="w-full max-w-3xl space-y-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <h1 className="text-2xl font-bold text-gray-900">Consucaribe</h1>
-            <p className="text-gray-500">
-              Extrae las tablas de resultados de tus informes y agrúpalas
-              por proyecto. Los informes se acumulan a medida que llegan.
-            </p>
+            <h1 className="text-2xl font-bold text-gray-900">{title}</h1>
+            <p className="text-gray-500">{description}</p>
           </div>
           <label className="flex shrink-0 items-center gap-2 text-sm text-gray-600">
             Tamaño
@@ -73,7 +121,15 @@ export function ProjectPicker({
             <h2 className="text-lg font-bold text-gray-900">Tus proyectos</h2>
             <Button
               variant="secondary"
-              onClick={() => setCreating((value) => !value)}
+              onClick={() => {
+                if (creating) {
+                  setCreating(false);
+                  return;
+                }
+                setOutputTouched(false);
+                setPickError("");
+                setCreating(true);
+              }}
               disabled={busy}
             >
               <Plus className="h-4 w-4" /> Nuevo proyecto
@@ -90,46 +146,55 @@ export function ProjectPicker({
                   autoFocus
                   value={name}
                   onChange={(event) => setName(event.target.value)}
-                  placeholder="P. ej. Sample 2026"
+                  placeholder={namePlaceholder}
                   className="w-full rounded-lg border border-gray-300 px-3 py-2 text-base outline-none focus:border-blue-500 focus:ring-2 focus:ring-blue-200"
                 />
               </label>
               <label className="block">
                 <span className="mb-1 block text-sm font-semibold text-gray-700">
-                  Excel de salida
+                  {outputLabel}
                 </span>
                 <div className="flex items-center gap-2">
                   <input
-                    readOnly
+                    readOnly={!outputEditable}
                     value={output}
-                    placeholder="Elige dónde guardar el .xlsx"
+                    onChange={(event) => {
+                      setOutput(event.target.value);
+                      setOutputTouched(true);
+                    }}
+                    placeholder={outputPlaceholder}
+                    spellCheck={false}
                     className="w-full rounded-lg border border-gray-300 bg-white px-3 py-2 text-base text-gray-700"
                   />
                   <Button
                     variant="secondary"
                     onClick={async () => {
-                      const path = await pickOutputPath();
-                      if (path) setOutput(path);
+                      try {
+                        const path = await onPickOutput();
+                        if (path) setOutput(path);
+                        setPickError("");
+                      } catch (e) {
+                        setPickError(
+                          `No se pudo abrir el selector de carpetas: ${message(e)}`,
+                        );
+                      }
                     }}
                     disabled={busy}
                   >
                     Elegir…
                   </Button>
                 </div>
+                {pickError ? <p className="mt-1 text-sm text-red-700">{pickError}</p> : null}
               </label>
               <div className="flex justify-end gap-2">
-                <Button
-                  variant="ghost"
-                  onClick={() => setCreating(false)}
-                  disabled={busy}
-                >
+                <Button variant="ghost" onClick={closeForm} disabled={busy}>
                   Cancelar
                 </Button>
                 <Button
                   onClick={() => onCreate(name.trim(), output)}
                   disabled={!canCreate}
                 >
-                  Crear proyecto
+                  {createLabel}
                 </Button>
               </div>
             </div>
@@ -142,9 +207,7 @@ export function ProjectPicker({
           ) : null}
 
           {projects.length === 0 ? (
-            <p className="py-6 text-center text-gray-500">
-              Todavía no hay proyectos. Crea uno para empezar.
-            </p>
+            <p className="py-6 text-center text-gray-500">{emptyText}</p>
           ) : (
             <ul className="space-y-2">
               {projects.map((project) => (

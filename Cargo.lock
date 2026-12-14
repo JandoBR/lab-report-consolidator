@@ -470,6 +470,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "consucaribe-anla"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "consucaribe-engine",
+ "regex",
+ "rust_xlsxwriter",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "consucaribe-annual-app"
+version = "0.1.0"
+dependencies = [
+ "consucaribe-anla",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-dialog",
+ "uuid",
+]
+
+[[package]]
 name = "consucaribe-engine"
 version = "0.2.0"
 dependencies = [
