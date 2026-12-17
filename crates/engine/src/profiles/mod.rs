@@ -2062,12 +2062,12 @@ mod tests {
 
         let (config, output) = test_config("icomo", serde_json::Value::Null);
         let blocks = build_profile(&group, &config, &output, &settings);
-        assert_eq!(find(&blocks, "Indice DBO"), "0 (recortado)");
+        assert_eq!(find(&blocks, "Indice DBO"), "0");
         assert_eq!(find(&blocks, "Indice ICOMO"), "0,25");
 
         let (config, output) = test_config("icosus", serde_json::Value::Null);
         let blocks = build_profile(&group, &config, &output, &settings);
-        assert_eq!(find(&blocks, "Indice ICOSUS"), "1 (recortado)");
+        assert_eq!(find(&blocks, "Indice ICOSUS"), "1");
     }
 
     #[test]

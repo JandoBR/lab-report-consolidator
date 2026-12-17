@@ -119,7 +119,15 @@ pub(crate) fn icomo_profile(
     for column in 1..width {
         idbo[column] = matrix_cell(dbo5.as_ref(), column)
             .filter(|value| *value > 0.0)
-            .map(|value| clamp_unit(-0.05 + 0.7 * value.log10()));
+            .map(|value| {
+                if value < 2.0 {
+                    (0.0, false)
+                } else if value > 30.0 {
+                    (1.0, false)
+                } else {
+                    clamp_unit(-0.05 + 0.7 * value.log10())
+                }
+            });
         ict[column] = matrix_cell(coliformes.as_ref(), column).map(|value| {
             clamp_unit(if value < 500.0 {
                 0.0
@@ -207,8 +215,15 @@ pub(crate) fn icosus_profile(
     let mut icosus: Vec<Option<(f64, bool)>> = vec![None; width];
     let mut rating = vec![String::new(); width];
     for column in 1..width {
-        icosus[column] =
-            matrix_cell(sst.as_ref(), column).map(|value| clamp_unit(-0.02 + 0.003 * value));
+        icosus[column] = matrix_cell(sst.as_ref(), column).map(|value| {
+            if value < 10.0 {
+                (0.0, false)
+            } else if value > 340.0 {
+                (1.0, false)
+            } else {
+                clamp_unit(-0.02 + 0.003 * value)
+            }
+        });
         if let Some((index, _)) = icosus[column] {
             rating[column] = rv_rating(index).to_string();
         }
