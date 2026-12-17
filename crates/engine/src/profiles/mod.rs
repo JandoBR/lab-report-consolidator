@@ -1380,6 +1380,12 @@ mod tests {
         assert_eq!(value("M: veces que se midió"), "4");
         assert_eq!(value("F2 = (m / M) × 100"), "50");
         assert_eq!(value("Clasificación"), "POBRE");
+        let f3: f64 = 100.0 * (1.0 - 10.0 / 12.0);
+        let expected = (100.0f64.powi(2) + 50.0f64.powi(2) + (f3 / 3.0).powi(2)).sqrt() / 1.45;
+        assert_eq!(
+            value("Índice = IBCWQI / 1.45"),
+            format_number((expected * 100.0).round() / 100.0)
+        );
         assert_eq!(blocks[3].rows.len(), 2, "two exceeded parameters");
     }
 
@@ -1420,7 +1426,7 @@ mod tests {
             .iter()
             .find(|row| row[0].starts_with("F3 ="))
             .unwrap();
-        assert_eq!(f3[1], "0,2000");
+        assert_eq!(f3[1], "20,0000");
         // The maximum is not rounded to two decimals.
         let restricted = &blocks[1];
         let cadmium = restricted

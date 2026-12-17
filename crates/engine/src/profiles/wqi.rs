@@ -397,7 +397,7 @@ pub(crate) fn wqi_compute(
     } else {
         0.0
     };
-    let f3 = worst_pct;
+    let f3 = worst_pct * 100.0;
     let third = f3 / 3.0;
     let ibcwqi2 = f1 * f1 + f2 * f2 + third * third;
     let ibcwqi = ibcwqi2.sqrt();
