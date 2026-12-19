@@ -325,10 +325,12 @@ pub async fn open_project(
         Err(message) => (ProjectFile::default(), Some(message)),
     };
     state.anla_subterranea.reset();
-    let parsed =
-        tauri::async_runtime::spawn_blocking(move || anla_subterranea::parse_reports(paths))
-            .await
-            .map_err(|e| format!("No se pudieron leer los informes: {e}"))?;
+    let cache_dir = dir.clone();
+    let parsed = tauri::async_runtime::spawn_blocking(move || {
+        anla_subterranea::parse_reports_cached(&cache_dir, paths, anla_subterranea::parse_one)
+    })
+    .await
+    .map_err(|e| format!("No se pudieron leer los informes: {e}"))?;
     let (reports, errors) = state.anla_subterranea.apply(parsed);
     *state.project.lock().unwrap() = Some(project.clone());
     Ok(OpenResult {

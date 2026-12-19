@@ -57,7 +57,7 @@ pub struct PointInfo {
     pub art_act_ad: String,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ResultRow {
     pub name: String,
     pub unit: String,
@@ -69,7 +69,7 @@ pub struct ResultRow {
 }
 
 /// One sample: one lab report.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Report {
     pub file: String,
     pub client_ref: String,

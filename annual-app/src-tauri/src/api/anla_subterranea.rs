@@ -1,12 +1,14 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use consucaribe_anla::{
     build_tables, read_report, validate, write_tables, AnlaTable, DomainValue, Issue, ProjectInfo,
     Report, Schemas, Severity, Tables,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use super::AppState;
@@ -203,16 +205,216 @@ fn pdfs_in(path: &Path, depth: usize, out: &mut Vec<PathBuf>) {
     }
 }
 
-/// Reads the PDFs into reports; a broken file comes back as an error instead of
-/// stopping the whole batch.
-pub(super) fn parse_reports(paths: Vec<PathBuf>) -> Vec<(PathBuf, Result<Report, String>)> {
+/// Must be bumped whenever `read_report` output or the cache format changes, invalidating old caches.
+const CACHE_VERSION: u32 = 1;
+const CACHE_FILE: &str = "cache.json";
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct CacheEntry {
+    name: String,
+    size: u64,
+    modified: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    report: Option<Report>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    error: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+struct Cache {
+    #[serde(default)]
+    version: u32,
+    #[serde(default)]
+    reports: Vec<CacheEntry>,
+}
+
+fn cache_path(dir: &Path) -> PathBuf {
+    dir.join(CACHE_FILE)
+}
+
+fn read_cache(dir: &Path) -> Cache {
+    fs::read_to_string(cache_path(dir))
+        .ok()
+        .and_then(|text| serde_json::from_str(&text).ok())
+        .unwrap_or_default()
+}
+
+fn write_cache(dir: &Path, cache: &Cache) -> Result<(), String> {
+    let path = cache_path(dir);
+    let text = serde_json::to_string(cache).map_err(|e| e.to_string())?;
+    let temp = path.with_extension("json.tmp");
+    fs::write(&temp, text).map_err(|e| e.to_string())?;
+    fs::rename(&temp, &path).map_err(|e| {
+        let _ = fs::remove_file(&temp);
+        e.to_string()
+    })
+}
+
+fn file_key(path: &Path) -> Option<(String, u64, u64)> {
+    let meta = fs::metadata(path).ok()?;
+    let modified = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
+    let stamp = modified
+        .as_secs()
+        .saturating_mul(1_000_000_000)
+        .saturating_add(modified.subsec_nanos() as u64);
+    let name = path.file_name()?.to_string_lossy().into_owned();
+    Some((name, meta.len(), stamp))
+}
+
+fn worker_count(pending: usize) -> usize {
+    let cores = std::thread::available_parallelism()
+        .map(|cores| cores.get())
+        .unwrap_or(1);
+    (cores / 2).clamp(1, 2).min(pending)
+}
+
+fn parse_in_parallel<F>(paths: &[PathBuf], parse: &F) -> Vec<Result<Report, String>>
+where
+    F: Fn(&Path) -> Result<Report, String> + Sync,
+{
+    let mut outcomes: Vec<Option<Result<Report, String>>> = vec![None; paths.len()];
+    let workers = worker_count(paths.len());
+    if workers <= 1 {
+        for (index, path) in paths.iter().enumerate() {
+            outcomes[index] = Some(parse(path));
+        }
+    } else {
+        let next = AtomicUsize::new(0);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        std::thread::scope(|scope| {
+            for _ in 0..workers {
+                let sender = sender.clone();
+                let next = &next;
+                scope.spawn(move || loop {
+                    let slot = next.fetch_add(1, Ordering::Relaxed);
+                    let Some(path) = paths.get(slot) else {
+                        return;
+                    };
+                    let result = parse(path);
+                    if sender.send((slot, result)).is_err() {
+                        return;
+                    }
+                });
+            }
+            drop(sender);
+            for (slot, result) in receiver {
+                outcomes[slot] = Some(result);
+            }
+        });
+    }
+    outcomes
+        .into_iter()
+        .map(|outcome| outcome.expect("cada informe tiene resultado"))
+        .collect()
+}
+
+pub(super) fn parse_one(path: &Path) -> Result<Report, String> {
+    read_report(path).map_err(|e| e.to_string())
+}
+
+pub(super) fn parse_reports_cached<F>(
+    dir: &Path,
+    paths: Vec<PathBuf>,
+    parse: F,
+) -> Vec<(PathBuf, Result<Report, String>)>
+where
+    F: Fn(&Path) -> Result<Report, String> + Sync,
+{
+    let cache = read_cache(dir);
+    let reuse = cache.version == CACHE_VERSION;
+    let mut outcomes: Vec<Option<Result<Report, String>>> = Vec::with_capacity(paths.len());
+    let mut keys: Vec<Option<(String, u64, u64)>> = Vec::with_capacity(paths.len());
+    let mut pending: Vec<usize> = Vec::new();
+    for (index, path) in paths.iter().enumerate() {
+        let key = file_key(path);
+        let known = if reuse {
+            key.as_ref()
+                .and_then(|(name, size, modified)| {
+                    cache.reports.iter().find(|entry| {
+                        entry.name == *name && entry.size == *size && entry.modified == *modified
+                    })
+                })
+                .and_then(|entry| match (&entry.report, &entry.error) {
+                    (Some(report), _) => Some(Ok(report.clone())),
+                    (None, Some(error)) => Some(Err(error.clone())),
+                    (None, None) => None,
+                })
+        } else {
+            None
+        };
+        match known {
+            Some(result) => outcomes.push(Some(result)),
+            None => {
+                pending.push(index);
+                outcomes.push(None);
+            }
+        }
+        keys.push(key);
+    }
+
+    if !pending.is_empty() {
+        let pending_paths: Vec<PathBuf> = pending.iter().map(|&index| paths[index].clone()).collect();
+        let parsed = parse_in_parallel(&pending_paths, &parse);
+        for (slot, result) in parsed.into_iter().enumerate() {
+            outcomes[pending[slot]] = Some(result);
+        }
+    }
+
+    let entries: Vec<CacheEntry> = paths
+        .iter()
+        .zip(keys)
+        .zip(outcomes.iter())
+        .filter_map(|((_path, key), outcome)| {
+            let (name, size, modified) = key?;
+            let outcome = outcome.as_ref().expect("cada informe tiene resultado");
+            Some(match outcome {
+                Ok(report) => CacheEntry {
+                    name,
+                    size,
+                    modified,
+                    report: Some(report.clone()),
+                    error: None,
+                },
+                Err(error) => CacheEntry {
+                    name,
+                    size,
+                    modified,
+                    report: None,
+                    error: Some(error.clone()),
+                },
+            })
+        })
+        .collect();
+    let _ = write_cache(
+        dir,
+        &Cache {
+            version: CACHE_VERSION,
+            reports: entries,
+        },
+    );
+
     paths
         .into_iter()
-        .map(|path| {
-            let result = read_report(&path).map_err(|e| e.to_string());
-            (path, result)
-        })
+        .zip(outcomes)
+        .map(|(path, outcome)| (path, outcome.expect("cada informe tiene resultado")))
         .collect()
+}
+
+/// Drops cached reports that are no longer in `informes/`.
+fn prune_cache(dir: &Path) {
+    let Ok(paths) = super::projects::report_paths(dir) else {
+        return;
+    };
+    let names: HashSet<String> = paths
+        .iter()
+        .filter_map(|path| {
+            path.file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+        })
+        .collect();
+    let mut cache = read_cache(dir);
+    cache.reports.retain(|entry| names.contains(&entry.name));
+    let _ = write_cache(dir, &cache);
 }
 
 #[tauri::command]
@@ -238,9 +440,17 @@ pub async fn anla_subterranea_add_reports(
     }
     let copies = super::projects::copy_reports(&dir, &files)?;
     let generation = state.anla_subterranea.lock().generation;
-    let parsed = tauri::async_runtime::spawn_blocking(move || parse_reports(copies))
-        .await
-        .map_err(|e| format!("No se pudieron leer los informes: {e}"))?;
+    let parse_dir = dir.clone();
+    let parsed = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+        let paths = super::projects::report_paths(&parse_dir)?;
+        let wanted: HashSet<PathBuf> = copies.into_iter().collect();
+        Ok(parse_reports_cached(&parse_dir, paths, parse_one)
+            .into_iter()
+            .filter(|(path, _)| wanted.contains(path))
+            .collect::<Vec<_>>())
+    })
+    .await
+    .map_err(|e| format!("No se pudieron leer los informes: {e}"))??;
     let (reports, errors) = if state.anla_subterranea.lock().generation == generation {
         state.anla_subterranea.apply(parsed)
     } else {
@@ -277,6 +487,7 @@ pub fn anla_subterranea_remove_report(
             }
         }
     }
+    prune_cache(&dir);
     Ok(views(&state.anla_subterranea))
 }
 
@@ -292,7 +503,9 @@ pub fn anla_subterranea_clear_reports(
         reports.items.clear();
         reports.generation += 1;
     }
-    super::projects::clear_reports(&dir)
+    super::projects::clear_reports(&dir)?;
+    prune_cache(&dir);
+    Ok(())
 }
 
 fn table_view(table: &AnlaTable) -> TableView {
@@ -450,8 +663,236 @@ pub fn anla_subterranea_options() -> Options {
 
 #[cfg(test)]
 mod tests {
-    use super::first_sentence;
+    use super::*;
+    use crate::api::projects::informes_dir;
     use consucaribe_anla::{Issue, ProjectInfo, Severity};
+    use std::fs;
+    use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+    use std::time::{Duration, SystemTime};
+
+    static NEXT_SCRATCH: AtomicU32 = AtomicU32::new(0);
+
+    fn scratch_dir() -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "consucaribe-annual-cache-{}-{}",
+            std::process::id(),
+            NEXT_SCRATCH.fetch_add(1, Ordering::SeqCst)
+        ));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn write_pdf(dir: &Path, name: &str, bytes: &[u8]) -> PathBuf {
+        let path = dir.join(name);
+        if let Some(parent) = path.parent() {
+            fs::create_dir_all(parent).unwrap();
+        }
+        fs::write(&path, bytes).unwrap();
+        path
+    }
+
+    fn parsed(name: &str) -> Report {
+        Report {
+            file: name.to_string(),
+            client_ref: format!("ref-{name}"),
+            sample_id: format!("sample-{name}"),
+            header: Default::default(),
+            results: vec![consucaribe_anla::ResultRow {
+                name: "pH".to_string(),
+                unit: "unidades".to_string(),
+                method: String::new(),
+                reference: String::new(),
+                value: "7".to_string(),
+            }],
+            skipped_tables: 0,
+            identityless_tables: 0,
+            other_samples: Vec::new(),
+        }
+    }
+
+    fn counting_parser(calls: &AtomicUsize) -> impl Fn(&Path) -> Result<Report, String> + Sync + '_ {
+        move |path: &Path| {
+            calls.fetch_add(1, Ordering::SeqCst);
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            Ok(parsed(&name))
+        }
+    }
+
+    fn snapshot(results: &[(PathBuf, Result<Report, String>)]) -> Vec<(String, Result<serde_json::Value, String>)> {
+        results
+            .iter()
+            .map(|(path, result)| {
+                (
+                    path.to_string_lossy().into_owned(),
+                    result
+                        .as_ref()
+                        .map(|report| serde_json::to_value(report).unwrap())
+                        .map_err(Clone::clone),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn cache_hit_skips_parsing() {
+        let dir = scratch_dir();
+        let paths = vec![
+            write_pdf(&dir, "a.pdf", b"a"),
+            write_pdf(&dir, "b.pdf", b"b"),
+        ];
+        let calls = AtomicUsize::new(0);
+        let first = parse_reports_cached(&dir, paths.clone(), counting_parser(&calls));
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        let calls = AtomicUsize::new(0);
+        let second = parse_reports_cached(&dir, paths, counting_parser(&calls));
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        assert_eq!(snapshot(&first), snapshot(&second));
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn changed_size_or_mtime_reparses() {
+        let dir = scratch_dir();
+        let a = write_pdf(&dir, "a.pdf", b"uno");
+        let b = write_pdf(&dir, "b.pdf", b"dos");
+        let calls = AtomicUsize::new(0);
+        parse_reports_cached(&dir, vec![a.clone(), b.clone()], counting_parser(&calls));
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+
+        fs::write(&a, b"uno mas largo").unwrap();
+        let calls = AtomicUsize::new(0);
+        parse_reports_cached(&dir, vec![a.clone(), b.clone()], counting_parser(&calls));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        let stamp = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000_000);
+        fs::File::options()
+            .write(true)
+            .open(&b)
+            .unwrap()
+            .set_modified(stamp)
+            .unwrap();
+        let calls = AtomicUsize::new(0);
+        parse_reports_cached(&dir, vec![a.clone(), b.clone()], counting_parser(&calls));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+
+        let calls = AtomicUsize::new(0);
+        parse_reports_cached(&dir, vec![a, b], counting_parser(&calls));
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn version_mismatch_reparses() {
+        let dir = scratch_dir();
+        let paths = vec![write_pdf(&dir, "a.pdf", b"a")];
+        let calls = AtomicUsize::new(0);
+        parse_reports_cached(&dir, paths.clone(), counting_parser(&calls));
+        let mut cache = read_cache(&dir);
+        assert_eq!(cache.version, CACHE_VERSION);
+        cache.version = CACHE_VERSION + 1;
+        write_cache(&dir, &cache).unwrap();
+
+        let calls = AtomicUsize::new(0);
+        parse_reports_cached(&dir, paths, counting_parser(&calls));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert_eq!(read_cache(&dir).version, CACHE_VERSION);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn corrupt_cache_is_ignored() {
+        let dir = scratch_dir();
+        let paths = vec![write_pdf(&dir, "a.pdf", b"a")];
+        fs::write(cache_path(&dir), b"{ esto no es json").unwrap();
+
+        let calls = AtomicUsize::new(0);
+        let results = parse_reports_cached(&dir, paths, counting_parser(&calls));
+        assert_eq!(calls.load(Ordering::SeqCst), 1);
+        assert!(results[0].1.is_ok());
+        assert_eq!(read_cache(&dir).version, CACHE_VERSION);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn removed_file_is_dropped_from_cache() {
+        let dir = scratch_dir();
+        let informes = informes_dir(&dir);
+        let a = write_pdf(&informes, "a.pdf", b"a");
+        let b = write_pdf(&informes, "b.pdf", b"b");
+        let calls = AtomicUsize::new(0);
+        parse_reports_cached(&dir, vec![a.clone(), b.clone()], counting_parser(&calls));
+        assert_eq!(read_cache(&dir).reports.len(), 2);
+
+        fs::remove_file(&b).unwrap();
+        let calls = AtomicUsize::new(0);
+        parse_reports_cached(&dir, vec![a.clone()], counting_parser(&calls));
+        assert_eq!(calls.load(Ordering::SeqCst), 0);
+        let names: Vec<String> = read_cache(&dir)
+            .reports
+            .iter()
+            .map(|entry| entry.name.clone())
+            .collect();
+        assert_eq!(names, vec!["a.pdf".to_string()]);
+
+        prune_cache(&dir);
+        let cache = read_cache(&dir);
+        assert_eq!(cache.reports.len(), 1);
+        assert_eq!(cache.reports[0].name, "a.pdf");
+
+        fs::remove_file(&a).unwrap();
+        prune_cache(&dir);
+        assert!(read_cache(&dir).reports.is_empty());
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn parallel_parse_keeps_order() {
+        let dir = scratch_dir();
+        let names = [
+            "z.pdf", "a.pdf", "m.pdf", "b.pdf", "y.pdf", "c.pdf", "x.pdf", "d.pdf",
+        ];
+        let paths: Vec<PathBuf> = names
+            .iter()
+            .map(|name| write_pdf(&dir, name, name.as_bytes()))
+            .collect();
+        let parse = |path: &Path| {
+            let name = path.file_name().unwrap().to_string_lossy().into_owned();
+            let position = names.iter().position(|candidate| *candidate == name).unwrap();
+            std::thread::sleep(Duration::from_millis(((names.len() - position) * 5) as u64));
+            Ok(parsed(&name))
+        };
+        let results = parse_reports_cached(&dir, paths.clone(), parse);
+        let got: Vec<PathBuf> = results.iter().map(|(path, _)| path.clone()).collect();
+        assert_eq!(got, paths);
+        for (path, (_, result)) in paths.iter().zip(&results) {
+            let report = result.as_ref().unwrap();
+            assert_eq!(
+                report.file,
+                path.file_name().unwrap().to_string_lossy()
+            );
+        }
+
+        let results = parse_reports_cached(&dir, paths.clone(), |_| -> Result<Report, String> {
+            Err("no debe parsear".to_string())
+        });
+        let got: Vec<PathBuf> = results.iter().map(|(path, _)| path.clone()).collect();
+        assert_eq!(got, paths);
+        for (path, (_, result)) in paths.iter().zip(&results) {
+            assert_eq!(
+                result.as_ref().unwrap().file,
+                path.file_name().unwrap().to_string_lossy()
+            );
+        }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn first_sentence_keeps_one_sentence() {
@@ -485,7 +926,6 @@ mod tests {
         let plain: ProjectInfo = serde_json::from_str("{}").unwrap();
         assert!(plain.param_aliases.is_empty());
     }
-
     #[test]
     fn issue_json_passes_name_unit_and_suggestion() {
         let issue = Issue {

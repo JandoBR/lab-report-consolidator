@@ -1,7 +1,8 @@
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 
 /// What the report carries outside its result table.
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct ReportHeader {
     /// `YYYY-MM-DD` of the sampling.
     pub sample_date: String,
