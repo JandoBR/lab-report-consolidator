@@ -1,7 +1,7 @@
 {
   "name": "consucaribe",
   "private": true,
-  "version": "0.3.0",
+  "version": "0.4.0",
   "scripts": {
     "version:sync": "node scripts/sync-version.mjs",
     "version:sync:annual": "node scripts/sync-version.mjs --annual",
