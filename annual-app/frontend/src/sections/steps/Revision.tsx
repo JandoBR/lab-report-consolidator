@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertCircle, AlertTriangle, CheckCircle2 } from "lucide-react";
+import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
 import { Button, Card } from "../../../../../frontend/src/components/ui";
 import { DataTable } from "../../../../../frontend/src/components/DataTable";
 import { cn } from "../../../../../frontend/src/lib/utils";
@@ -93,6 +93,7 @@ export default function Revision({
   onAcceptAlias: (name: string, rule: string) => void;
 }) {
   const [tab, setTab] = useState(0);
+  const [open, setOpen] = useState<boolean | null>(null);
 
   const groups = useMemo(
     () => groupIssues(result.issues, result.tables.map((entry) => entry.name)),
@@ -174,6 +175,7 @@ export default function Revision({
     );
   }
 
+  const showDetails = open ?? errors > 0;
   const tone = errors > 0 ? "error" : fixable > 0 ? "pending" : "ok";
   const headline =
     errors > 0
@@ -201,84 +203,96 @@ export default function Revision({
     },
   }[tone];
 
+  const details = actionable.length + others;
+
+  const itemKey = (group: IssueGroup) =>
+    `${group.severity}\u0000${group.table}\u0000${group.field}\u0000${group.name ?? ""}\u0000${group.message}\u0000${group.count}`;
+
+  const itemText = (group: IssueGroup) => (
+    <>
+      {group.field && !isAliasGroup(group) ? (
+        <span
+          className="font-semibold text-gray-900"
+          title={help.get(`${group.table}\u0000${group.field}`)}
+        >
+          {group.label}:{" "}
+        </span>
+      ) : null}
+      {groupText(group)}
+    </>
+  );
+
   return (
     <div className="fade-in flex min-h-0 flex-1 flex-col gap-2">
-      <div
-        className={cn(
-          "flex shrink-0 items-center gap-3 rounded-lg border px-4 py-2 text-xl font-bold",
-          status.box,
-        )}
-      >
-        {status.icon}
-        <span className="min-w-0 break-words">{headline}</span>
-      </div>
-
-      {actionable.length > 0 ? (
-        <div className="max-h-48 shrink-0 overflow-y-auto rounded-lg border border-gray-200 bg-white">
-          <ul className="divide-y divide-gray-100">
-            {actionable.map((group) => {
-              const target = targetOf(group);
-              const files = group.files.length;
-              const counter =
-                files > 1 ? `en ${files} informes` : group.count > 1 ? `× ${group.count}` : null;
-              const description = help.get(`${group.table}\u0000${group.field}`);
-              return (
-                <li
-                  key={`${group.severity}\u0000${group.table}\u0000${group.field}\u0000${group.name ?? ""}\u0000${group.message}\u0000${group.count}`}
-                  className="flex items-start gap-3 px-3 py-2"
-                >
-                  <div className="min-w-0 flex-1">
-                    <p className="break-words text-sm text-gray-800">
-                      {group.field && !isAliasGroup(group) ? (
-                        <span
-                          className="font-semibold text-gray-900"
-                          title={description}
-                        >
-                          {group.label}:{" "}
-                        </span>
-                      ) : null}
-                      {groupText(group)}
-                    </p>
-                    {counter ? (
-                      <p className="mt-0.5 text-xs text-gray-500">{counter}</p>
-                    ) : null}
-                  </div>
-                  {target === "alias" && group.name && group.suggestion ? (
-                    <Button
-                      className="shrink-0 px-3 py-1.5 text-sm"
-                      onClick={() => onAcceptAlias(group.name!, group.suggestion!)}
-                    >
-                      Sí, es correcto
-                    </Button>
-                  ) : target === "datos" ? (
-                    <Button
-                      variant="secondary"
-                      className="shrink-0 px-3 py-1.5 text-sm"
-                      onClick={() => onStep(2)}
-                    >
-                      Ir a Datos
-                    </Button>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+      <div className={cn("shrink-0 rounded-lg border", status.box)}>
+        <div className="flex items-center gap-3 px-4 py-2">
+          {status.icon}
+          <span className="min-w-0 flex-1 break-words text-lg font-bold">{headline}</span>
+          {details > 0 ? (
+            <button
+              type="button"
+              onClick={() => setOpen((value) => !value)}
+              aria-expanded={showDetails}
+              className="flex shrink-0 items-center gap-1 rounded-md border border-current/20 bg-white/70 px-3 py-1 text-sm font-semibold hover:bg-white"
+            >
+              {showDetails ? "Ocultar detalles" : "Ver detalles"}
+              {showDetails ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
+            </button>
+          ) : null}
         </div>
-      ) : null}
-
-      {others > 0 ? (
-        <p className="shrink-0 text-base text-gray-500">
-          {others === 1
-            ? "Otro campo queda vacío porque los informes no lo traen. Se explica en el archivo LEAME.txt."
-            : `Otros ${others} campos quedan vacíos porque los informes no los traen. Se explican en el archivo LEAME.txt.`}
-        </p>
-      ) : null}
+        {showDetails ? (
+          <div className="max-h-56 overflow-y-auto border-t border-current/10 bg-white text-gray-800">
+            {actionable.length > 0 ? (
+              <ul className="divide-y divide-gray-100">
+                {actionable.map((group) => {
+                  const target = targetOf(group);
+                  return (
+                    <li key={itemKey(group)} className="flex items-center gap-3 px-4 py-1.5">
+                      <p className="min-w-0 flex-1 break-words text-sm">{itemText(group)}</p>
+                      {target === "alias" && group.name && group.suggestion ? (
+                        <Button
+                          className="shrink-0 px-3 py-1 text-sm"
+                          onClick={() => onAcceptAlias(group.name!, group.suggestion!)}
+                        >
+                          Sí, es correcto
+                        </Button>
+                      ) : target === "datos" ? (
+                        <Button
+                          variant="secondary"
+                          className="shrink-0 px-3 py-1 text-sm"
+                          onClick={() => onStep(2)}
+                        >
+                          Ir a Datos
+                        </Button>
+                      ) : null}
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+            {others > 0 ? (
+              <div className="border-t border-gray-100 px-4 py-2">
+                <p className="text-xs font-semibold uppercase tracking-wide text-gray-500">
+                  Los informes no traen estos datos (se explica en LEAME.txt)
+                </p>
+                <ul className="mt-1 space-y-0.5 text-sm text-gray-600">
+                  {otherPending.map((group) => (
+                    <li key={itemKey(group)} className="break-words">
+                      {itemText(group)}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
 
       <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2">
         <TableSelector tables={options} selected={index} onSelect={setTab} />
         {table.rows.length > SHOWN_ROWS ? (
-          <span className="ml-auto shrink-0 text-xs text-gray-400">
-            Vista previa de {SHOWN_ROWS} de {table.rows.length} filas; al exportar van todas.
+          <span className="ml-auto shrink-0 text-xs text-gray-500">
+            Se ven {SHOWN_ROWS} de {table.rows.length} filas
           </span>
         ) : null}
       </div>

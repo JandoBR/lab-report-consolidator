@@ -5,15 +5,10 @@ import { Button, Card } from "../../../../../frontend/src/components/ui";
 import { errorMessage } from "../../api";
 import type { BuildResult } from "../anla-subterranea-api";
 
-const FILES = [
-  { name: "PuntoMuestreoAguaSubter.xlsx", table: "PuntoMuestreoAguaSubter" },
-  { name: "MuestreoFisicoquimSubterTB.xlsx", table: "MuestreoFisicoquimSubterTB" },
-  { name: "ParamFisicoquimSubterTB.xlsx", table: "ParamFisicoquimSubterTB" },
-];
-
 const basename = (path: string) => path.split(/[\\/]/).pop() || path;
 
 export default function Exportar({
+  sectionTitle,
   result,
   reports,
   dest,
@@ -24,6 +19,7 @@ export default function Exportar({
   onOpen,
   onReveal,
 }: {
+  sectionTitle: string;
   result: BuildResult;
   reports: number;
   dest: string;
@@ -35,9 +31,6 @@ export default function Exportar({
   onReveal: (path: string) => void;
 }) {
   const [folderError, setFolderError] = useState("");
-
-  const rowsOf = (table: string) =>
-    result.tables.find((entry) => entry.name === table)?.rows.length ?? 0;
 
   const reason =
     reports === 0
@@ -63,34 +56,34 @@ export default function Exportar({
   return (
     <div className="fade-in mx-auto max-w-2xl space-y-5">
       <Card>
-        <h2 className="mb-3 text-lg font-bold text-gray-800">¿Qué se va a generar?</h2>
-        <ul className="space-y-2 text-base text-gray-800">
-          {FILES.map((file) => (
-            <li key={file.name} className="flex items-baseline justify-between gap-3">
-              <span className="min-w-0 break-all">{file.name}</span>
-              <span className="shrink-0 text-sm text-gray-500">
-                {rowsOf(file.table)} {rowsOf(file.table) === 1 ? "fila" : "filas"}
-              </span>
+        <h2 className="mb-3 text-lg font-bold text-gray-800">Archivos que se van a generar</h2>
+        <section>
+          <p className="mb-1 text-sm font-semibold text-gray-500">{sectionTitle}</p>
+          <ul className="space-y-1 text-base text-gray-800">
+            {result.tables.map((table) => (
+              <li key={table.name} className="flex items-baseline justify-between gap-3">
+                <span className="min-w-0 break-all">{table.name}.xlsx</span>
+                <span className="shrink-0 text-sm text-gray-500">
+                  {table.rows.length} {table.rows.length === 1 ? "fila" : "filas"}
+                </span>
+              </li>
+            ))}
+            <li className="flex items-baseline justify-between gap-3">
+              <span>LEAME.txt</span>
+              <span className="shrink-0 text-sm text-gray-500">explica los datos vacíos</span>
             </li>
-          ))}
-          <li className="flex items-baseline justify-between gap-3">
-            <span>LEAME.txt</span>
-            <span className="shrink-0 text-sm text-gray-500">explica los campos vacíos</span>
-          </li>
-        </ul>
-      </Card>
-
-      <Card>
-        <h2 className="mb-3 text-lg font-bold text-gray-800">¿Dónde se guarda?</h2>
-        <div className="flex items-start gap-2">
-          <p className="min-w-0 flex-1 break-all rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-base text-gray-700">
-            {dest || "Sin carpeta"}
-          </p>
-          <Button variant="secondary" className="shrink-0" onClick={() => void changeFolder()}>
-            Cambiar carpeta…
-          </Button>
+          </ul>
+        </section>
+        <div className="mt-4 border-t border-gray-100 pt-4">
+          <p className="mb-1 text-sm font-semibold text-gray-500">Se guardan en</p>
+          <div className="flex items-center gap-2">
+            <p className="min-w-0 flex-1 break-all text-base text-gray-800">{dest || "Sin carpeta"}</p>
+            <Button variant="secondary" className="shrink-0" onClick={() => void changeFolder()}>
+              Cambiar carpeta…
+            </Button>
+          </div>
+          {folderError ? <p className="mt-2 text-sm text-red-700">{folderError}</p> : null}
         </div>
-        {folderError ? <p className="mt-2 text-sm text-red-700">{folderError}</p> : null}
       </Card>
 
       <div className="space-y-2">
@@ -99,39 +92,30 @@ export default function Exportar({
           onClick={onExport}
           disabled={reason !== "" || exporting}
         >
-          Exportar tablas ANLA
+          Exportar a Excel
         </Button>
         {reason ? <p className="text-sm text-gray-600">{reason}</p> : null}
       </div>
 
       {saved.length > 0 ? (
-        <div className="space-y-3 rounded-xl border border-green-200 bg-green-50 p-5">
-          <p className="text-lg font-bold text-green-900">
-            {saved.length === 1
-              ? "Listo: se guardó 1 archivo."
-              : `Listo: se guardaron ${saved.length} archivos.`}
-          </p>
-          <p className="break-all text-sm text-gray-600">{dest}</p>
-          <Button className="w-full py-3 text-lg" onClick={() => onReveal(saved[0])}>
-            Abrir la carpeta
-          </Button>
-          <ul className="space-y-2 border-t border-green-200 pt-3">
-            {saved.map((file) => (
-              <li key={file} className="flex items-center gap-2">
-                <span className="min-w-0 flex-1 break-all text-sm text-gray-800">
-                  {basename(file)}
-                </span>
-                <Button
-                  variant="secondary"
-                  className="shrink-0 px-3 py-1.5 text-sm"
-                  onClick={() => onOpen(file)}
-                >
-                  <ExternalLink className="h-4 w-4" />
-                  Abrir
-                </Button>
-              </li>
-            ))}
-          </ul>
+        <div className="space-y-2 text-green-700">
+          <p>Guardado en:</p>
+          {saved.map((file) => (
+            <div key={file} className="flex items-center gap-2">
+              <button
+                type="button"
+                className="min-w-0 flex-1 truncate text-left underline hover:text-green-900"
+                title="Mostrar en la carpeta"
+                onClick={() => onReveal(file)}
+              >
+                {basename(file)}
+              </button>
+              <Button variant="secondary" className="shrink-0" onClick={() => onOpen(file)}>
+                <ExternalLink className="h-4 w-4" />
+                Abrir
+              </Button>
+            </div>
+          ))}
         </div>
       ) : null}
     </div>

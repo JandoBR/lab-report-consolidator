@@ -64,6 +64,7 @@ export default function AnlaSubterranea({
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
   const [ready, setReady] = useState(false);
+  const [pending, setPending] = useState<string[]>([]);
   const [done, setDone] = useState<{ reports: number; failed: number } | null>(null);
   const buildSeq = useRef(0);
   const generation = useRef(0);
@@ -111,9 +112,8 @@ export default function AnlaSubterranea({
         for (const problem of added.errors) merged.set(problem.file, problem);
         return [...merged.values()];
       });
-      if (added.reports.length > 0) {
-        setDone({ reports: added.reports.length, failed: added.errors.length });
-      }
+      const read = paths.length - added.errors.length;
+      if (read > 0) setDone({ reports: read, failed: added.errors.length });
     } catch (e) {
       if (started === generation.current) {
         setError(`No se pudieron leer los informes: ${errorMessage(e)}`);
@@ -123,6 +123,18 @@ export default function AnlaSubterranea({
       if (reading.current === 0) setAnalyzing(false);
     }
   }, []);
+
+  const stage = useCallback((paths: string[]) => {
+    const pdfs = paths.filter((path) => path.toLowerCase().endsWith(".pdf"));
+    if (pdfs.length === 0) return;
+    setPending((current) => [...new Set([...current, ...pdfs])]);
+  }, []);
+
+  const addBatch = async () => {
+    const paths = pending;
+    setPending([]);
+    await add(paths);
+  };
 
   const dismiss = (file: string) =>
     setProblems((prev) => prev.filter((p) => p.file !== file));
@@ -143,12 +155,12 @@ export default function AnlaSubterranea({
         const kind = event.payload.type;
         if (kind === "over" || kind === "enter") setDragging(true);
         else setDragging(false);
-        if (kind === "drop") void add(event.payload.paths);
+        if (kind === "drop") stage(event.payload.paths);
       })
       .then((fn) => (off = fn))
       .catch((e) => setError(`No se pudo activar arrastrar y soltar: ${errorMessage(e)}`));
     return () => off?.();
-  }, [add]);
+  }, [stage]);
 
   useEffect(() => {
     if (!ready) return;
@@ -177,7 +189,7 @@ export default function AnlaSubterranea({
   const pick = async () => {
     try {
       const chosen = await open({ multiple: true, filters: [{ name: "Informes PDF", extensions: ["pdf"] }] });
-      if (chosen) await add(Array.isArray(chosen) ? chosen : [chosen]);
+      if (chosen) stage(Array.isArray(chosen) ? chosen : [chosen]);
     } catch (e) {
       setError(`No se pudo abrir el selector de archivos: ${errorMessage(e)}`);
     }
@@ -204,14 +216,30 @@ export default function AnlaSubterranea({
     }
   };
 
-  const remove = async (id: number) => {
+  const removeMany = async (ids: number[]) => {
+    if (ids.length === 0) return;
+    if (ids.length === reports.length) {
+      await clear();
+      return;
+    }
+    if (
+      ids.length > 1 &&
+      !(await askToConfirm(`Se quitarán ${ids.length} informes de este proyecto.`, "Quitar"))
+    ) {
+      return;
+    }
     setError("");
     try {
-      setReports(await removeReport(id));
+      let next = reports;
+      for (const id of ids) next = await removeReport(id);
+      setReports(next);
     } catch (e) {
       setError(`No se pudo quitar el informe: ${errorMessage(e)}`);
     }
   };
+
+  const openReport = (path: string) =>
+    void openPath(path).catch((e) => setError(errorMessage(e)));
 
   const exportAll = async () => {
     const dir = dest.trim();
@@ -308,11 +336,15 @@ export default function AnlaSubterranea({
             reports={reports}
             problems={problems}
             dragging={dragging}
+            pending={pending}
+            busy={analyzing}
             onPick={() => void pick()}
-            onRemove={(id) => void remove(id)}
-            onClear={() => void clear()}
+            onRemovePending={(path) => setPending((current) => current.filter((p) => p !== path))}
+            onClearPending={() => setPending([])}
+            onAddBatch={() => void addBatch()}
+            onRemove={(ids) => void removeMany(ids)}
+            onOpen={openReport}
             onDismiss={dismiss}
-            onContinue={() => onStep(2)}
           />
         ) : null}
 
@@ -354,6 +386,7 @@ export default function AnlaSubterranea({
             />
           ) : (
             <Exportar
+              sectionTitle={sectionTitle}
               result={result}
               reports={reports.length}
               dest={dest}

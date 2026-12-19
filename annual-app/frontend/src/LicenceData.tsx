@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { Card } from "../../../frontend/src/components/ui";
 import { cn } from "../../../frontend/src/lib/utils";
 import type { DomainValue, ProjectCommon } from "./api";
@@ -24,6 +26,8 @@ export default function LicenceData({
   options: Options | null;
 }) {
   const missingCount = REQUIRED.filter((key) => common[key].trim() === "").length;
+  const [expanded, setExpanded] = useState<boolean | null>(null);
+  const open = expanded ?? missingCount > 0;
 
   const set = (key: keyof ProjectCommon) => (value: string) =>
     onCommonChange({ ...common, [key]: value });
@@ -72,12 +76,27 @@ export default function LicenceData({
   const missingMunicipio = common.municipio.trim() === "";
 
   return (
-    <Card className="space-y-4 p-5">
-      <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-gray-800">Datos de la licencia</h2>
+    <Card className="p-0">
+      <button
+        type="button"
+        onClick={() => setExpanded(!open)}
+        aria-expanded={open}
+        className="flex w-full items-center gap-2 px-5 py-4 text-left"
+      >
+        {open ? (
+          <ChevronDown className="h-4 w-4 shrink-0 text-gray-500" />
+        ) : (
+          <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" />
+        )}
+        <span className="text-lg font-semibold text-gray-800">Datos de la licencia</span>
+        {!open ? (
+          <span className="min-w-0 truncate text-sm text-gray-500">
+            {[common.expediente, common.proyecto].filter(Boolean).join(" · ")}
+          </span>
+        ) : null}
         <span
           className={cn(
-            "shrink-0 text-sm font-semibold",
+            "ml-auto shrink-0 text-sm font-semibold",
             missingCount === 0 ? "text-green-700" : "text-amber-700",
           )}
         >
@@ -87,8 +106,9 @@ export default function LicenceData({
               ? "Falta 1 dato"
               : `Faltan ${missingCount} datos`}
         </span>
-      </div>
-      <div className="grid gap-4 lg:grid-cols-2">
+      </button>
+      {open ? (
+      <div className="grid gap-4 border-t border-gray-100 px-5 py-4 lg:grid-cols-2">
         {text("expediente", "Expediente")}
         {text("operador", "Operador")}
         {text("proyecto", "Proyecto")}
@@ -115,6 +135,7 @@ export default function LicenceData({
         {text("vereda", "Vereda")}
         {select("car", "Autoridad ambiental (CAR)", options?.car ?? [])}
       </div>
+      ) : null}
     </Card>
   );
 }
