@@ -89,6 +89,8 @@ pub struct Tables {
     pub punto: AnlaTable,
     pub muestreo: AnlaTable,
     pub param: AnlaTable,
+    /// Report names of the points, after complementary reports are merged.
+    pub points: Vec<String>,
 }
 
 struct Unmatched {
@@ -842,11 +844,13 @@ pub fn build_tables(
             suggestion: info.suggestion,
         });
     }
+    let points = punto_refs.into_keys().collect();
     (
         Tables {
             punto,
             muestreo,
             param,
+            points,
         },
         issues,
     )
@@ -1323,6 +1327,7 @@ mod tests {
         let (tables, issues) = build_tables(&[main, extra], &ProjectInfo::default(), &schemas);
         assert_eq!(tables.muestreo.rows.len(), 1);
         assert_eq!(tables.punto.rows.len(), 1);
+        assert_eq!(tables.points, vec!["Pozo 3".to_string()]);
         assert!(issues
             .iter()
             .any(|i| i.severity == Severity::Info && i.message.contains("informe complementario")));

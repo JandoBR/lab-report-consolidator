@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, HashSet};
+use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -553,13 +553,8 @@ fn run(reports: &[Report], info: &ProjectInfo) -> (Tables, Vec<Issue>, Vec<Strin
     let schemas = Schemas::embedded();
     let (tables, mut issues) = build_tables(reports, info, &schemas);
     issues.extend(validate(&tables, &schemas));
-    let mut points: BTreeMap<String, ()> = BTreeMap::new();
-    for report in reports {
-        if !report.client_ref.is_empty() {
-            points.insert(report.client_ref.clone(), ());
-        }
-    }
-    (tables, issues, points.into_keys().collect())
+    let points = tables.points.iter().filter(|name| !name.is_empty()).cloned().collect();
+    (tables, issues, points)
 }
 
 #[tauri::command]
