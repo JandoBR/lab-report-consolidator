@@ -32,9 +32,8 @@ const POINTS_FIELDS = new Set([
   "FC_MON_SUB",
 ]);
 
-function targetOf(group: IssueGroup): "home" | "points" | "alias" | null {
-  if (HOME_FIELDS.has(group.field)) return "home";
-  if (POINTS_FIELDS.has(group.field)) return "points";
+function targetOf(group: IssueGroup): "datos" | "alias" | null {
+  if (HOME_FIELDS.has(group.field) || POINTS_FIELDS.has(group.field)) return "datos";
   if (group.field === "PARAMETRO") return "alias";
   return null;
 }
@@ -84,14 +83,12 @@ export default function Revision({
   result,
   onBack,
   onContinue,
-  onHome,
   onStep,
   onAcceptAlias,
 }: {
   result: BuildResult;
   onBack: () => void;
   onContinue: () => void;
-  onHome?: () => void;
   onStep: (step: number) => void;
   onAcceptAlias: (name: string, rule: string) => void;
 }) {
@@ -253,21 +250,13 @@ export default function Revision({
                     >
                       Sí, es ese
                     </Button>
-                  ) : target === "points" ? (
+                  ) : target === "datos" ? (
                     <Button
                       variant="secondary"
                       className="shrink-0 px-3 py-1.5 text-sm"
                       onClick={() => onStep(2)}
                     >
-                      Ir a Puntos
-                    </Button>
-                  ) : target === "home" && onHome ? (
-                    <Button
-                      variant="secondary"
-                      className="shrink-0 px-3 py-1.5 text-sm"
-                      onClick={onHome}
-                    >
-                      Ir a Inicio
+                      Ir a Datos
                     </Button>
                   ) : null}
                 </li>

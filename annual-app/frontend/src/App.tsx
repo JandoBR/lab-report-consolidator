@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { ask, open as pickFolder } from "@tauri-apps/plugin-dialog";
 import { X } from "lucide-react";
@@ -22,13 +22,12 @@ import {
   type ProjectFile,
   type ProjectMeta,
 } from "./api";
-import { SECTIONS } from "./sections";
-import { getOptions, type Options } from "./sections/anla-subterranea-api";
-import ProjectHome from "./ProjectHome";
+import { SECTIONS, sectionShortTitle } from "./sections";
+import { getOptions, listReports, type Options } from "./sections/anla-subterranea-api";
 
 const LAST_SCALE = "informe-anual/escala";
 const NO_SECTION_DATA: Record<string, unknown> = {};
-const STEPS = ["Informes", "Puntos", "Revisar", "Exportar"];
+const STEPS = ["Agregar archivos", "Datos", "Revisar", "Exportar"];
 
 const emptyFile = (): ProjectFile => ({ common: { ...emptyCommon }, sections: {} });
 
@@ -64,7 +63,6 @@ export default function App() {
   const [pickerError, setPickerError] = useState("");
   const [file, setFile] = useState<ProjectFile>(emptyFile);
   const [notices, setNotices] = useState<FileError[]>([]);
-  const [view, setView] = useState("home");
   const [options, setOptions] = useState<Options | null>(null);
   const [optionsError, setOptionsError] = useState("");
   const [scale, setScale] = useState(initialScale);
@@ -161,7 +159,7 @@ export default function App() {
     return () => off?.();
   }, [save]);
 
-  const adopt = useCallback((opened: OpenProjectResult) => {
+  const adopt = useCallback((opened: OpenProjectResult, hasReports: boolean) => {
     setProject(opened.project);
     setFile({
       common: { ...emptyCommon, ...opened.file.common },
@@ -171,9 +169,8 @@ export default function App() {
     setLoadError(opened.file_error ?? "");
     setSaveError("");
     setLoaded(!opened.file_error);
-    setStep(1);
-    setMaxStep(1);
-    setView("home");
+    setStep(hasReports ? 3 : 1);
+    setMaxStep(2);
   }, []);
 
   const open = useCallback(
@@ -181,7 +178,14 @@ export default function App() {
       setBusy(true);
       setPickerError("");
       try {
-        adopt(await openProject(id));
+        const opened = await openProject(id);
+        let hasReports = false;
+        try {
+          hasReports = (await listReports()).length > 0;
+        } catch {
+          hasReports = false;
+        }
+        adopt(opened, hasReports);
         void refreshProjects();
       } catch (e) {
         setPickerError(`No se pudo abrir el proyecto: ${errorMessage(e)}`);
@@ -239,8 +243,7 @@ export default function App() {
     setLoadError("");
     setSaveError("");
     setStep(1);
-    setMaxStep(1);
-    setView("home");
+    setMaxStep(2);
     void refreshProjects();
   }, [loaded, save, refreshProjects]);
 
@@ -253,17 +256,7 @@ export default function App() {
     return typeof chosen === "string" ? chosen : null;
   }, []);
 
-  const section = useMemo(
-    () => SECTIONS.find((s) => s.id === view) ?? SECTIONS[0],
-    [view],
-  );
-  const home = view === "home";
-
-  const openSection = (id: string) => {
-    setView(id);
-    setStep(1);
-    setMaxStep(1);
-  };
+  const section = SECTIONS[0];
 
   const startEmpty = () => {
     setSaveError("");
@@ -333,33 +326,15 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-gray-200 bg-white px-6 py-4">
+      <header className="flex items-center justify-between gap-4 border-b border-gray-200 bg-white px-6 py-4">
         <div className="min-w-0">
-          <div className="flex items-center gap-3">
-            <h1 className="truncate text-xl font-bold text-gray-900">{project.name}</h1>
-            {home ? (
-              <button
-                type="button"
-                onClick={() => void changeProject()}
-                className="shrink-0 text-sm font-semibold text-blue-700 hover:underline"
-              >
-                Cambiar proyecto
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setView("home")}
-                className="shrink-0 text-sm font-semibold text-blue-700 hover:underline"
-              >
-                ← Inicio del proyecto
-              </button>
-            )}
-          </div>
-          <p className="truncate text-sm text-gray-500">
-            {home ? "Inicio del proyecto" : section.title}
-          </p>
+          <h1 className="truncate text-xl font-bold text-gray-900">{project.name}</h1>
+          <p className="truncate text-sm text-gray-500">Consucaribe · {project.output}</p>
         </div>
-        <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
+        <div className="flex shrink-0 items-center gap-3">
+          <Button variant="secondary" onClick={() => void changeProject()}>
+            Cambiar de proyecto
+          </Button>
           <label className="flex items-center gap-2 text-sm text-gray-600">
             Tamaño
             <select
@@ -374,9 +349,7 @@ export default function App() {
               ))}
             </select>
           </label>
-          {home ? null : (
-            <Stepper current={step} maxReached={maxStep} onSelect={setStep} steps={STEPS} />
-          )}
+          <Stepper current={step} maxReached={maxStep} onSelect={setStep} steps={STEPS} />
         </div>
       </header>
 
@@ -422,28 +395,20 @@ export default function App() {
         </div>
       ) : null}
 
-      {home ? (
-        <ProjectHome
-          common={file.common}
-          onCommonChange={setCommon}
-          options={options}
-          onOpenSection={openSection}
-        />
-      ) : (
-        <Component
-          key={section.id}
-          common={file.common}
-          onCommonChange={setCommon}
-          data={file.sections[section.id] ?? NO_SECTION_DATA}
-          onChange={setSectionData(section.id)}
-          step={step}
-          onStep={setStep}
-          onMaxStep={reportMaxStep}
-          onHome={() => setView("home")}
-          exportDir={project.output}
-          notices={notices}
-        />
-      )}
+      <Component
+        key={section.id}
+        common={file.common}
+        onCommonChange={setCommon}
+        options={options}
+        sectionTitle={sectionShortTitle(section.title)}
+        data={file.sections[section.id] ?? NO_SECTION_DATA}
+        onChange={setSectionData(section.id)}
+        step={step}
+        onStep={setStep}
+        onMaxStep={reportMaxStep}
+        exportDir={project.output}
+        notices={notices}
+      />
     </div>
   );
 }

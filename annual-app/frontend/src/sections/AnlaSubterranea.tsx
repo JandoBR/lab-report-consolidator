@@ -11,6 +11,7 @@ import {
   revealPath,
   setProjectOutput,
 } from "../api";
+import LicenceData from "../LicenceData";
 import type { SectionProps } from "./types";
 import Datos from "./steps/Datos";
 import Exportar from "./steps/Exportar";
@@ -24,7 +25,6 @@ import {
   exportConflict,
   exportError,
   exportTables,
-  getOptions,
   listReports,
   removeReport,
   startupFolder,
@@ -32,18 +32,19 @@ import {
   type AnlaSectionData,
   type BuildResult,
   type FileError,
-  type Options,
   type ReportView,
 } from "./anla-subterranea-api";
 
 export default function AnlaSubterranea({
   common,
+  onCommonChange,
+  options,
+  sectionTitle,
   data: saved,
   onChange,
   step,
   onStep,
   onMaxStep,
-  onHome,
   exportDir,
   notices,
 }: SectionProps) {
@@ -53,7 +54,6 @@ export default function AnlaSubterranea({
   );
   const info = useMemo<AnlaProjectInfo>(() => ({ ...common, ...data }), [common, data]);
 
-  const [options, setOptions] = useState<Options | null>(null);
   const [reports, setReports] = useState<ReportView[]>([]);
   const [problems, setProblems] = useState<FileError[]>(() => notices ?? []);
   const [result, setResult] = useState<BuildResult | null>(null);
@@ -73,11 +73,10 @@ export default function AnlaSubterranea({
   const initialReports = useRef<number | null>(null);
 
   useEffect(() => {
-    Promise.all([listReports(), getOptions()])
-      .then(([current, opts]) => {
+    listReports()
+      .then((current) => {
         setReports(current);
         initialReports.current = current.length;
-        setOptions(opts);
       })
       .catch((e) => setError(`No se pudieron cargar los datos de la sección: ${errorMessage(e)}`))
       .finally(() => setReady(true));
@@ -169,7 +168,7 @@ export default function AnlaSubterranea({
     };
   }, [info, reports, ready]);
 
-  const maxStep = reports.length === 0 ? 1 : result ? 4 : 2;
+  const maxStep = reports.length === 0 ? 2 : result ? 4 : 2;
 
   useEffect(() => {
     onMaxStep(maxStep);
@@ -305,6 +304,7 @@ export default function AnlaSubterranea({
       >
         {step === 1 ? (
           <Informes
+            sectionTitle={sectionTitle}
             reports={reports}
             problems={problems}
             dragging={dragging}
@@ -317,15 +317,19 @@ export default function AnlaSubterranea({
         ) : null}
 
         {step === 2 ? (
-          <Datos
-            common={common}
-            data={data}
-            onChange={onChange}
-            options={options}
-            points={result?.points ?? []}
-            onBack={() => onStep(1)}
-            onContinue={() => onStep(3)}
-          />
+          <div className="fade-in mx-auto w-full max-w-5xl space-y-4">
+            <LicenceData common={common} onCommonChange={onCommonChange} options={options} />
+            <h2 className="text-lg font-bold text-gray-800">{sectionTitle}</h2>
+            <Datos
+              common={common}
+              data={data}
+              onChange={onChange}
+              options={options}
+              points={result?.points ?? []}
+              onBack={() => onStep(1)}
+              onContinue={() => onStep(3)}
+            />
+          </div>
         ) : null}
 
         {step >= 3 ? (
@@ -345,7 +349,6 @@ export default function AnlaSubterranea({
               result={result}
               onBack={() => onStep(2)}
               onContinue={() => onStep(4)}
-              onHome={onHome}
               onStep={onStep}
               onAcceptAlias={acceptAlias}
             />

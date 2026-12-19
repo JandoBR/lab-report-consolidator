@@ -30,6 +30,7 @@ function Problems({
 }
 
 export default function Informes({
+  sectionTitle,
   reports,
   problems,
   dragging,
@@ -39,6 +40,7 @@ export default function Informes({
   onDismiss,
   onContinue,
 }: {
+  sectionTitle: string;
   reports: ReportView[];
   problems: FileError[];
   dragging: boolean;
@@ -54,6 +56,10 @@ export default function Informes({
     <div
       className={`fade-in mx-auto w-full space-y-5 ${has ? "max-w-6xl" : "max-w-2xl"}`}
     >
+      <h2 className={`text-2xl font-bold text-gray-800 ${has ? "" : "text-center"}`}>
+        Agrega los informes del año
+      </h2>
+
       {has ? (
         <div className="grid w-full gap-5 md:grid-cols-2 md:items-start">
           <div className="min-w-0">
@@ -62,7 +68,7 @@ export default function Informes({
           <Card className="min-w-0 p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <p className="text-lg font-semibold text-gray-800">
-                Informes cargados ({reports.length})
+                {sectionTitle} · {reports.length} {reports.length === 1 ? "informe" : "informes"}
               </p>
               <Button
                 variant="danger"

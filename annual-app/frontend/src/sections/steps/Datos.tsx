@@ -123,7 +123,7 @@ export default function Datos({
   };
 
   return (
-    <div className="fade-in mx-auto w-full max-w-5xl space-y-4">
+    <div className="space-y-4">
       <Card className="space-y-3 p-5">
         <h2 className="text-sm font-bold text-gray-800">Puntos de monitoreo</h2>
         {points.length === 0 ? (
