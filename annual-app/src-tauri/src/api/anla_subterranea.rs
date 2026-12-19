@@ -464,6 +464,45 @@ pub fn anla_subterranea_reports(state: State<'_, AppState>) -> Vec<ReportView> {
     views(&state.anla_subterranea)
 }
 
+fn remove_stored_report(reports: &mut Reports, id: u64, informes: &Path) -> Result<bool, String> {
+    let Some(index) = reports.items.iter().position(|s| s.id == id) else {
+        return Ok(false);
+    };
+    let path = reports.items[index].path.clone();
+    if path.parent() == Some(informes) {
+        match std::fs::remove_file(&path) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            Err(e) => return Err(format!("No se pudo borrar el informe: {e}")),
+        }
+    }
+    reports.items.remove(index);
+    Ok(true)
+}
+
+fn clear_stored_reports(reports: &mut Reports, informes: &Path) -> Result<(), String> {
+    let mut first_error: Option<String> = None;
+    reports.items.retain(|stored| {
+        if stored.path.parent() != Some(informes) {
+            return false;
+        }
+        match std::fs::remove_file(&stored.path) {
+            Ok(()) => false,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+            Err(e) => {
+                if first_error.is_none() {
+                    first_error = Some(format!("No se pudieron borrar los informes: {e}"));
+                }
+                true
+            }
+        }
+    });
+    match first_error {
+        Some(error) => Err(error),
+        None => Ok(()),
+    }
+}
+
 #[tauri::command]
 pub fn anla_subterranea_remove_report(
     id: u64,
@@ -473,19 +512,9 @@ pub fn anla_subterranea_remove_report(
     let project = super::projects::current(&state)?;
     let dir = super::projects::dir(&app, &project.id)?;
     let informes = super::projects::informes_dir(&dir);
-    let removed = {
+    {
         let mut reports = state.anla_subterranea.lock();
-        let index = reports.items.iter().position(|s| s.id == id);
-        index.map(|index| reports.items.remove(index))
-    };
-    if let Some(stored) = removed {
-        if stored.path.parent() == Some(informes.as_path()) {
-            match std::fs::remove_file(&stored.path) {
-                Ok(()) => {}
-                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-                Err(e) => return Err(format!("No se pudo borrar el informe: {e}")),
-            }
-        }
+        remove_stored_report(&mut reports, id, &informes)?;
     }
     prune_cache(&dir);
     Ok(views(&state.anla_subterranea))
@@ -498,14 +527,15 @@ pub fn anla_subterranea_clear_reports(
 ) -> Result<(), String> {
     let project = super::projects::current(&state)?;
     let dir = super::projects::dir(&app, &project.id)?;
-    {
+    let informes = super::projects::informes_dir(&dir);
+    let stored = {
         let mut reports = state.anla_subterranea.lock();
-        reports.items.clear();
         reports.generation += 1;
-    }
-    super::projects::clear_reports(&dir)?;
+        clear_stored_reports(&mut reports, &informes)
+    };
+    let files = super::projects::clear_reports(&dir);
     prune_cache(&dir);
-    Ok(())
+    stored.and(files)
 }
 
 fn table_view(table: &AnlaTable) -> TableView {
@@ -885,6 +915,76 @@ mod tests {
                 path.file_name().unwrap().to_string_lossy()
             );
         }
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    fn stored(id: u64, path: PathBuf) -> StoredReport {
+        StoredReport {
+            id,
+            path,
+            report: parsed("a.pdf"),
+        }
+    }
+
+    #[test]
+    fn remove_report_keeps_state_when_the_file_cannot_be_deleted() {
+        let dir = scratch_dir();
+        let informes = informes_dir(&dir);
+        fs::create_dir_all(&informes).unwrap();
+        let ok = write_pdf(&informes, "a.pdf", b"a");
+        let missing = informes.join("missing.pdf");
+        let blocked = informes.join("blocked.pdf");
+        fs::create_dir_all(&blocked).unwrap();
+        let mut reports = Reports {
+            items: vec![
+                stored(1, ok.clone()),
+                stored(2, missing),
+                stored(3, blocked.clone()),
+            ],
+            next_id: 4,
+            generation: 0,
+        };
+
+        let error = remove_stored_report(&mut reports, 3, &informes).unwrap_err();
+        assert!(error.contains("No se pudo borrar el informe"), "{error}");
+        assert_eq!(reports.items.len(), 3);
+        assert!(reports.items.iter().any(|s| s.id == 3));
+        assert!(blocked.is_dir());
+
+        assert!(remove_stored_report(&mut reports, 1, &informes).unwrap());
+        assert!(!ok.exists());
+        assert!(!reports.items.iter().any(|s| s.id == 1));
+
+        assert!(remove_stored_report(&mut reports, 2, &informes).unwrap());
+        assert!(!reports.items.iter().any(|s| s.id == 2));
+        assert_eq!(reports.items.len(), 1);
+        assert_eq!(reports.items[0].id, 3);
+
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn clear_reports_keeps_the_entries_whose_file_remains() {
+        let dir = scratch_dir();
+        let informes = informes_dir(&dir);
+        fs::create_dir_all(&informes).unwrap();
+        let a = write_pdf(&informes, "a.pdf", b"a");
+        let blocked = informes.join("blocked.pdf");
+        fs::create_dir_all(&blocked).unwrap();
+        let mut reports = Reports {
+            items: vec![stored(1, a.clone()), stored(2, blocked.clone())],
+            next_id: 3,
+            generation: 0,
+        };
+
+        let error = clear_stored_reports(&mut reports, &informes).unwrap_err();
+        assert!(error.contains("No se pudieron borrar"), "{error}");
+        assert!(!a.exists());
+        assert!(blocked.is_dir());
+        assert_eq!(reports.items.len(), 1);
+        assert_eq!(reports.items[0].id, 2);
+        assert_eq!(reports.items[0].path, blocked);
 
         let _ = fs::remove_dir_all(&dir);
     }

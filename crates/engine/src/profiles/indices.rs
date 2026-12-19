@@ -118,7 +118,7 @@ pub(crate) fn icomo_profile(
     let mut rating = vec![String::new(); width];
     for column in 1..width {
         idbo[column] = matrix_cell(dbo5.as_ref(), column)
-            .filter(|value| *value > 0.0)
+            .filter(|value| *value >= 0.0)
             .map(|value| {
                 if value < 2.0 {
                     (0.0, false)

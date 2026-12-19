@@ -292,7 +292,7 @@ pub fn build_tables(
     schemas: &Schemas,
 ) -> (Tables, Vec<Issue>) {
     let mapping = Mapping::groundwater();
-    let mut issues = Vec::new();
+    let mut issues = crate::validate::validate_other_acts(&info.otros_actos);
     let mut punto = AnlaTable::new(&schemas.punto);
     let mut muestreo = AnlaTable::new(&schemas.muestreo);
     let mut param = AnlaTable::new(&schemas.param);

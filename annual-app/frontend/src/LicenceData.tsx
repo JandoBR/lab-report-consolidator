@@ -9,6 +9,7 @@ import type { Options } from "./sections/anla-subterranea-api";
 
 const MANDATORY = "Obligatorio en la entrega a la ANLA";
 const COMPACT = "px-2 py-1.5 text-sm";
+const normalizeAct = (value: string) => value.trim().toLowerCase();
 type CommonTextKey = Exclude<keyof ProjectCommon, "otros_actos">;
 const REQUIRED: CommonTextKey[] = [
   "operador",
@@ -36,10 +37,20 @@ export default function LicenceData({
 }) {
   const otherActs = common.otros_actos ?? [];
   const missingRequired = REQUIRED.filter((key) => common[key].trim() === "").length;
+  const mainActNum = normalizeAct(common.num_act_ad);
+  const duplicateAct = (index: number, value: string) => {
+    const num = normalizeAct(value);
+    if (num === "") return false;
+    if (num === mainActNum) return true;
+    return otherActs.some(
+      (other, position) => position !== index && normalizeAct(other.num_act_ad) === num,
+    );
+  };
   const missingActs = otherActs.reduce(
-    (count, act) =>
+    (count, act, index) =>
       count +
-      [act.num_act_ad, act.fec_act_ad, act.art_act_ad].filter((value) => value.trim() === "").length,
+      [act.num_act_ad, act.fec_act_ad, act.art_act_ad].filter((value) => value.trim() === "").length +
+      (duplicateAct(index, act.num_act_ad) ? 1 : 0),
     0,
   );
   const missingCount = missingRequired + missingActs;
@@ -54,7 +65,13 @@ export default function LicenceData({
 
   const updateOtherAct = (index: number, key: keyof OtherAct, value: string) => {
     const previous = otherActs[index];
-    if (key === "num_act_ad" && previous.num_act_ad !== value && previous.num_act_ad !== "") {
+    if (
+      key === "num_act_ad" &&
+      previous.num_act_ad !== value &&
+      previous.num_act_ad !== "" &&
+      value.trim() !== "" &&
+      !duplicateAct(index, value)
+    ) {
       onActRenamed(previous.num_act_ad, value);
     }
     setOtherActs(
@@ -66,7 +83,12 @@ export default function LicenceData({
 
   const removeOtherAct = async (index: number) => {
     const num = otherActs[index].num_act_ad;
-    const count = num === "" ? 0 : (usage[num] ?? 0);
+    const key = normalizeAct(num);
+    const remaining = otherActs.filter((_, position) => position !== index);
+    const stillReferenced =
+      key !== "" &&
+      (key === mainActNum || remaining.some((act) => normalizeAct(act.num_act_ad) === key));
+    const count = key === "" || stillReferenced ? 0 : (usage[num] ?? 0);
     if (count > 0) {
       const confirmed = await askToConfirm(
         count === 1
@@ -76,8 +98,8 @@ export default function LicenceData({
       );
       if (!confirmed) return;
     }
-    setOtherActs(otherActs.filter((_, position) => position !== index));
-    if (num !== "") onActRemoved(num);
+    setOtherActs(remaining);
+    if (num !== "" && !stillReferenced) onActRemoved(num);
   };
 
   const changeDepto = (value: string) =>
@@ -175,6 +197,7 @@ export default function LicenceData({
           </div>
           {otherActs.map((act, index) => {
             const missingNum = act.num_act_ad.trim() === "";
+            const duplicateNum = duplicateAct(index, act.num_act_ad);
             const missingFec = act.fec_act_ad.trim() === "";
             const missingArt = act.art_act_ad.trim() === "";
             const otherText = (
@@ -182,20 +205,30 @@ export default function LicenceData({
               label: string,
               placeholder: string | undefined,
               missing: boolean,
+              warning?: string,
             ) => (
               <Field label={label} title={MANDATORY} missing={missing}>
                 <input
-                  className={cn(input, COMPACT, missing && missingInput)}
+                  className={cn(input, COMPACT, (missing || warning !== undefined) && missingInput)}
                   value={act[key]}
                   placeholder={placeholder}
                   onChange={(e) => updateOtherAct(index, key, e.target.value)}
                 />
+                {warning !== undefined ? (
+                  <span className="mt-1 block text-xs font-semibold text-amber-700">{warning}</span>
+                ) : null}
               </Field>
             );
             return (
               <div key={index} className="flex flex-wrap items-start gap-2">
                 <div className="min-w-32 flex-1">
-                  {otherText("num_act_ad", "Número", undefined, missingNum)}
+                  {otherText(
+                    "num_act_ad",
+                    "Número",
+                    undefined,
+                    missingNum,
+                    duplicateNum ? "Ya hay otro acto con este número" : undefined,
+                  )}
                 </div>
                 <div className="w-36">
                   {otherText("fec_act_ad", "Fecha", "AAAA-MM-DD", missingFec)}

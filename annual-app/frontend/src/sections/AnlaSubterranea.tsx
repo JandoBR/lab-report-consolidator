@@ -208,11 +208,22 @@ export default function AnlaSubterranea({
     setError("");
     setDone(null);
     setProblems([]);
+    let failure: unknown = null;
     try {
       await clearReports();
-      setReports([]);
     } catch (e) {
-      setError(`No se pudieron quitar los informes: ${errorMessage(e)}`);
+      failure = e;
+    }
+    try {
+      setReports(await listReports());
+    } catch (e) {
+      if (failure === null) {
+        setError(`No se pudieron actualizar los informes: ${errorMessage(e)}`);
+        return;
+      }
+    }
+    if (failure !== null) {
+      setError(`No se pudieron quitar los informes: ${errorMessage(failure)}`);
     }
   };
 
@@ -229,12 +240,22 @@ export default function AnlaSubterranea({
       return;
     }
     setError("");
+    let failure: unknown = null;
     try {
-      let next = reports;
-      for (const id of ids) next = await removeReport(id);
-      setReports(next);
+      for (const id of ids) await removeReport(id);
     } catch (e) {
-      setError(`No se pudo quitar el informe: ${errorMessage(e)}`);
+      failure = e;
+    }
+    try {
+      setReports(await listReports());
+    } catch (e) {
+      if (failure === null) {
+        setError(`No se pudieron actualizar los informes: ${errorMessage(e)}`);
+        return;
+      }
+    }
+    if (failure !== null) {
+      setError(`No se pudo quitar el informe: ${errorMessage(failure)}`);
     }
   };
 

@@ -2071,6 +2071,44 @@ mod tests {
     }
 
     #[test]
+    fn icomo_counts_a_zero_dbo5_as_subindex_zero() {
+        let entry = |variable: &str, value: &str| GroupEntry {
+            metadata: vec![
+                ("Archivo".into(), "x.pdf".into()),
+                ("Código Muestra".into(), "1".into()),
+            ],
+            row: vec![variable.into(), value.into()],
+        };
+        let group = TableGroup {
+            signature: vec!["variable".into(), "resultado".into()],
+            header: vec!["Variable".into(), "Resultado".into()],
+            metadata_keys: vec!["Archivo".into(), "Código Muestra".into()],
+            is_result: true,
+            entries: vec![
+                entry("DBO5", "0"),
+                entry("COLIFORMES TOTALES", "100"),
+                entry("OXIGENO DISUELTO", "2"),
+                entry("SOLIDOS SUSPENDIDOS TOTALES", "10"),
+            ],
+        };
+        let settings = ExtractionSettings::default();
+        let find = |blocks: &[ProfileBlock], label: &str| -> String {
+            blocks
+                .last()
+                .expect("index block")
+                .rows
+                .iter()
+                .find(|row| row[0] == label)
+                .map(|row| row[1].clone())
+                .unwrap_or_default()
+        };
+        let (config, output) = test_config("icomo", serde_json::Value::Null);
+        let blocks = build_profile(&group, &config, &output, &settings);
+        assert_eq!(find(&blocks, "Indice DBO"), "0");
+        assert_eq!(find(&blocks, "Indice ICOMO"), "0,25");
+    }
+
+    #[test]
     fn ica_ph_boundaries_are_official() {
         // pH exactly 7 falls in the flat range (1), not in the exponential one.
         assert_eq!(ica_iph(7.0), (1.0, false));

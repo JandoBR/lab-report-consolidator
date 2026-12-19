@@ -144,6 +144,36 @@ fn values(table: &AnlaTable, field: &str) -> BTreeSet<String> {
         .collect()
 }
 
+pub fn validate_other_acts(acts: &[crate::Act]) -> Vec<Issue> {
+    let mut first: std::collections::BTreeMap<String, String> = std::collections::BTreeMap::new();
+    let mut reported: BTreeSet<String> = BTreeSet::new();
+    let mut issues = Vec::new();
+    for act in acts {
+        let trimmed = act.num_act_ad.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let key = trimmed.to_lowercase();
+        if let Some(original) = first.get(&key) {
+            if reported.insert(key) {
+                issues.push(Issue {
+                    table: "PuntoMuestreoAguaSubter".into(),
+                    row: None,
+                    field: "NUM_ACT_AD".into(),
+                    severity: Severity::Error,
+                    message: format!("hay dos actos con el número «{original}»; cambia uno"),
+                    name: None,
+                    unit: None,
+                    suggestion: None,
+                });
+            }
+        } else {
+            first.insert(key, trimmed.to_string());
+        }
+    }
+    issues
+}
+
 /// Checks the dictionary rules and the keys between the three tables.
 pub fn validate(tables: &Tables, schemas: &Schemas) -> Vec<Issue> {
     let mut issues = Vec::new();
@@ -239,7 +269,7 @@ pub fn validate(tables: &Tables, schemas: &Schemas) -> Vec<Issue> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::build::{build_tables, ProjectInfo, Report, ResultRow};
+    use crate::build::{build_tables, Act, ProjectInfo, Report, ResultRow};
     use crate::header::ReportHeader;
 
     fn tables(sample: &str, unit: &str) -> Tables {
@@ -331,6 +361,61 @@ mod tests {
         assert_eq!(value["name"], "SULFATOSS");
         assert_eq!(value["unit"], "mg/L");
         assert_eq!(value["suggestion"], "SULFATOS");
+    }
+
+    #[test]
+    fn duplicate_other_act_numbers_are_reported_once_trimmed_and_case_insensitive() {
+        let acts = vec![
+            Act {
+                num_act_ad: "816".into(),
+                ..Default::default()
+            },
+            Act {
+                num_act_ad: " 816 ".into(),
+                ..Default::default()
+            },
+            Act {
+                num_act_ad: "ABC".into(),
+                ..Default::default()
+            },
+            Act {
+                num_act_ad: "abc".into(),
+                ..Default::default()
+            },
+            Act {
+                num_act_ad: "  816".into(),
+                ..Default::default()
+            },
+        ];
+        let issues = validate_other_acts(&acts);
+        assert_eq!(issues.len(), 2, "{issues:?}");
+        assert_eq!(issues[0].table, "PuntoMuestreoAguaSubter");
+        assert_eq!(issues[0].row, None);
+        assert_eq!(issues[0].field, "NUM_ACT_AD");
+        assert_eq!(issues[0].severity, Severity::Error);
+        assert_eq!(
+            issues[0].message,
+            "hay dos actos con el número «816»; cambia uno"
+        );
+        assert_eq!(
+            issues[1].message,
+            "hay dos actos con el número «ABC»; cambia uno"
+        );
+
+        let info = ProjectInfo {
+            otros_actos: acts,
+            ..Default::default()
+        };
+        let (_, built) = build_tables(&[], &info, &Schemas::embedded());
+        let found: Vec<_> = built
+            .iter()
+            .filter(|i| i.message.starts_with("hay dos actos"))
+            .collect();
+        assert_eq!(found.len(), 2, "{built:?}");
+        assert!(found.iter().all(|i| i.severity == Severity::Error
+            && i.table == "PuntoMuestreoAguaSubter"
+            && i.row.is_none()
+            && i.field == "NUM_ACT_AD"));
     }
 
     #[test]
