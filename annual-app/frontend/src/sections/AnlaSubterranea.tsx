@@ -3,6 +3,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { X } from "lucide-react";
 import { Button, Card, Spinner } from "../../../../frontend/src/components/ui";
+import { askToConfirm } from "../../../../frontend/src/components/ConfirmDialog";
 import {
   defaultExportDir,
   errorMessage,
@@ -37,12 +38,12 @@ import {
 
 export default function AnlaSubterranea({
   common,
-  onCommonChange,
   data: saved,
   onChange,
   step,
   onStep,
   onMaxStep,
+  onHome,
   exportDir,
   notices,
 }: SectionProps) {
@@ -63,6 +64,7 @@ export default function AnlaSubterranea({
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
   const [ready, setReady] = useState(false);
+  const [done, setDone] = useState<{ reports: number; failed: number } | null>(null);
   const buildSeq = useRef(0);
   const generation = useRef(0);
   const addSeq = useRef(0);
@@ -110,6 +112,9 @@ export default function AnlaSubterranea({
         for (const problem of added.errors) merged.set(problem.file, problem);
         return [...merged.values()];
       });
+      if (added.reports.length > 0) {
+        setDone({ reports: added.reports.length, failed: added.errors.length });
+      }
     } catch (e) {
       if (started === generation.current) {
         setError(`No se pudieron leer los informes: ${errorMessage(e)}`);
@@ -180,8 +185,17 @@ export default function AnlaSubterranea({
   };
 
   const clear = async () => {
+    const count = reports.length;
+    const confirmed = await askToConfirm(
+      count === 1
+        ? "Se quitará 1 informe de este proyecto."
+        : `Se quitarán los ${count} informes de este proyecto.`,
+      "Quitar todos",
+    );
+    if (!confirmed) return;
     generation.current += 1;
     setError("");
+    setDone(null);
     setProblems([]);
     try {
       await clearReports();
@@ -238,10 +252,29 @@ export default function AnlaSubterranea({
     }
   };
 
+  const acceptAlias = useCallback(
+    (name: string, rule: string) => {
+      onChange({
+        ...data,
+        param_aliases: { ...(data.param_aliases ?? {}), [name]: rule },
+      });
+    },
+    [data, onChange],
+  );
+
   const openSaved = (path: string) =>
     void openPath(path).catch((e) => setError(errorMessage(e)));
   const revealSaved = (path: string) =>
     void revealPath(path).catch((e) => setError(errorMessage(e)));
+
+  useEffect(() => {
+    if (!done) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setDone(null);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [done]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
@@ -263,7 +296,13 @@ export default function AnlaSubterranea({
         </div>
       ) : null}
 
-      <main className="min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-6">
+      <main
+        className={
+          step === 3 && result && reports.length > 0
+            ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-6"
+            : "min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-6"
+        }
+      >
         {step === 1 ? (
           <Informes
             reports={reports}
@@ -280,7 +319,6 @@ export default function AnlaSubterranea({
         {step === 2 ? (
           <Datos
             common={common}
-            onCommonChange={onCommonChange}
             data={data}
             onChange={onChange}
             options={options}
@@ -307,6 +345,9 @@ export default function AnlaSubterranea({
               result={result}
               onBack={() => onStep(2)}
               onContinue={() => onStep(4)}
+              onHome={onHome}
+              onStep={onStep}
+              onAcceptAlias={acceptAlias}
             />
           ) : (
             <Exportar
@@ -334,6 +375,44 @@ export default function AnlaSubterranea({
             <p className="mt-2 text-lg text-gray-600">
               Esto puede tardar unos segundos. No cierres la ventana.
             </p>
+          </div>
+        </div>
+      ) : done ? (
+        <div
+          className="fixed inset-0 z-40 flex items-center justify-center bg-black/40 p-6"
+          onClick={() => setDone(null)}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="done-title"
+            className="fade-in w-full max-w-xl rounded-2xl bg-white p-8 text-center shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="mx-auto mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-green-100 text-3xl text-green-700">
+              ✓
+            </div>
+            <h2 id="done-title" className="text-2xl font-bold text-gray-900">
+              ¡Listo!
+            </h2>
+            <p className="mt-2 text-lg text-gray-700">
+              {done.reports === 1
+                ? "Se leyó 1 informe."
+                : `Se leyeron ${done.reports} informes.`}
+              {done.failed > 0
+                ? ` ${done.failed === 1 ? "1 no se pudo leer" : `${done.failed} no se pudieron leer`}; mira la lista de informes.`
+                : ""}
+            </p>
+            <div className="mt-6 flex justify-center">
+              <Button
+                onClick={() => {
+                  setDone(null);
+                  onStep(3);
+                }}
+              >
+                Ver resultados
+              </Button>
+            </div>
           </div>
         </div>
       ) : null}

@@ -1,13 +1,43 @@
-import { useEffect, useMemo, useState } from "react";
-import { ChevronDown, ChevronRight, X } from "lucide-react";
+import { useMemo, useState } from "react";
+import { AlertCircle, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { Button, Card } from "../../../../../frontend/src/components/ui";
 import { DataTable } from "../../../../../frontend/src/components/DataTable";
 import { cn } from "../../../../../frontend/src/lib/utils";
 import { TableSelector } from "../../TableSelector";
 import type { BuildResult, TableView } from "../anla-subterranea-api";
-import { groupIssues, groupText, type IssueGroup } from "../groupIssues";
+import { groupIssues, groupText, isAliasGroup, type IssueGroup } from "../groupIssues";
 
 const SHOWN_ROWS = 200;
+
+const HOME_FIELDS = new Set([
+  "EXPEDIENTE",
+  "OPERADOR",
+  "PROYECTO",
+  "NUM_ACT_AD",
+  "FEC_ACT_AD",
+  "ART_ACT_AD",
+  "DEPTO",
+  "MUNICIPIO",
+  "VEREDA",
+  "CAR",
+]);
+
+const POINTS_FIELDS = new Set([
+  "ID_PUNTO_M",
+  "ID_RELACIO",
+  "LABORAT",
+  "COD_LAB",
+  "T_MUEST",
+  "TIPO_PUNTO",
+  "FC_MON_SUB",
+]);
+
+function targetOf(group: IssueGroup): "home" | "points" | "alias" | null {
+  if (HOME_FIELDS.has(group.field)) return "home";
+  if (POINTS_FIELDS.has(group.field)) return "points";
+  if (group.field === "PARAMETRO") return "alias";
+  return null;
+}
 
 /// The shared DataTable plus the required marker and the missing-value
 /// highlight, so the preview and the main table cannot drift apart.
@@ -21,14 +51,15 @@ function TablePreview({ table }: { table: TableView }) {
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <div className="min-h-0 min-w-0 flex-1">
+      <div className="relative min-h-0 min-w-0 flex-1">
+        <div className="absolute inset-0">
         <DataTable
           columns={columns}
           rows={rows}
           headerTitle={(index) => table.descriptions?.[index] || undefined}
           headerSuffix={(index) =>
             required(index) ? (
-              <span className="text-red-600" title="Obligatorio">
+              <span className="text-red-600" aria-label="Obligatorio">
                 {" "}
                 *
               </span>
@@ -43,151 +74,9 @@ function TablePreview({ table }: { table: TableView }) {
             value === "" && required(index) ? "Obligatorio y vacío" : undefined
           }
         />
-      </div>
-    </div>
-  );
-}
-
-function GroupRow({ group, description }: { group: IssueGroup; description?: string }) {
-  const [open, setOpen] = useState(false);
-  const files = group.files;
-  const listed = open ? files.slice(0, 8) : [];
-  const rest = files.length - listed.length;
-  const counter =
-    files.length > 1
-      ? `en ${files.length} informes`
-      : group.count > 1
-        ? `× ${group.count}`
-        : null;
-
-  return (
-    <div className="flex items-start gap-1.5">
-      <button
-        type="button"
-        onClick={() => setOpen((value) => !value)}
-        aria-expanded={open}
-        disabled={files.length === 0}
-        title={
-          files.length === 0
-            ? undefined
-            : open
-              ? "Ocultar los informes"
-              : "Ver los informes"
-        }
-        className={cn(
-          "mt-0.5 shrink-0 rounded p-0.5 text-gray-400 hover:bg-gray-100 hover:text-gray-700",
-          files.length === 0 && "invisible",
-        )}
-      >
-        {open ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
-      </button>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline gap-2">
-          <p className="min-w-0 break-words text-sm text-gray-800">
-            {group.field ? (
-              <span
-                className="font-semibold text-gray-900"
-                title={[group.field, description].filter(Boolean).join(" · ")}
-              >
-                {group.label}{" "}
-              </span>
-            ) : null}
-            {groupText(group)}
-          </p>
-          {counter ? (
-            <span className="shrink-0 text-xs tabular-nums text-gray-400">{counter}</span>
-          ) : null}
         </div>
-        {open && listed.length > 0 ? (
-          <ul className="mt-1 space-y-0.5 text-xs text-gray-500">
-            {listed.map((file) => (
-              <li key={file} className="break-all">
-                {file}
-              </li>
-            ))}
-            {rest > 0 ? <li>y {rest} más</li> : null}
-          </ul>
-        ) : null}
       </div>
     </div>
-  );
-}
-
-function IssueList({ groups, help }: { groups: IssueGroup[]; help: Map<string, string> }) {
-  return (
-    <ul className="py-1">
-      {groups.map((group) => (
-        <li
-          key={`${group.severity}\u0000${group.table}\u0000${group.field}\u0000${group.message}\u0000${group.count}`}
-          className={cn(
-            "border-l-2 px-3 py-2",
-            group.severity === "error" ? "border-red-500" : "border-amber-500",
-          )}
-        >
-          <GroupRow group={group} description={help.get(`${group.table}\u0000${group.field}`)} />
-        </li>
-      ))}
-    </ul>
-  );
-}
-
-function IssuePanel({
-  groups,
-  help,
-  onClose,
-}: {
-  groups: IssueGroup[];
-  help: Map<string, string>;
-  onClose: () => void;
-}) {
-  const errors = groups.filter((group) => group.severity === "error");
-  const pending = groups.filter((group) => group.severity === "pending");
-  return (
-    <aside
-      aria-label="Qué corregir"
-      className="absolute inset-y-0 right-0 z-20 flex w-[26rem] max-w-[90vw] flex-col overflow-hidden rounded-lg border border-gray-200 bg-white shadow-xl"
-    >
-      <button
-        type="button"
-        onClick={onClose}
-        title="Cerrar la lista"
-        aria-label="Cerrar la lista"
-        className="absolute right-1.5 top-1.5 z-10 rounded p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700"
-      >
-        <X className="h-4 w-4" />
-      </button>
-      <div className="min-h-0 flex-1 overflow-y-auto pb-1">
-        {groups.length === 0 ? (
-          <p className="px-3 py-4 text-sm text-gray-500">Nada por corregir.</p>
-        ) : null}
-        {errors.length > 0 ? (
-          <div className="border-t border-gray-100 pt-1 first:border-t-0">
-            <div className="flex items-center gap-2 px-3 pb-1 pr-10">
-              <span className="text-xs font-semibold text-gray-600">
-                Qué corregir
-              </span>
-              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-gray-600">
-                {errors.length}
-              </span>
-            </div>
-            <IssueList groups={errors} help={help} />
-          </div>
-        ) : null}
-        {pending.length > 0 ? (
-          <div className="border-t border-gray-100 pt-1 first:border-t-0">
-            <div className="flex items-center gap-2 px-3 pb-1 pr-10">
-              <span className="text-xs font-semibold text-gray-600">
-                Qué falta
-              </span>
-              <span className="rounded bg-gray-100 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-gray-600">
-                {pending.length}
-              </span>
-            </div>
-            <IssueList groups={pending} help={help} />
-          </div>
-        ) : null}
-      </div>
-    </aside>
   );
 }
 
@@ -195,29 +84,46 @@ export default function Revision({
   result,
   onBack,
   onContinue,
+  onHome,
+  onStep,
+  onAcceptAlias,
 }: {
   result: BuildResult;
   onBack: () => void;
   onContinue: () => void;
+  onHome?: () => void;
+  onStep: (step: number) => void;
+  onAcceptAlias: (name: string, rule: string) => void;
 }) {
   const [tab, setTab] = useState(0);
-  const [panel, setPanel] = useState(false);
 
   const groups = useMemo(
     () => groupIssues(result.issues, result.tables.map((entry) => entry.name)),
     [result.issues, result.tables],
   );
-  const errors = groups.filter((group) => group.severity === "error").length;
-  const pending = groups.length - errors;
+  const errorGroups = useMemo(
+    () => groups.filter((group) => group.severity === "error"),
+    [groups],
+  );
+  const pendingGroups = useMemo(
+    () => groups.filter((group) => group.severity === "pending"),
+    [groups],
+  );
+  const fixablePending = useMemo(
+    () => pendingGroups.filter((group) => targetOf(group) !== null),
+    [pendingGroups],
+  );
+  const otherPending = useMemo(
+    () => pendingGroups.filter((group) => targetOf(group) === null),
+    [pendingGroups],
+  );
+  const actionable = errorGroups.concat(fixablePending);
 
-  useEffect(() => {
-    if (!panel) return;
-    const keys = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setPanel(false);
-    };
-    document.addEventListener("keydown", keys);
-    return () => document.removeEventListener("keydown", keys);
-  }, [panel]);
+  const errors = errorGroups.length;
+  const fixable = fixablePending.filter(
+    (group) => !(targetOf(group) === "alias" && !group.suggestion),
+  ).length;
+  const others = otherPending.length;
 
   const help = useMemo(() => {
     const map = new Map<string, string>();
@@ -271,64 +177,115 @@ export default function Revision({
     );
   }
 
-  const notice =
+  const tone = errors > 0 ? "error" : fixable > 0 ? "pending" : "ok";
+  const headline =
     errors > 0
-      ? {
-          tone: "error" as const,
-          text: `Hay ${errors} ${errors === 1 ? "error" : "errores"} que impiden exportar`,
-          action: "Ver errores",
-        }
-      : pending > 0
-        ? {
-            tone: "pending" as const,
-            text:
-              pending === 1
-                ? "Se puede exportar. Queda 1 campo vacío que los informes no traen."
-                : `Se puede exportar. Quedan ${pending} campos vacíos que los informes no traen.`,
-            action: "Ver cuáles",
-          }
-        : {
-            tone: "ok" as const,
-            text: "Todo listo para exportar.",
-            action: null,
-          };
+      ? errors === 1
+        ? "Hay 1 error que impide exportar"
+        : `Hay ${errors} errores que impiden exportar`
+      : fixable > 0
+        ? fixable === 1
+          ? "Falta 1 cosa que puedes completar"
+          : `Faltan ${fixable} cosas que puedes completar`
+        : "Todo listo para exportar";
 
-  const tone = {
+  const status = {
     error: {
       box: "border-red-200 bg-red-50 text-red-900",
-      action: "border-red-300 bg-white text-red-800 hover:bg-red-100",
+      icon: <AlertCircle className="h-6 w-6 shrink-0 text-red-600" />,
     },
     pending: {
       box: "border-amber-200 bg-amber-50 text-amber-900",
-      action: "border-amber-300 bg-white text-amber-900 hover:bg-amber-100",
+      icon: <AlertTriangle className="h-6 w-6 shrink-0 text-amber-600" />,
     },
-    ok: { box: "border-green-200 bg-green-50 text-green-900", action: "" },
-  }[notice.tone];
+    ok: {
+      box: "border-green-200 bg-green-50 text-green-900",
+      icon: <CheckCircle2 className="h-6 w-6 shrink-0 text-green-600" />,
+    },
+  }[tone];
 
   return (
-    <div className="fade-in flex h-full min-h-0 flex-col gap-2">
+    <div className="fade-in flex min-h-0 flex-1 flex-col gap-2">
       <div
         className={cn(
-          "flex h-11 shrink-0 items-center gap-3 rounded-lg border px-4 text-sm font-semibold",
-          tone.box,
+          "flex shrink-0 items-center gap-3 rounded-lg border px-4 py-2 text-xl font-bold",
+          status.box,
         )}
       >
-        <span className="min-w-0 truncate">{notice.text}</span>
-        {notice.action ? (
-          <button
-            type="button"
-            onClick={() => setPanel(true)}
-            className={cn(
-              "ml-auto shrink-0 rounded-md border px-2.5 py-1 text-xs font-semibold",
-              tone.action,
-            )}
-          >
-            {notice.action}
-          </button>
-        ) : null}
+        {status.icon}
+        <span className="min-w-0 break-words">{headline}</span>
       </div>
 
-      <div className="flex h-9 shrink-0 items-center gap-2">
+      {actionable.length > 0 ? (
+        <div className="max-h-48 shrink-0 overflow-y-auto rounded-lg border border-gray-200 bg-white">
+          <ul className="divide-y divide-gray-100">
+            {actionable.map((group) => {
+              const target = targetOf(group);
+              const files = group.files.length;
+              const counter =
+                files > 1 ? `en ${files} informes` : group.count > 1 ? `× ${group.count}` : null;
+              const description = help.get(`${group.table}\u0000${group.field}`);
+              return (
+                <li
+                  key={`${group.severity}\u0000${group.table}\u0000${group.field}\u0000${group.name ?? ""}\u0000${group.message}\u0000${group.count}`}
+                  className="flex items-start gap-3 px-3 py-2"
+                >
+                  <div className="min-w-0 flex-1">
+                    <p className="break-words text-sm text-gray-800">
+                      {group.field && !isAliasGroup(group) ? (
+                        <span
+                          className="font-semibold text-gray-900"
+                          title={description}
+                        >
+                          {group.label}:{" "}
+                        </span>
+                      ) : null}
+                      {groupText(group)}
+                    </p>
+                    {counter ? (
+                      <p className="mt-0.5 text-xs text-gray-500">{counter}</p>
+                    ) : null}
+                  </div>
+                  {target === "alias" && group.name && group.suggestion ? (
+                    <Button
+                      className="shrink-0 px-3 py-1.5 text-sm"
+                      onClick={() => onAcceptAlias(group.name!, group.suggestion!)}
+                    >
+                      Sí, es ese
+                    </Button>
+                  ) : target === "points" ? (
+                    <Button
+                      variant="secondary"
+                      className="shrink-0 px-3 py-1.5 text-sm"
+                      onClick={() => onStep(2)}
+                    >
+                      Ir a Puntos
+                    </Button>
+                  ) : target === "home" && onHome ? (
+                    <Button
+                      variant="secondary"
+                      className="shrink-0 px-3 py-1.5 text-sm"
+                      onClick={onHome}
+                    >
+                      Ir a Inicio
+                    </Button>
+                  ) : null}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      ) : null}
+
+      {others > 0 ? (
+        <p className="shrink-0 text-base text-gray-500">
+          {others === 1
+            ? "Otro campo queda vacío porque los informes no lo traen. Se explica en el archivo LEAME.txt."
+            : `Otros ${others} campos quedan vacíos porque los informes no los traen. Se explican en el archivo LEAME.txt.`}
+        </p>
+      ) : null}
+
+      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2">
         <TableSelector tables={options} selected={index} onSelect={setTab} />
         {table.rows.length > SHOWN_ROWS ? (
           <span className="ml-auto shrink-0 text-xs text-gray-400">
@@ -339,9 +296,6 @@ export default function Revision({
 
       <div className="relative flex min-h-0 min-w-0 flex-1 gap-3">
         <TablePreview table={table} />
-        {panel ? (
-          <IssuePanel groups={groups} help={help} onClose={() => setPanel(false)} />
-        ) : null}
       </div>
 
       <div className="flex shrink-0 justify-end gap-2">

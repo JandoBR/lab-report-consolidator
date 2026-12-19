@@ -473,7 +473,7 @@ pub(crate) fn fmt(value: f64) -> String {
 /// meaning: accents, capitals, note marks (`**pH`), text in parentheses,
 /// punctuation and word order (`SOLIDOS TOTALES DISUELTOS` = `SOLIDOS DISUELTOS
 /// TOTALES`).
-pub(crate) fn limit_key(name: &str) -> String {
+pub fn limit_key(name: &str) -> String {
     let mut text = String::new();
     let mut depth = 0usize;
     for c in normalize_text(name, true).chars() {
@@ -599,8 +599,18 @@ pub(crate) fn edit_distance(a: &str, b: &str) -> usize {
 /// with two, different parameters already get confused (BORO / BARIO). It only
 /// serves to **suggest**; it never matches on its own, because NITRATO and
 /// NITRITO are also one letter apart.
-pub(crate) fn looks_like(a: &str, b: &str) -> bool {
+pub fn looks_like(a: &str, b: &str) -> bool {
     a.chars().count().max(b.chars().count()) >= 5 && edit_distance(a, b) == 1
+}
+
+impl crate::ParameterKeys for str {
+    fn key(name: &str) -> String {
+        limit_key(name)
+    }
+
+    fn alike(a: &str, b: &str) -> bool {
+        looks_like(a, b)
+    }
 }
 
 /// The active standard of some `params` (agricultural if missing or unknown).

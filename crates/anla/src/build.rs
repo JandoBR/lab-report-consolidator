@@ -4,10 +4,12 @@ use std::path::Path;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
-use consucaribe_engine::{extract_raw, meta_get, process_raw, ExtractionSettings, Table};
+use consucaribe_engine::{
+    extract_raw, meta_get, parameter_key, process_raw, ExtractionSettings, Table,
+};
 
 use crate::header::{parse_header, ReportHeader};
-use crate::mapping::{name_key, unit_key, Mapping};
+use crate::mapping::{unit_key, Mapping};
 use crate::schema::{fold, Schemas};
 use crate::text::clean;
 use crate::validate::{Issue, Severity};
@@ -24,6 +26,7 @@ pub struct ProjectInfo {
     pub num_act_ad: String,
     pub fec_act_ad: String,
     pub art_act_ad: String,
+    pub municipio: String,
     pub vereda: String,
     pub depto: String,
     pub car: String,
@@ -34,6 +37,8 @@ pub struct ProjectInfo {
     pub t_muest: String,
     /// By the name the report prints (`Referencia Cliente`).
     pub points: BTreeMap<String, PointInfo>,
+    #[serde(default)]
+    pub param_aliases: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -47,6 +52,9 @@ pub struct PointInfo {
     pub cota: String,
     pub coor_este: String,
     pub coor_norte: String,
+    pub num_act_ad: String,
+    pub fec_act_ad: String,
+    pub art_act_ad: String,
 }
 
 #[derive(Debug, Clone)]
@@ -81,6 +89,15 @@ pub struct Tables {
     pub punto: AnlaTable,
     pub muestreo: AnlaTable,
     pub param: AnlaTable,
+}
+
+struct Unmatched {
+    name: String,
+    unit: String,
+    unit_mismatch: bool,
+    expected_unit: Option<String>,
+    suggestion: Option<String>,
+    rows: usize,
 }
 
 /// The report layouts name the same column differently (`DESCRIPCIÓN`,
@@ -279,6 +296,7 @@ pub fn build_tables(
     let mut punto = AnlaTable::new(&schemas.punto);
     let mut muestreo = AnlaTable::new(&schemas.muestreo);
     let mut param = AnlaTable::new(&schemas.param);
+    let mut unmatched: BTreeMap<(String, String), Unmatched> = BTreeMap::new();
 
     // A sample can come in several reports (the lab's main report plus the one
     // of a subcontracted test). The one with the sampling date is the sample;
@@ -309,6 +327,9 @@ pub fn build_tables(
                     "código de muestra repetido en puntos distintos: {} («{}») y {} («{}»)",
                     existing.file, existing.client_ref, report.file, report.client_ref
                 ),
+                name: None,
+                unit: None,
+                suggestion: None,
             });
             samples.push(report.clone());
             continue;
@@ -329,6 +350,9 @@ pub fn build_tables(
                     report.file,
                     report.header.sample_date
                 ),
+                name: None,
+                unit: None,
+                suggestion: None,
             });
             samples.push(report.clone());
             continue;
@@ -353,7 +377,7 @@ pub fn build_tables(
             let same = primary
                 .results
                 .iter()
-                .position(|r| name_key(&r.name) == name_key(&result.name));
+                .position(|r| parameter_key(&r.name) == parameter_key(&result.name));
             match same {
                 Some(i) if unit_key(&primary.results[i].unit) == unit_key(&result.unit) => {
                     let kept = primary.results[i].clone();
@@ -367,6 +391,9 @@ pub fn build_tables(
                                 "{other_file}: «{}» repite la lectura de «{}» en la muestra {}; se conserva una",
                                 result.name, kept.name, primary.sample_id
                             ),
+                            name: None,
+                            unit: None,
+                            suggestion: None,
                         });
                     } else {
                         issues.push(Issue {
@@ -378,6 +405,9 @@ pub fn build_tables(
                                 "{other_file}: lecturas distintas de «{}» en la muestra {}: «{}» y «{}»",
                                 result.name, primary.sample_id, kept.value, result.value
                             ),
+                            name: None,
+                            unit: None,
+                            suggestion: None,
                         });
                     }
                 }
@@ -395,6 +425,9 @@ pub fn build_tables(
                             "{other_file}: «{}» ({}) no coincide con la unidad de {kept}; se agrega la lectura",
                             result.name, result.unit
                         ),
+                        name: None,
+                        unit: None,
+                        suggestion: None,
                     });
                     primary.results.push(result.clone());
                     added += 1;
@@ -415,6 +448,9 @@ pub fn build_tables(
                     "informe complementario {other_file} de la muestra {}: se agregan {added} lectura(s) a {}",
                     primary.sample_id, primary.file
                 ),
+                name: None,
+                unit: None,
+                suggestion: None,
             });
         }
         samples[index] = primary;
@@ -440,6 +476,9 @@ pub fn build_tables(
             field: String::new(),
             severity,
             message: format!("{}: {message}", report.file),
+            name: None,
+            unit: None,
+            suggestion: None,
         };
         if report.skipped_tables > 0 {
             issues.push(Issue {
@@ -451,6 +490,9 @@ pub fn build_tables(
                     "{} tabla(s) de resultados sin columnas reconocidas en {}",
                     report.skipped_tables, report.file
                 ),
+                name: None,
+                unit: None,
+                suggestion: None,
             });
         }
         if report.identityless_tables > 0 {
@@ -463,6 +505,9 @@ pub fn build_tables(
                     "{} tabla(s) sin código de muestra en {}; sus filas no se atribuyen a otra muestra",
                     report.identityless_tables, report.file
                 ),
+                name: None,
+                unit: None,
+                suggestion: None,
             });
         }
         if !report.other_samples.is_empty() {
@@ -547,19 +592,37 @@ pub fn build_tables(
             set(&punto, &mut row, "EXPEDIENTE", &info.expediente);
             set(&punto, &mut row, "OPERADOR", &info.operador);
             set(&punto, &mut row, "PROYECTO", &info.proyecto);
-            set(&punto, &mut row, "NUM_ACT_AD", &info.num_act_ad);
-            set(&punto, &mut row, "FEC_ACT_AD", &info.fec_act_ad);
-            set(&punto, &mut row, "ART_ACT_AD", &info.art_act_ad);
+            let point_act = !point_info.num_act_ad.trim().is_empty()
+                || !point_info.fec_act_ad.trim().is_empty()
+                || !point_info.art_act_ad.trim().is_empty();
+            let (num_act_ad, fec_act_ad, art_act_ad) = if point_act {
+                (
+                    point_info.num_act_ad.as_str(),
+                    point_info.fec_act_ad.as_str(),
+                    point_info.art_act_ad.as_str(),
+                )
+            } else {
+                (
+                    info.num_act_ad.as_str(),
+                    info.fec_act_ad.as_str(),
+                    info.art_act_ad.as_str(),
+                )
+            };
+            set(&punto, &mut row, "NUM_ACT_AD", num_act_ad);
+            set(&punto, &mut row, "FEC_ACT_AD", fec_act_ad);
+            set(&punto, &mut row, "ART_ACT_AD", art_act_ad);
             let vereda = if point_info.vereda.is_empty() {
                 &info.vereda
             } else {
                 &point_info.vereda
             };
             set(&punto, &mut row, "VEREDA", vereda);
-            let municipio = if point_info.municipio.is_empty() {
-                municipality_code(schemas, &report.header.city).unwrap_or_default()
-            } else {
+            let municipio = if !point_info.municipio.is_empty() {
                 point_info.municipio.clone()
+            } else if !info.municipio.is_empty() {
+                info.municipio.clone()
+            } else {
+                municipality_code(schemas, &report.header.city).unwrap_or_default()
             };
             if municipio.is_empty() && !report.header.city.is_empty() {
                 issues.push(at(
@@ -600,14 +663,13 @@ pub fn build_tables(
         set(&muestreo, &mut row, "FEC_TOM", taken);
         set(&muestreo, &mut row, "FEC_ANALIS", &h.analysis_start);
         set(&muestreo, &mut row, "T_MUEST", &info.t_muest);
-        set(&muestreo, &mut row, "OBSERV", &h.observations);
         muestreo.rows.push(row);
 
         let mut seen: BTreeMap<String, String> = BTreeMap::new();
         // Parameter rows of this sample: (code, OT_PARAM) -> (row index, converted, name).
         let mut written: BTreeMap<(String, String), (usize, bool, String)> = BTreeMap::new();
         for result in &report.results {
-            let key = format!("{}|{}", name_key(&result.name), unit_key(&result.unit));
+            let key = format!("{}|{}", parameter_key(&result.name), unit_key(&result.unit));
             if let Some(first) = seen.get(&key) {
                 issues.push(at(
                     format!(
@@ -619,15 +681,21 @@ pub fn build_tables(
                 continue;
             }
             seen.insert(key, result.name.clone());
-            let mapped = mapping.map(&result.name, &result.unit);
+            let mapped = mapping.map_with_aliases(&result.name, &result.unit, &info.param_aliases);
             if mapped.unmapped {
-                issues.push(at(
-                    format!(
-                        "«{}» ({}): {}; va como Otro (1081)",
-                        result.name, result.unit, mapped.note
-                    ),
-                    Severity::Pending,
-                ));
+                let name = result.name.trim().to_string();
+                let unit = result.unit.trim().to_string();
+                let entry = unmatched
+                    .entry((name.clone(), unit.clone()))
+                    .or_insert_with(|| Unmatched {
+                        name,
+                        unit,
+                        unit_mismatch: mapped.unit_mismatch,
+                        expected_unit: mapped.expected_unit.clone(),
+                        suggestion: mapped.suggestion.clone(),
+                        rows: 0,
+                    });
+                entry.rows += 1;
             }
             let (condition, raw) = split_condition(&result.value);
             let mut value = String::new();
@@ -756,6 +824,30 @@ pub fn build_tables(
                 }
             }
         }
+    }
+    for info in unmatched.into_values() {
+        let message = if info.unit_mismatch {
+            let expected = info.expected_unit.as_deref().unwrap_or("");
+            format!(
+                "«{}» ({}): la unidad «{}» no coincide con la de la regla ({}); se exporta como «Otro» ({} fila(s))",
+                info.name, info.unit, info.unit, expected, info.rows
+            )
+        } else {
+            format!(
+                "«{}» ({}) no tiene código; se exporta como «Otro» ({} fila(s))",
+                info.name, info.unit, info.rows
+            )
+        };
+        issues.push(Issue {
+            table: param.schema.table.clone(),
+            row: None,
+            field: "PARAMETRO".into(),
+            severity: Severity::Pending,
+            message,
+            name: Some(info.name),
+            unit: Some(info.unit),
+            suggestion: info.suggestion,
+        });
     }
     (
         Tables {
@@ -1219,10 +1311,7 @@ mod tests {
     #[test]
     fn the_subcontracted_name_is_the_site_then_the_point() {
         assert!(same_point("Pozo 3", "Sitio de Prueba Pozo 3"));
-        assert!(same_point(
-            "Pozo 13",
-            "Sitio de Prueba Pozo 13"
-        ));
+        assert!(same_point("Pozo 13", "Sitio de Prueba Pozo 13"));
         assert!(!same_point("Pozo 1", "Pozo 11"));
         assert!(!same_point("Pozo 1", "Pozo 1 Norte"));
         assert!(!same_point("Pozo 2", "Pozo 3"));
@@ -1419,6 +1508,110 @@ mod tests {
     }
 
     #[test]
+    fn point_act_overrides_the_project_act_and_missing_point_act_inherits() {
+        let schemas = Schemas::embedded();
+        let mut info = ProjectInfo {
+            num_act_ad: "49".into(),
+            fec_act_ad: "2007-02-22".into(),
+            art_act_ad: "1".into(),
+            ..Default::default()
+        };
+        info.points.insert(
+            "Pozo 1 Sitio".into(),
+            PointInfo {
+                num_act_ad: "50".into(),
+                fec_act_ad: "2008-03-01".into(),
+                art_act_ad: "2".into(),
+                ..Default::default()
+            },
+        );
+        info.points
+            .insert("Pozo 2 Sitio".into(), PointInfo::default());
+        let mut first = report("7,2");
+        first.client_ref = "Pozo 1 Sitio".into();
+        let mut second = report("7,2");
+        second.file = "b.pdf".into();
+        second.client_ref = "Pozo 2 Sitio".into();
+        second.sample_id = "200".into();
+        let (tables, _) = build_tables(&[first, second], &info, &schemas);
+        assert_eq!(tables.punto.rows.len(), 2);
+        let own = &tables.punto.rows[0];
+        assert_eq!(tables.punto.get(own, "NUM_ACT_AD"), "50");
+        assert_eq!(tables.punto.get(own, "FEC_ACT_AD"), "2008-03-01");
+        assert_eq!(tables.punto.get(own, "ART_ACT_AD"), "2");
+        let inherited = &tables.punto.rows[1];
+        assert_eq!(tables.punto.get(inherited, "NUM_ACT_AD"), "49");
+        assert_eq!(tables.punto.get(inherited, "FEC_ACT_AD"), "2007-02-22");
+        assert_eq!(tables.punto.get(inherited, "ART_ACT_AD"), "1");
+    }
+
+    #[test]
+    fn a_point_act_with_a_missing_field_does_not_inherit_the_project() {
+        let schemas = Schemas::embedded();
+        let mut info = ProjectInfo {
+            num_act_ad: "49".into(),
+            fec_act_ad: "2007-02-22".into(),
+            art_act_ad: "1".into(),
+            ..Default::default()
+        };
+        info.points.insert(
+            "Pozo 1 Sitio".into(),
+            PointInfo {
+                num_act_ad: "816".into(),
+                ..Default::default()
+            },
+        );
+        let mut r = report("7,2");
+        r.client_ref = "Pozo 1 Sitio".into();
+        let (tables, _) = build_tables(&[r], &info, &schemas);
+        let row = &tables.punto.rows[0];
+        assert_eq!(tables.punto.get(row, "NUM_ACT_AD"), "816");
+        assert_eq!(tables.punto.get(row, "FEC_ACT_AD"), "");
+        assert_eq!(tables.punto.get(row, "ART_ACT_AD"), "");
+        let validation = validate(&tables, &schemas);
+        let pending: Vec<&Issue> = validation
+            .iter()
+            .filter(|i| i.field == "FEC_ACT_AD" || i.field == "ART_ACT_AD")
+            .collect();
+        assert!(pending.is_empty(), "{pending:?}");
+    }
+
+    #[test]
+    fn municipio_falls_back_to_the_project() {
+        let schemas = Schemas::embedded();
+        let info = ProjectInfo {
+            municipio: "08296".into(),
+            ..Default::default()
+        };
+        let (tables, _) = build_tables(&[report("7,2")], &info, &schemas);
+        assert_eq!(
+            tables.punto.get(&tables.punto.rows[0], "MUNICIPIO"),
+            "08296"
+        );
+    }
+
+    #[test]
+    fn a_point_municipio_overrides_the_project() {
+        let schemas = Schemas::embedded();
+        let mut info = ProjectInfo {
+            municipio: "08296".into(),
+            ..Default::default()
+        };
+        info.points.insert(
+            "Pozo 1 Sitio".into(),
+            PointInfo {
+                municipio: "08001".into(),
+                ..Default::default()
+            },
+        );
+        let (tables, _) = build_tables(&[report("7,2")], &info, &schemas);
+        assert_eq!(
+            tables.punto.get(&tables.punto.rows[0], "MUNICIPIO"),
+            "08001"
+        );
+    }
+
+    #[test]
     fn a_reference_method_that_does_not_fit_is_an_error() {
         let schemas = Schemas::embedded();
         let mut r = report("7,2");
@@ -1436,5 +1629,95 @@ mod tests {
         assert!(validate(&tables, &schemas)
             .iter()
             .any(|i| i.severity == Severity::Error && i.field == "MET_DETERM"));
+    }
+
+    #[test]
+    fn a_project_alias_maps_a_printed_name() {
+        let schemas = Schemas::embedded();
+        let mut r = report("10");
+        r.results = vec![row("NOMBRE PROPIO DEL CLIENTE", "mg/L", "10")];
+        let mut info = ProjectInfo::default();
+        info.param_aliases
+            .insert("Nombre propio del cliente".into(), "SULFATOS".into());
+        let (tables, issues) = build_tables(&[r], &info, &schemas);
+        let out = &tables.param.rows[0];
+        assert_eq!(tables.param.get(out, "PARAMETRO"), "1072");
+        assert_eq!(tables.param.get(out, "OT_PARAM"), "");
+        assert!(!issues.iter().any(|i| i.field == "PARAMETRO"));
+    }
+
+    #[test]
+    fn unmatched_parameters_emit_one_issue_per_name_and_unit() {
+        let schemas = Schemas::embedded();
+        let mut first = report("10");
+        first.results = vec![row("SULFATOSS", "mg/L", "10")];
+        let mut second = report("20");
+        second.file = "b.pdf".into();
+        second.client_ref = "Pozo 2".into();
+        second.sample_id = "200".into();
+        second.results = vec![row("SULFATOSS", "mg/L", "20")];
+        let (tables, issues) = build_tables(&[first, second], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.param.rows.len(), 2);
+        for out in &tables.param.rows {
+            assert_eq!(tables.param.get(out, "PARAMETRO"), "1081");
+        }
+        let alias: Vec<&Issue> = issues.iter().filter(|i| i.field == "PARAMETRO").collect();
+        assert_eq!(alias.len(), 1, "{issues:?}");
+        let issue = alias[0];
+        assert_eq!(issue.table, "ParamFisicoquimSubterTB");
+        assert_eq!(issue.severity, Severity::Pending);
+        assert_eq!(issue.name.as_deref(), Some("SULFATOSS"));
+        assert_eq!(issue.unit.as_deref(), Some("mg/L"));
+        assert_eq!(issue.suggestion.as_deref(), Some("SULFATOS"));
+        assert!(
+            issue.message.contains("no tiene código"),
+            "{}",
+            issue.message
+        );
+        assert!(issue.message.contains("«Otro»"), "{}", issue.message);
+        assert!(issue.message.contains("2 fila(s)"), "{}", issue.message);
+    }
+
+    #[test]
+    fn observations_stay_out_of_the_tables_and_values_are_not_changed() {
+        let schemas = Schemas::embedded();
+        let mut r = report("7,2");
+        r.header.observations = "SODIO = 9500 mg/L; agua clara".into();
+        r.results = vec![row("SODIO TOTAL", "mg Na/L", ">10000")];
+        let (tables, issues) = build_tables(&[r], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.muestreo.get(&tables.muestreo.rows[0], "OBSERV"), "");
+        assert_eq!(tables.punto.get(&tables.punto.rows[0], "OBSERV"), "");
+        let out = &tables.param.rows[0];
+        assert_eq!(tables.param.get(out, "PARAMETRO"), "1067");
+        assert_eq!(tables.param.get(out, "COND_DETEC"), ">");
+        assert_eq!(tables.param.get(out, "VALOR_MED"), "10000");
+        assert_eq!(tables.param.get(out, "LIM_DETECC"), "10000");
+        let pending = validate(&tables, &schemas);
+        assert!(!pending.iter().any(|i| i.field == "OBSERV"), "{pending:?}");
+        assert!(!issues.iter().any(|i| i.field == "OBSERV"), "{issues:?}");
+    }
+
+    #[test]
+    fn a_unit_mismatch_has_no_suggestion() {
+        let schemas = Schemas::embedded();
+        let mut r = report("10");
+        r.results = vec![row("ALCALINIDAD", "mg/L", "10")];
+        let (tables, issues) = build_tables(&[r], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.param.get(&tables.param.rows[0], "PARAMETRO"), "1081");
+        let issue = issues
+            .iter()
+            .find(|i| i.field == "PARAMETRO")
+            .expect("issue de parámetro sin código");
+        assert_eq!(issue.severity, Severity::Pending);
+        assert_eq!(issue.name.as_deref(), Some("ALCALINIDAD"));
+        assert_eq!(issue.unit.as_deref(), Some("mg/L"));
+        assert_eq!(issue.suggestion, None);
+        assert!(
+            issue
+                .message
+                .contains("la unidad «mg/L» no coincide con la de la regla (mg CaCO3/L)"),
+            "{}",
+            issue.message
+        );
     }
 }

@@ -12,6 +12,8 @@ export type SectionProps = {
   onStep: (step: number) => void;
   /// Highest step the section can currently reach, for the header stepper.
   onMaxStep: (max: number) => void;
+  /// Returns to the project home.
+  onHome?: () => void;
   /// Folder the export starts in, kept by the open project.
   exportDir?: string;
   /// Problems found while opening the project's reports.

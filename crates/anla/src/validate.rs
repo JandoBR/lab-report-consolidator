@@ -21,6 +21,12 @@ pub struct Issue {
     pub field: String,
     pub severity: Severity,
     pub message: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub unit: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub suggestion: Option<String>,
 }
 
 fn issue(table: &AnlaTable, row: usize, field: &str, severity: Severity, message: String) -> Issue {
@@ -30,6 +36,9 @@ fn issue(table: &AnlaTable, row: usize, field: &str, severity: Severity, message
         field: field.into(),
         severity,
         message,
+        name: None,
+        unit: None,
+        suggestion: None,
     }
 }
 
@@ -119,6 +128,9 @@ fn check_table(table: &AnlaTable, schemas: &Schemas, issues: &mut Vec<Issue>) {
             field: field.clone(),
             severity: Severity::Pending,
             message: format!("campo obligatorio vacío en {count} fila(s)"),
+            name: None,
+            unit: None,
+            suggestion: None,
         });
     }
 }
@@ -291,6 +303,34 @@ mod tests {
         assert!(issues.iter().any(|i| i.severity == Severity::Error
             && i.field == "ID_PUNTO_M"
             && i.message.contains("repetido")));
+    }
+
+    #[test]
+    fn issues_serialize_the_optional_parameter_fields_only_when_set() {
+        let plain = Issue {
+            table: "ParamFisicoquimSubterTB".into(),
+            row: None,
+            field: "PARAMETRO".into(),
+            severity: Severity::Pending,
+            message: "m".into(),
+            name: None,
+            unit: None,
+            suggestion: None,
+        };
+        let value = serde_json::to_value(&plain).unwrap();
+        assert!(value.get("name").is_none());
+        assert!(value.get("unit").is_none());
+        assert!(value.get("suggestion").is_none());
+        let detailed = Issue {
+            name: Some("SULFATOSS".into()),
+            unit: Some("mg/L".into()),
+            suggestion: Some("SULFATOS".into()),
+            ..plain
+        };
+        let value = serde_json::to_value(&detailed).unwrap();
+        assert_eq!(value["name"], "SULFATOSS");
+        assert_eq!(value["unit"], "mg/L");
+        assert_eq!(value["suggestion"], "SULFATOS");
     }
 
     #[test]

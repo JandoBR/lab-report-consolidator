@@ -39,3 +39,16 @@ pub use settings::{
     GroupRule, SettingsField,
 };
 pub use stability::extract_stability;
+
+pub(crate) trait ParameterKeys {
+    fn key(name: &str) -> String;
+    fn alike(a: &str, b: &str) -> bool;
+}
+
+pub fn parameter_key(name: &str) -> String {
+    <str as ParameterKeys>::key(name)
+}
+
+pub fn looks_like(a: &str, b: &str) -> bool {
+    <str as ParameterKeys>::alike(a, b)
+}

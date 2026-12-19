@@ -414,6 +414,7 @@ mod tests {
             cota: cota.into(),
             coor_este: este.into(),
             coor_norte: norte.into(),
+            ..Default::default()
         };
         info.points.insert(
             "Pozo 1".into(),

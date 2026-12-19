@@ -1,17 +1,21 @@
-use regex::Regex;
-use serde::Deserialize;
+use std::collections::BTreeMap;
 
-use crate::schema::fold;
+use consucaribe_engine::{looks_like, parameter_key};
+use serde::Deserialize;
 
 #[derive(Debug, Clone, Deserialize)]
 struct Rule {
     #[serde(rename = "match")]
     name: String,
     unit: String,
+    #[serde(default)]
+    units: Vec<String>,
     code: u32,
     factor: Option<f64>,
     ot: Option<String>,
     note: Option<String>,
+    #[serde(default)]
+    aliases: Vec<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -29,17 +33,13 @@ pub struct Mapped {
     pub note: String,
     /// True when no rule matched the name and unit (reported as pending).
     pub unmapped: bool,
+    pub unit_mismatch: bool,
+    pub suggestion: Option<String>,
+    pub expected_unit: Option<String>,
 }
 
 pub struct Mapping {
     rules: Vec<Rule>,
-}
-
-pub(crate) fn name_key(name: &str) -> String {
-    static PAREN: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
-    let paren = PAREN.get_or_init(|| Regex::new(r"\([^)]*\)").unwrap());
-    let text = paren.replace_all(name, " ").replace('*', " ");
-    fold(&text)
 }
 
 pub(crate) fn unit_key(unit: &str) -> String {
@@ -76,33 +76,118 @@ impl Mapping {
         Self { rules: file.rules }
     }
 
+    fn matches_unit(rule: &Rule, unit: &str) -> bool {
+        unit_key(&rule.unit) == unit || rule.units.iter().any(|value| unit_key(value) == unit)
+    }
+
+    pub fn map(&self, name: &str, unit: &str) -> Mapped {
+        self.map_with_aliases(name, unit, &BTreeMap::new())
+    }
+
     /// A rule applies only when the name and the unit of the report both match.
     /// Anything else is `Otro` (1081) with the name and unit in `OT_PARAM`:
     /// a nearby code would report the value under another unit or index.
-    pub fn map(&self, name: &str, unit: &str) -> Mapped {
-        let key = name_key(name);
+    pub fn map_with_aliases(
+        &self,
+        name: &str,
+        unit: &str,
+        aliases: &BTreeMap<String, String>,
+    ) -> Mapped {
+        let key = parameter_key(name);
         let shown = unit.trim().to_string();
-        let unit = unit_key(unit);
-        let by_name: Vec<&Rule> = self.rules.iter().filter(|r| fold(&r.name) == key).collect();
-        if let Some(rule) = by_name.iter().find(|r| unit_key(&r.unit) == unit) {
-            return Mapped {
-                code: rule.code,
-                ot_param: rule.ot.clone().unwrap_or_default(),
-                factor: rule.factor,
-                note: rule.note.clone().unwrap_or_default(),
-                unmapped: false,
-            };
+        let wanted = unit_key(unit);
+        let by_project: Vec<&Rule> = aliases
+            .iter()
+            .find(|(row, _)| parameter_key(row) == key)
+            .map(|(_, target)| {
+                let target = parameter_key(target);
+                self.rules
+                    .iter()
+                    .filter(|rule| parameter_key(&rule.name) == target)
+                    .collect()
+            })
+            .unwrap_or_default();
+        let by_name: Vec<&Rule> = self
+            .rules
+            .iter()
+            .filter(|rule| parameter_key(&rule.name) == key)
+            .collect();
+        let by_alias: Vec<&Rule> = self
+            .rules
+            .iter()
+            .filter(|rule| rule.aliases.iter().any(|alias| parameter_key(alias) == key))
+            .collect();
+        for candidates in [&by_project, &by_name, &by_alias] {
+            if candidates.is_empty() {
+                continue;
+            }
+            if let Some(rule) = candidates
+                .iter()
+                .copied()
+                .find(|rule| Self::matches_unit(rule, &wanted))
+            {
+                return Mapped {
+                    code: rule.code,
+                    ot_param: rule.ot.clone().unwrap_or_default(),
+                    factor: rule.factor,
+                    note: rule.note.clone().unwrap_or_default(),
+                    unmapped: false,
+                    unit_mismatch: false,
+                    suggestion: None,
+                    expected_unit: None,
+                };
+            }
         }
+        let named = [&by_project, &by_name, &by_alias]
+            .into_iter()
+            .find(|rules| !rules.is_empty());
+        let (unit_mismatch, expected_unit) = match named {
+            Some(rules) => (
+                true,
+                Some(
+                    rules
+                        .iter()
+                        .map(|rule| rule.unit.as_str())
+                        .collect::<Vec<_>>()
+                        .join(" / "),
+                ),
+            ),
+            None => (false, None),
+        };
+        let suggestion = if unit_mismatch {
+            None
+        } else {
+            let mut similar: Vec<&Rule> = self
+                .rules
+                .iter()
+                .filter(|rule| {
+                    Self::matches_unit(rule, &wanted)
+                        && (looks_like(&parameter_key(&rule.name), &key)
+                            || rule
+                                .aliases
+                                .iter()
+                                .any(|alias| looks_like(&parameter_key(alias), &key)))
+                })
+                .collect();
+            if similar.len() == 1 {
+                Some(similar.remove(0).name.clone())
+            } else {
+                None
+            }
+        };
         Mapped {
             code: 1081,
             ot_param: ot_label(name, &shown),
             factor: None,
-            note: if by_name.is_empty() {
-                "sin regla de mapeo".to_string()
-            } else {
+            note: if unit_mismatch {
                 "la unidad del informe no coincide con la regla".to_string()
+            } else {
+                "sin regla de mapeo".to_string()
             },
             unmapped: true,
+            unit_mismatch,
+            suggestion,
+            expected_unit,
         }
     }
 }
@@ -110,6 +195,7 @@ impl Mapping {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeMap;
 
     #[test]
     fn exact_name_and_unit_get_their_code() {
@@ -193,6 +279,86 @@ mod tests {
         let mapped = Mapping::groundwater().map("SULFATOS", "meq/L");
         assert_eq!(mapped.code, 1081);
         assert!(mapped.unmapped);
+    }
+
+    #[test]
+    fn names_tolerate_accents_case_punctuation_and_word_order() {
+        let m = Mapping::groundwater();
+        assert_eq!(m.map("SÓLIDOS DISUELTOS TOTALES", "mg/L").code, 1068);
+        assert_eq!(m.map("solidos disueltos totales", "mg/L").code, 1068);
+        assert_eq!(m.map("TOTALES DISUELTOS SOLIDOS", "mg/L").code, 1068);
+        assert_eq!(m.map("ZINC-TOTAL", "mg Zn/L").code, 1080);
+        assert_eq!(m.map("NITRÓGENO KJELDAHL", "mg N/L").code, 1057);
+    }
+
+    #[test]
+    fn rule_aliases_and_unit_spellings_match() {
+        let m = Mapping::groundwater();
+        for (name, unit, code) in [
+            ("SST", "mg/L", 1070),
+            ("COLIFORMES FECALES", "NMP/100 mL", 1021),
+            ("COLI FECALES", "NMP/100 mL", 1021),
+            ("ALCALINIDAD TOTAL", "mg CaCO3/L", 1002),
+            ("ALCALINIDAD TOTAL", "mg/L CaCO3", 1002),
+            ("DUREZA TOTAL", "mg/L CaCO3", 1031),
+            ("FOSFORO R. TOTAL", "mg P-PO4/L", 1058),
+            ("FOSFORO REACTIVO", "mg P-PO4/L", 1058),
+        ] {
+            let mapped = m.map(name, unit);
+            assert_eq!(mapped.code, code, "{name} ({unit})");
+            assert!(!mapped.unmapped, "{name} ({unit})");
+        }
+        let permanganate = m.map("CONSUMO DE PERMANGANATO", "mg KMnO4/L");
+        assert_eq!(permanganate.code, 1081);
+        assert!(!permanganate.unmapped);
+        assert_eq!(permanganate.ot_param, "Consumo de permanganato, mg KMnO4/L");
+    }
+
+    #[test]
+    fn a_project_alias_matches_by_key_and_requires_the_rule_unit() {
+        let m = Mapping::groundwater();
+        let aliases: BTreeMap<String, String> = [(
+            "nombre propio, del informe".to_string(),
+            "SULFATOS".to_string(),
+        )]
+        .into_iter()
+        .collect();
+        let mapped = m.map_with_aliases("NOMBRE PROPIO DEL INFORME", "mg/L", &aliases);
+        assert_eq!(mapped.code, 1072);
+        assert!(!mapped.unmapped);
+        let wrong = m.map_with_aliases("NOMBRE PROPIO DEL INFORME", "meq/L", &aliases);
+        assert_eq!(wrong.code, 1081);
+        assert!(wrong.unmapped);
+        assert!(wrong.unit_mismatch);
+        assert_eq!(wrong.suggestion, None);
+    }
+
+    #[test]
+    fn a_one_letter_typo_is_not_matched_but_suggests_the_rule() {
+        let m = Mapping::groundwater();
+        let mapped = m.map("SULFATOSS", "mg/L");
+        assert_eq!(mapped.code, 1081);
+        assert!(mapped.unmapped);
+        assert!(!mapped.unit_mismatch);
+        assert_eq!(mapped.suggestion.as_deref(), Some("SULFATOS"));
+        assert_eq!(mapped.ot_param, "SULFATOSS, mg/L");
+        let wrong_unit = m.map("SULFATOSS", "meq/L");
+        assert_eq!(wrong_unit.code, 1081);
+        assert_eq!(wrong_unit.suggestion, None);
+    }
+
+    #[test]
+    fn nitrite_maps_to_nitrite_and_unit_mismatch_never_suggests_nitrate() {
+        let m = Mapping::groundwater();
+        let nitrite = m.map("NITRITO", "mg N-NO2/L");
+        assert_eq!((nitrite.code, nitrite.factor), (1051, Some(3.28454)));
+        assert!(!nitrite.unmapped);
+        assert_eq!(nitrite.suggestion, None);
+        let wrong_unit = m.map("NITRITO", "mg N-NO3/L");
+        assert_eq!(wrong_unit.code, 1081);
+        assert!(wrong_unit.unmapped);
+        assert!(wrong_unit.unit_mismatch);
+        assert_eq!(wrong_unit.suggestion, None);
     }
 
     #[test]

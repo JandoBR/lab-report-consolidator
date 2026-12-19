@@ -24,9 +24,11 @@ export function Field({
     <label className="block" title={title}>
       <span className="mb-1 flex items-center gap-1.5 text-sm font-semibold text-gray-700">
         {label}
-        {missing ? <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-amber-500" /> : null}
       </span>
       {children}
+      {missing ? (
+        <span className="mt-1 block text-xs font-semibold text-amber-700">Falta este dato</span>
+      ) : null}
       {hint ? <span className="mt-1 block text-xs text-gray-500">{hint}</span> : null}
     </label>
   );
@@ -38,15 +40,22 @@ export function Select({
   values,
   placeholder = "— sin indicar —",
   className,
+  disabled,
 }: {
   value: string;
   onChange: (value: string) => void;
   values: DomainValue[];
   placeholder?: string;
   className?: string;
+  disabled?: boolean;
 }) {
   return (
-    <select className={cn(input, className)} value={value} onChange={(e) => onChange(e.target.value)}>
+    <select
+      className={cn(input, disabled && "cursor-not-allowed bg-gray-100 text-gray-500", className)}
+      value={value}
+      disabled={disabled}
+      onChange={(e) => onChange(e.target.value)}
+    >
       <option value="">{placeholder}</option>
       {values.map((v) => (
         <option key={v.code} value={v.code}>

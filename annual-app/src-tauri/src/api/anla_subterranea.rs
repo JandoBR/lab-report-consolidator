@@ -451,6 +451,7 @@ pub fn anla_subterranea_options() -> Options {
 #[cfg(test)]
 mod tests {
     use super::first_sentence;
+    use consucaribe_anla::{Issue, ProjectInfo, Severity};
 
     #[test]
     fn first_sentence_keeps_one_sentence() {
@@ -471,5 +472,37 @@ mod tests {
         let short = first_sentence(&long);
         assert!(short.chars().count() <= 160);
         assert!(short.ends_with('…'));
+    }
+
+    #[test]
+    fn project_info_reads_flat_param_aliases_into_the_section() {
+        let info: ProjectInfo =
+            serde_json::from_str(r#"{"param_aliases":{"NOMBRE RARO":"SULFATOS"}}"#).unwrap();
+        assert_eq!(
+            info.param_aliases.get("NOMBRE RARO").map(String::as_str),
+            Some("SULFATOS")
+        );
+        let plain: ProjectInfo = serde_json::from_str("{}").unwrap();
+        assert!(plain.param_aliases.is_empty());
+    }
+
+    #[test]
+    fn issue_json_passes_name_unit_and_suggestion() {
+        let issue = Issue {
+            table: "ParamFisicoquimSubterTB".into(),
+            row: None,
+            field: "PARAMETRO".into(),
+            severity: Severity::Pending,
+            message: "«SULFATOSS» (mg/L) no tiene código; se exporta como «Otro»".into(),
+            name: Some("SULFATOSS".into()),
+            unit: Some("mg/L".into()),
+            suggestion: Some("SULFATOS".into()),
+        };
+        let value = serde_json::to_value(&issue).unwrap();
+        assert_eq!(value["field"], "PARAMETRO");
+        assert_eq!(value["severity"], "pending");
+        assert_eq!(value["name"], "SULFATOSS");
+        assert_eq!(value["unit"], "mg/L");
+        assert_eq!(value["suggestion"], "SULFATOS");
     }
 }

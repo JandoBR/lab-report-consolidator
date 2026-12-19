@@ -15,6 +15,9 @@ export type PointInfo = {
   nombre: string;
   municipio: string;
   vereda: string;
+  num_act_ad: string;
+  fec_act_ad: string;
+  art_act_ad: string;
   id_relacio: string;
   cota: string;
   coor_este: string;
@@ -22,16 +25,13 @@ export type PointInfo = {
 };
 
 export type AnlaSectionData = {
-  num_act_ad: string;
-  fec_act_ad: string;
-  art_act_ad: string;
-  vereda: string;
-  depto: string;
-  car: string;
+  laborat: string;
+  cod_lab: string;
+  t_muest: string;
   tipo_punto: string;
   fc_mon_sub: string;
-  t_muest: string;
   points: Record<string, PointInfo>;
+  param_aliases: Record<string, string>;
 };
 
 export type AnlaProjectInfo = ProjectCommon & AnlaSectionData;
@@ -65,6 +65,9 @@ export type Issue = {
   field: string;
   severity: "error" | "pending" | "info";
   message: string;
+  name?: string;
+  unit?: string;
+  suggestion?: string;
 };
 
 export type BuildResult = {
@@ -79,6 +82,9 @@ export const emptyPoint: PointInfo = {
   nombre: "",
   municipio: "",
   vereda: "",
+  num_act_ad: "",
+  fec_act_ad: "",
+  art_act_ad: "",
   id_relacio: "",
   cota: "",
   coor_este: "",
@@ -86,16 +92,13 @@ export const emptyPoint: PointInfo = {
 };
 
 export const emptyAnlaSection: AnlaSectionData = {
-  num_act_ad: "",
-  fec_act_ad: "",
-  art_act_ad: "",
-  vereda: "",
-  depto: "",
-  car: "",
+  laborat: "",
+  cod_lab: "",
+  t_muest: "",
   tipo_punto: "",
   fc_mon_sub: "",
-  t_muest: "",
   points: {},
+  param_aliases: {},
 };
 
 export const ANLA_SUBTERRANEA_ID = "anla-subterranea";

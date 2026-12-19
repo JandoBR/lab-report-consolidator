@@ -11,6 +11,8 @@ const FILES = [
   { name: "ParamFisicoquimSubterTB.xlsx", table: "ParamFisicoquimSubterTB" },
 ];
 
+const basename = (path: string) => path.split(/[\\/]/).pop() || path;
+
 export default function Exportar({
   result,
   reports,
@@ -43,7 +45,7 @@ export default function Exportar({
       : result.errors > 0
         ? `Hay ${result.errors} ${result.errors === 1 ? "error" : "errores"} por corregir (ver el paso Revisar)`
         : dest.trim() === ""
-          ? "Escribe la carpeta donde guardar los archivos"
+          ? "Elige la carpeta donde guardar los archivos"
           : "";
 
   const changeFolder = async () => {
@@ -81,13 +83,9 @@ export default function Exportar({
       <Card>
         <h2 className="mb-3 text-lg font-bold text-gray-800">¿Dónde se guarda?</h2>
         <div className="flex items-start gap-2">
-          <input
-            value={dest}
-            onChange={(event) => onDestChange(event.target.value)}
-            spellCheck={false}
-            aria-label="Carpeta donde guardar los archivos"
-            className="min-w-0 flex-1 rounded-lg border border-gray-300 bg-gray-50 px-3 py-2 text-base text-gray-800 focus:border-blue-600 focus:outline-none"
-          />
+          <p className="min-w-0 flex-1 break-all rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-base text-gray-700">
+            {dest || "Sin carpeta"}
+          </p>
           <Button variant="secondary" className="shrink-0" onClick={() => void changeFolder()}>
             Cambiar carpeta…
           </Button>
@@ -107,24 +105,33 @@ export default function Exportar({
       </div>
 
       {saved.length > 0 ? (
-        <div className="space-y-2 text-green-700">
-          <p>Guardado en:</p>
-          {saved.map((file) => (
-            <div key={file} className="flex items-center gap-2">
-              <button
-                type="button"
-                className="min-w-0 truncate text-left underline hover:text-green-900"
-                title="Mostrar en la carpeta"
-                onClick={() => onReveal(file)}
-              >
-                {file}
-              </button>
-              <Button variant="secondary" className="shrink-0" onClick={() => onOpen(file)}>
-                <ExternalLink className="h-4 w-4" />
-                Abrir
-              </Button>
-            </div>
-          ))}
+        <div className="space-y-3 rounded-xl border border-green-200 bg-green-50 p-5">
+          <p className="text-lg font-bold text-green-900">
+            {saved.length === 1
+              ? "Listo: se guardó 1 archivo."
+              : `Listo: se guardaron ${saved.length} archivos.`}
+          </p>
+          <p className="break-all text-sm text-gray-600">{dest}</p>
+          <Button className="w-full py-3 text-lg" onClick={() => onReveal(saved[0])}>
+            Abrir la carpeta
+          </Button>
+          <ul className="space-y-2 border-t border-green-200 pt-3">
+            {saved.map((file) => (
+              <li key={file} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 break-all text-sm text-gray-800">
+                  {basename(file)}
+                </span>
+                <Button
+                  variant="secondary"
+                  className="shrink-0 px-3 py-1.5 text-sm"
+                  onClick={() => onOpen(file)}
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  Abrir
+                </Button>
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
     </div>

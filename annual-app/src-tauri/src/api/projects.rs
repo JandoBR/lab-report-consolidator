@@ -420,8 +420,24 @@ mod tests {
         Some(
             serde_json::from_str(
                 r#"{
-                    "common": { "expediente": "100000", "operador": "OPERADOR" },
-                    "sections": { "anla-subterranea": { "num_act_ad": "49" } }
+                    "common": {
+                        "expediente": "100000",
+                        "operador": "OPERADOR",
+                        "proyecto": "PROYECTO",
+                        "num_act_ad": "11",
+                        "fec_act_ad": "2020-01-01",
+                        "art_act_ad": "2",
+                        "depto": "05",
+                        "municipio": "05001",
+                        "car": "1001"
+                    },
+                    "sections": { "anla-subterranea": {
+                        "laborat": "LABORATORIO",
+                        "cod_lab": "001",
+                        "tipo_punto": "7002",
+                        "t_muest": "110501",
+                        "fc_mon_sub": "90100"
+                    } }
                 }"#,
             )
             .unwrap(),
@@ -528,7 +544,8 @@ mod tests {
 
         let stored = stored_project(&root.join(&one.id));
         assert_eq!(stored.common["expediente"], "100000");
-        assert_eq!(stored.sections["anla-subterranea"]["num_act_ad"], "49");
+        assert_eq!(stored.common["num_act_ad"], "11");
+        assert!(stored.sections["anla-subterranea"].get("num_act_ad").is_none());
 
         let other = read_file(&root.join(&two.id), None).unwrap();
         assert!(other.common.get("expediente").is_none());
@@ -571,8 +588,63 @@ mod tests {
         let opened = read_file(&dir, seed_file()).unwrap();
         assert_eq!(opened.common["expediente"], "777");
         assert_eq!(opened.common["operador"], "OPERADOR");
-        assert_eq!(opened.sections["anla-subterranea"]["num_act_ad"], "49");
+        assert_eq!(opened.common["num_act_ad"], "11");
+        assert!(opened.sections["anla-subterranea"].get("num_act_ad").is_none());
 
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn opening_an_old_layout_project_migrates_it() {
+        let base = scratch_dir();
+        let root = base.join("projects");
+        let meta = create_in(&root, "uno", "Informe 2026", "/tmp/salida", None).unwrap();
+        let dir = root.join(&meta.id);
+        fs::write(
+            file_path(&dir),
+            r#"{
+                "common": { "laborat": "LAB", "cod_lab": "007" },
+                "sections": { "anla-subterranea": { "num_act_ad": "49", "car": "1029" } }
+            }"#,
+        )
+        .unwrap();
+
+        let opened = read_file(&dir, None).unwrap();
+        assert_eq!(opened.common["num_act_ad"], "49");
+        assert_eq!(opened.common["car"], "1029");
+        assert!(opened.common.get("laborat").is_none());
+        assert_eq!(opened.sections["anla-subterranea"]["laborat"], "LAB");
+        assert_eq!(opened.sections["anla-subterranea"]["cod_lab"], "007");
+        assert!(opened.sections["anla-subterranea"].get("num_act_ad").is_none());
+
+        let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_new_seed_project_has_every_required_field_filled() {
+        let base = scratch_dir();
+        let root = base.join("projects");
+        let meta = create_in(&root, "uno", "Informe 2026", "/tmp/salida", seed_file()).unwrap();
+        let stored = stored_project(&root.join(&meta.id));
+        for key in [
+            "expediente",
+            "operador",
+            "proyecto",
+            "num_act_ad",
+            "fec_act_ad",
+            "art_act_ad",
+            "depto",
+            "municipio",
+            "car",
+        ] {
+            let value = stored.common.get(key).and_then(|v| v.as_str()).unwrap_or("");
+            assert!(!value.trim().is_empty(), "common.{key} está vacío");
+        }
+        let section = &stored.sections["anla-subterranea"];
+        for key in ["laborat", "cod_lab", "t_muest", "tipo_punto"] {
+            let value = section.get(key).and_then(|v| v.as_str()).unwrap_or("");
+            assert!(!value.trim().is_empty(), "section.{key} está vacío");
+        }
         let _ = fs::remove_dir_all(&base);
     }
 }

@@ -10,6 +10,9 @@ export type IssueGroup = {
   count: number;
   files: string[];
   rows: number | null;
+  name?: string;
+  unit?: string;
+  suggestion?: string;
 };
 
 export const FIELD_LABELS: Record<string, string> = {
@@ -73,7 +76,13 @@ export function groupIssues(issues: Issue[], tables: string[]): IssueGroup[] {
   for (const issue of issues) {
     if (issue.severity !== "error" && issue.severity !== "pending") continue;
     const { text, file } = stripped(issue.message);
-    const key = [issue.severity, issue.table, issue.field, normalise(text)].join("\u0000");
+    const key = [
+      issue.severity,
+      issue.table,
+      issue.field,
+      issue.name ?? "",
+      normalise(text),
+    ].join("\u0000");
     const rows = EMPTY_REQUIRED.exec(text);
     let group = groups.get(key);
     if (!group) {
@@ -86,6 +95,9 @@ export function groupIssues(issues: Issue[], tables: string[]): IssueGroup[] {
         count: 0,
         files: [],
         rows: rows ? Number(rows[1]) : null,
+        name: issue.name,
+        unit: issue.unit,
+        suggestion: issue.suggestion,
       };
       groups.set(key, group);
     }
@@ -104,7 +116,23 @@ export function groupIssues(issues: Issue[], tables: string[]): IssueGroup[] {
   });
 }
 
+export function isAliasGroup(group: IssueGroup): boolean {
+  return group.field === "PARAMETRO" && group.name !== undefined;
+}
+
+function paramWithUnit(group: IssueGroup): string {
+  const name = `"${group.name ?? ""}"`;
+  const unit = group.unit?.trim();
+  return unit ? `${name} (${unit})` : name;
+}
+
 export function groupText(group: IssueGroup): string {
+  if (isAliasGroup(group)) {
+    if (group.suggestion) {
+      return `En los informes aparece ${paramWithUnit(group)}. ¿Es "${group.suggestion}"?`;
+    }
+    return `${paramWithUnit(group)} no tiene código: se entregará como "Otro".`;
+  }
   if (group.rows === null) return group.message;
   return `falta en ${group.rows} ${group.rows === 1 ? "fila" : "filas"}`;
 }

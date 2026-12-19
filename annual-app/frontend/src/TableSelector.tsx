@@ -98,15 +98,14 @@ export function TableSelector({
         type="button"
         ref={trigger}
         onClick={() => setOpen((value) => !value)}
-        title={current.name}
         aria-haspopup="listbox"
         aria-expanded={open}
         className={cn(
-          "flex max-w-[22rem] items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm text-gray-700",
+          "flex max-w-[22rem] items-center gap-1.5 rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-left text-sm text-gray-700",
           open ? "border-blue-600 bg-blue-50" : "hover:bg-gray-50",
         )}
       >
-        <span className="min-w-0 truncate font-semibold">{current.name}</span>
+        <span className="min-w-0 break-words font-semibold">{current.name}</span>
         <span className="shrink-0 text-gray-400">·</span>
         <span className="shrink-0 tabular-nums text-gray-500">{current.rows}</span>
         <ChevronDown className="h-4 w-4 shrink-0 text-gray-400" />
@@ -116,20 +115,20 @@ export function TableSelector({
         variant="secondary"
         className="px-2 py-1.5 text-sm"
         aria-label="Tabla anterior"
-        title="Tabla anterior"
         disabled={selected === 0}
         onClick={() => onSelect(selected - 1)}
       >
         <ChevronLeft className="h-4 w-4" />
+        Anterior
       </Button>
       <Button
         variant="secondary"
         className="px-2 py-1.5 text-sm"
         aria-label="Tabla siguiente"
-        title="Tabla siguiente"
         disabled={selected >= tables.length - 1}
         onClick={() => onSelect(selected + 1)}
       >
+        Siguiente
         <ChevronRight className="h-4 w-4" />
       </Button>
 
@@ -183,17 +182,13 @@ export function TableSelector({
                 >
                   <span className="min-w-0 flex-1 truncate">{table.name}</span>
                   {table.errors > 0 ? (
-                    <span
-                      title={`${table.errors} error(es)`}
-                      className="h-2 w-2 shrink-0 rounded-full bg-red-500"
-                    />
+                    <span className="shrink-0 rounded bg-red-100 px-1.5 text-xs font-semibold text-red-800">
+                      {table.errors} {table.errors === 1 ? "error" : "errores"}
+                    </span>
                   ) : null}
                   {table.emptyRequired > 0 ? (
-                    <span
-                      title={`${table.emptyRequired} obligatorias vacías`}
-                      className="shrink-0 rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-900"
-                    >
-                      {table.emptyRequired}
+                    <span className="shrink-0 rounded bg-amber-100 px-1.5 text-xs font-semibold text-amber-900">
+                      {table.emptyRequired} {table.emptyRequired === 1 ? "vacía" : "vacías"}
                     </span>
                   ) : null}
                   <span className="w-10 shrink-0 text-right tabular-nums text-xs text-gray-500">

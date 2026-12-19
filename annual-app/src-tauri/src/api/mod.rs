@@ -11,7 +11,29 @@ use tauri::Manager;
 /// Section id in `proyecto.json`; mirrors `SECTIONS` in the frontend.
 pub const ANLA_SUBTERRANEA: &str = "anla-subterranea";
 
-const COMMON_KEYS: [&str; 5] = ["expediente", "operador", "proyecto", "laborat", "cod_lab"];
+const COMMON_KEYS: [&str; 10] = [
+    "expediente",
+    "operador",
+    "proyecto",
+    "num_act_ad",
+    "fec_act_ad",
+    "art_act_ad",
+    "depto",
+    "municipio",
+    "vereda",
+    "car",
+];
+
+const SECTION_MOVED_TO_COMMON: [&str; 6] = [
+    "num_act_ad",
+    "fec_act_ad",
+    "art_act_ad",
+    "depto",
+    "car",
+    "vereda",
+];
+
+const COMMON_MOVED_TO_SECTION: [&str; 2] = ["laborat", "cod_lab"];
 
 #[derive(Default)]
 pub struct AppState {
@@ -224,12 +246,98 @@ fn fill_points(seed: &Value, stored: &mut Value) {
     }
 }
 
-fn fill_from_seed(mut project: ProjectFile, seed: ProjectFile) -> ProjectFile {
+fn fill_from_seed(project: ProjectFile, seed: ProjectFile) -> ProjectFile {
+    let mut project = normalize_layout(project);
+    let seed = normalize_layout(seed);
     fill_fields(&seed.common, &mut project.common);
     for (id, fields) in seed.sections {
         fill_fields(&fields, project.sections.entry(id).or_default());
     }
     project
+}
+
+/// Moves project/licence fields into `common`, section fields into
+/// `anla-subterranea`, and lifts a shared point municipality to `common`.
+fn normalize_layout(mut project: ProjectFile) -> ProjectFile {
+    if let Some(section) = project.sections.get_mut(ANLA_SUBTERRANEA) {
+        for key in SECTION_MOVED_TO_COMMON {
+            if let Some(value) = section.remove(key) {
+                if project.common.get(key).map_or(true, is_empty) {
+                    project.common.insert(key.to_string(), value);
+                }
+            }
+        }
+    }
+    for key in COMMON_MOVED_TO_SECTION {
+        if let Some(value) = project.common.remove(key) {
+            let section = project
+                .sections
+                .entry(ANLA_SUBTERRANEA.to_string())
+                .or_default();
+            if section.get(key).map_or(true, is_empty) {
+                section.insert(key.to_string(), value);
+            }
+        }
+    }
+    lift_shared_municipio(&mut project);
+    project
+}
+
+fn lift_shared_municipio(project: &mut ProjectFile) {
+    if !project.common.get("municipio").map_or(true, is_empty) {
+        return;
+    }
+    let Some(points) = project
+        .sections
+        .get(ANLA_SUBTERRANEA)
+        .and_then(|section| section.get("points"))
+        .and_then(Value::as_object)
+    else {
+        return;
+    };
+    let mut shared: Option<String> = None;
+    for point in points.values() {
+        let Some(value) = point
+            .as_object()
+            .and_then(|point| point.get("municipio"))
+            .and_then(Value::as_str)
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+        else {
+            continue;
+        };
+        match &shared {
+            None => shared = Some(value.to_string()),
+            Some(current) if current == value => {}
+            Some(_) => return,
+        }
+    }
+    let Some(municipio) = shared else {
+        return;
+    };
+    project
+        .common
+        .insert("municipio".to_string(), Value::String(municipio));
+    let Some(points) = project
+        .sections
+        .get_mut(ANLA_SUBTERRANEA)
+        .and_then(|section| section.get_mut("points"))
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    for point in points.values_mut() {
+        let Some(point) = point.as_object_mut() else {
+            continue;
+        };
+        let has_value = point
+            .get("municipio")
+            .and_then(Value::as_str)
+            .is_some_and(|value| !value.trim().is_empty());
+        if has_value {
+            point.insert("municipio".to_string(), Value::String(String::new()));
+        }
+    }
 }
 
 /// Reads a seed file. Missing is normal; unreadable or invalid only warns, the
@@ -247,7 +355,7 @@ fn read_seed_file(path: &Path) -> Option<ProjectFile> {
         }
     };
     match serde_json::from_str::<ProjectFile>(&text) {
-        Ok(seed) => Some(seed),
+        Ok(seed) => Some(normalize_layout(seed)),
         Err(e) => {
             eprintln!(
                 "Aviso: {} no es JSON válido: {e}. Se ignoran los valores iniciales.",
@@ -360,8 +468,13 @@ mod tests {
 
     fn seed_project() -> ProjectFile {
         let seed = r#"{
-            "common": { "expediente": "100000", "operador": "OPERADOR", "proyecto": "PROYECTO" },
-            "sections": { "anla-subterranea": { "num_act_ad": "49", "t_muest": "110501" } }
+            "common": {
+                "expediente": "100000",
+                "operador": "OPERADOR",
+                "proyecto": "PROYECTO",
+                "num_act_ad": "49"
+            },
+            "sections": { "anla-subterranea": { "t_muest": "110501" } }
         }"#;
         serde_json::from_str(seed).unwrap()
     }
@@ -370,37 +483,43 @@ mod tests {
     fn seed_fills_empty_values() {
         let stored: ProjectFile = serde_json::from_str(
             r#"{
-                "common": { "expediente": "", "cod_lab": "007" },
-                "sections": { "anla-subterranea": { "num_act_ad": "  ", "car": "1029" } }
+                "common": { "expediente": "", "car": "1029" },
+                "sections": { "anla-subterranea": { "num_act_ad": "  ", "cod_lab": "007" } }
             }"#,
         )
         .unwrap();
         let merged = fill_from_seed(stored, seed_project());
         assert_eq!(merged.common["expediente"], "100000");
         assert_eq!(merged.common["operador"], "OPERADOR");
-        assert_eq!(merged.common["cod_lab"], "007");
+        assert_eq!(merged.common["num_act_ad"], "49");
+        assert_eq!(merged.common["car"], "1029");
+        assert!(merged.common.get("cod_lab").is_none());
         let section = &merged.sections[ANLA_SUBTERRANEA];
-        assert_eq!(section["num_act_ad"], "49");
+        assert_eq!(section["cod_lab"], "007");
         assert_eq!(section["t_muest"], "110501");
-        assert_eq!(section["car"], "1029");
-        assert_eq!(merged.sections["anla-subterranea"].len(), 3);
+        assert!(section.get("num_act_ad").is_none());
+        assert!(section.get("car").is_none());
+        assert_eq!(section.len(), 2);
     }
 
     #[test]
     fn seed_keeps_stored_values() {
         let stored: ProjectFile = serde_json::from_str(
             r#"{
-                "common": { "expediente": "999", "laborat": "OTRO" },
-                "sections": { "anla-subterranea": { "num_act_ad": "77", "car": "1029" } }
+                "common": { "expediente": "999", "num_act_ad": "77", "car": "1029" },
+                "sections": { "anla-subterranea": { "laborat": "OTRO" } }
             }"#,
         )
         .unwrap();
         let merged = fill_from_seed(stored, seed_project());
         assert_eq!(merged.common["expediente"], "999");
-        assert_eq!(merged.common["laborat"], "OTRO");
+        assert_eq!(merged.common["num_act_ad"], "77");
+        assert_eq!(merged.common["car"], "1029");
         assert_eq!(merged.common["operador"], "OPERADOR");
-        assert_eq!(merged.sections[ANLA_SUBTERRANEA]["num_act_ad"], "77");
-        assert_eq!(merged.sections[ANLA_SUBTERRANEA]["car"], "1029");
+        assert_eq!(merged.common["proyecto"], "PROYECTO");
+        assert!(merged.common.get("laborat").is_none());
+        assert_eq!(merged.sections[ANLA_SUBTERRANEA]["laborat"], "OTRO");
+        assert_eq!(merged.sections[ANLA_SUBTERRANEA]["t_muest"], "110501");
     }
 
     #[test]
@@ -427,7 +546,8 @@ mod tests {
         .unwrap();
         let merged = fill_from_seed(stored, seed);
         assert_eq!(merged.common["extra"], "guardado");
-        assert_eq!(merged.sections[ANLA_SUBTERRANEA]["vereda"], "SEMILLA");
+        assert_eq!(merged.common["vereda"], "SEMILLA");
+        assert!(merged.sections[ANLA_SUBTERRANEA].get("vereda").is_none());
         let point = &merged.sections[ANLA_SUBTERRANEA]["points"]["Pozo 1"];
         assert_eq!(point["nombre"], "Pozo 1");
         assert_eq!(point["cota"], "5");
@@ -568,7 +688,8 @@ mod tests {
         .unwrap();
         let loaded = load_file(&project, read_seed(&[dir])).unwrap();
         assert_eq!(loaded.common["expediente"], "100000");
-        assert_eq!(loaded.sections[ANLA_SUBTERRANEA]["num_act_ad"], "49");
+        assert_eq!(loaded.common["num_act_ad"], "49");
+        assert!(loaded.sections[ANLA_SUBTERRANEA].get("num_act_ad").is_none());
     }
 
     #[test]
@@ -616,9 +737,214 @@ mod tests {
         .unwrap();
         let loaded = load_file(&project, read_seed(&[dir])).unwrap();
         assert_eq!(loaded.common["expediente"], "1");
-        assert_eq!(loaded.common["cod_lab"], "007");
         assert_eq!(loaded.common["operador"], "OPERADOR");
-        assert_eq!(loaded.sections[ANLA_SUBTERRANEA]["car"], "0636");
-        assert_eq!(loaded.sections[ANLA_SUBTERRANEA]["num_act_ad"], "49");
+        assert_eq!(loaded.common["car"], "0636");
+        assert_eq!(loaded.common["num_act_ad"], "49");
+        assert!(loaded.common.get("cod_lab").is_none());
+        assert!(loaded.sections[ANLA_SUBTERRANEA].get("car").is_none());
+        assert!(loaded.sections[ANLA_SUBTERRANEA]
+            .get("num_act_ad")
+            .is_none());
+        assert_eq!(loaded.sections[ANLA_SUBTERRANEA]["cod_lab"], "007");
+    }
+
+    #[test]
+    fn old_layout_file_migrates_to_new_layout() {
+        let old: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": { "expediente": "1", "laborat": "LAB", "cod_lab": "007" },
+                "sections": { "anla-subterranea": {
+                    "num_act_ad": "49",
+                    "fec_act_ad": "2007-02-22",
+                    "art_act_ad": "1",
+                    "depto": "08",
+                    "car": "1029",
+                    "vereda": "VEREDA",
+                    "tipo_punto": "7002",
+                    "t_muest": "110501",
+                    "fc_mon_sub": "90100",
+                    "points": {
+                        "Pozo 1": { "id_punto_m": "P1", "nombre": "Pozo 1", "municipio": "08296" }
+                    }
+                } }
+            }"#,
+        )
+        .unwrap();
+        let new = normalize_layout(old);
+        for key in ["expediente", "num_act_ad", "fec_act_ad", "art_act_ad", "depto", "car", "vereda"] {
+            assert!(new.common.contains_key(key), "falta common.{key}");
+        }
+        assert!(new.common.get("laborat").is_none());
+        assert!(new.common.get("cod_lab").is_none());
+        let section = &new.sections[ANLA_SUBTERRANEA];
+        for key in SECTION_MOVED_TO_COMMON {
+            assert!(section.get(key).is_none(), "sobra section.{key}");
+        }
+        assert_eq!(section["laborat"], "LAB");
+        assert_eq!(section["cod_lab"], "007");
+        assert_eq!(section["tipo_punto"], "7002");
+        assert_eq!(section["t_muest"], "110501");
+        assert_eq!(section["fc_mon_sub"], "90100");
+        assert_eq!(new.common["municipio"], "08296");
+        assert_eq!(section["points"]["Pozo 1"]["municipio"], "");
+        assert_eq!(section["points"]["Pozo 1"]["id_punto_m"], "P1");
+    }
+
+    #[test]
+    fn new_layout_file_is_unchanged_by_migration() {
+        let file: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": {
+                    "expediente": "1",
+                    "operador": "OPERADOR",
+                    "proyecto": "PROYECTO",
+                    "num_act_ad": "49",
+                    "fec_act_ad": "2007-02-22",
+                    "art_act_ad": "1",
+                    "depto": "08",
+                    "municipio": "08296",
+                    "vereda": "VEREDA",
+                    "car": "1029"
+                },
+                "sections": { "anla-subterranea": {
+                    "laborat": "LAB",
+                    "cod_lab": "007",
+                    "tipo_punto": "7002",
+                    "t_muest": "110501",
+                    "fc_mon_sub": "90100",
+                    "points": {
+                        "Pozo 1": {
+                            "id_punto_m": "P1",
+                            "nombre": "Pozo 1",
+                            "municipio": "08001",
+                            "num_act_ad": "50"
+                        }
+                    }
+                } }
+            }"#,
+        )
+        .unwrap();
+        let before = serde_json::to_value(&file).unwrap();
+        let once = serde_json::to_value(normalize_layout(file)).unwrap();
+        assert_eq!(before, once);
+        let reparsed: ProjectFile = serde_json::from_value(once.clone()).unwrap();
+        let twice = serde_json::to_value(normalize_layout(reparsed)).unwrap();
+        assert_eq!(once, twice);
+    }
+
+    #[test]
+    fn old_layout_seed_merges_into_a_new_layout_project() {
+        let stored: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": { "expediente": "777" },
+                "sections": { "anla-subterranea": { "points": {} } }
+            }"#,
+        )
+        .unwrap();
+        let seed: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": {
+                    "expediente": "100000",
+                    "operador": "OPERADOR",
+                    "proyecto": "PROYECTO",
+                    "laborat": "LAB",
+                    "cod_lab": "007"
+                },
+                "sections": { "anla-subterranea": {
+                    "num_act_ad": "49",
+                    "fec_act_ad": "2007-02-22",
+                    "art_act_ad": "1",
+                    "depto": "08",
+                    "car": "1029",
+                    "tipo_punto": "7002",
+                    "t_muest": "110501",
+                    "points": {
+                        "Pozo 1": { "id_punto_m": "P1", "nombre": "Pozo 1", "municipio": "08296" }
+                    }
+                } }
+            }"#,
+        )
+        .unwrap();
+        let merged = fill_from_seed(stored, seed);
+        assert_eq!(merged.common["expediente"], "777");
+        assert_eq!(merged.common["operador"], "OPERADOR");
+        assert_eq!(merged.common["proyecto"], "PROYECTO");
+        assert_eq!(merged.common["num_act_ad"], "49");
+        assert_eq!(merged.common["fec_act_ad"], "2007-02-22");
+        assert_eq!(merged.common["art_act_ad"], "1");
+        assert_eq!(merged.common["depto"], "08");
+        assert_eq!(merged.common["car"], "1029");
+        assert_eq!(merged.common["municipio"], "08296");
+        assert!(merged.common.get("laborat").is_none());
+        assert!(merged.common.get("cod_lab").is_none());
+        let section = &merged.sections[ANLA_SUBTERRANEA];
+        assert_eq!(section["laborat"], "LAB");
+        assert_eq!(section["cod_lab"], "007");
+        assert_eq!(section["tipo_punto"], "7002");
+        assert_eq!(section["t_muest"], "110501");
+        assert_eq!(section["points"]["Pozo 1"]["municipio"], "");
+        for key in SECTION_MOVED_TO_COMMON {
+            assert!(section.get(key).is_none());
+        }
+    }
+
+    #[test]
+    fn shared_point_municipio_lifts_to_common() {
+        let file: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": {},
+                "sections": { "anla-subterranea": { "points": {
+                    "Pozo 1": { "nombre": "Pozo 1", "municipio": "08296" },
+                    "Pozo 2": { "nombre": "Pozo 2", "municipio": " 08296 " },
+                    "Pozo 3": { "nombre": "Pozo 3" }
+                } } }
+            }"#,
+        )
+        .unwrap();
+        let migrated = normalize_layout(file);
+        assert_eq!(migrated.common["municipio"], "08296");
+        let points = &migrated.sections[ANLA_SUBTERRANEA]["points"];
+        assert_eq!(points["Pozo 1"]["municipio"], "");
+        assert_eq!(points["Pozo 2"]["municipio"], "");
+        assert!(points["Pozo 3"].get("municipio").is_none());
+    }
+
+    #[test]
+    fn different_point_municipios_stay_on_the_points() {
+        let file: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": {},
+                "sections": { "anla-subterranea": { "points": {
+                    "Pozo 1": { "nombre": "Pozo 1", "municipio": "08296" },
+                    "Pozo 2": { "nombre": "Pozo 2", "municipio": "08001" }
+                } } }
+            }"#,
+        )
+        .unwrap();
+        let migrated = normalize_layout(file);
+        assert!(migrated.common.get("municipio").is_none());
+        let points = &migrated.sections[ANLA_SUBTERRANEA]["points"];
+        assert_eq!(points["Pozo 1"]["municipio"], "08296");
+        assert_eq!(points["Pozo 2"]["municipio"], "08001");
+    }
+
+    #[test]
+    fn old_layout_project_file_on_disk_loads_migrated() {
+        let dir = scratch_dir();
+        let project = dir.join("proyecto.json");
+        std::fs::write(
+            &project,
+            r#"{
+                "common": { "expediente": "1", "laborat": "LAB", "cod_lab": "007" },
+                "sections": { "anla-subterranea": { "car": "1029" } }
+            }"#,
+        )
+        .unwrap();
+        let loaded = load_file(&project, None).unwrap();
+        assert_eq!(loaded.common["car"], "1029");
+        assert!(loaded.common.get("laborat").is_none());
+        assert!(loaded.sections[ANLA_SUBTERRANEA].get("car").is_none());
+        assert_eq!(loaded.sections[ANLA_SUBTERRANEA]["laborat"], "LAB");
+        assert_eq!(loaded.sections[ANLA_SUBTERRANEA]["cod_lab"], "007");
     }
 }

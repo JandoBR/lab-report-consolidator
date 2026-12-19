@@ -6,8 +6,13 @@ export type ProjectCommon = {
   expediente: string;
   operador: string;
   proyecto: string;
-  laborat: string;
-  cod_lab: string;
+  num_act_ad: string;
+  fec_act_ad: string;
+  art_act_ad: string;
+  depto: string;
+  municipio: string;
+  vereda: string;
+  car: string;
 };
 
 export type ProjectFile = {
@@ -36,8 +41,13 @@ export const emptyCommon: ProjectCommon = {
   expediente: "",
   operador: "",
   proyecto: "",
-  laborat: "",
-  cod_lab: "",
+  num_act_ad: "",
+  fec_act_ad: "",
+  art_act_ad: "",
+  depto: "",
+  municipio: "",
+  vereda: "",
+  car: "",
 };
 
 export const listProjects = () => invoke<ProjectMeta[]>("list_projects");

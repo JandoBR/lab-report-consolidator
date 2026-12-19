@@ -114,11 +114,20 @@
   {
    "match": "ALCALINIDAD",
    "unit": "mg CaCO3/L",
+   "units": [
+    "mg/L CaCO3"
+   ],
+   "aliases": [
+    "ALCALINIDAD TOTAL"
+   ],
    "code": 1002
   },
   {
    "match": "ALCALINIDAD FENOLFTALEINA",
    "unit": "mg CaCO3/L",
+   "units": [
+    "mg/L CaCO3"
+   ],
    "code": 1081,
    "ot": "Alcalinidad fenolftaleína, mg CaCO3/L"
   },
@@ -131,6 +140,9 @@
   {
    "match": "BICARBONATOS",
    "unit": "mg CaCO3/L",
+   "units": [
+    "mg/L CaCO3"
+   ],
    "code": 1007,
    "factor": 1.21928,
    "note": "mg CaCO3/L a mg HCO3/L por peso equivalente"
@@ -138,6 +150,9 @@
   {
    "match": "CARBONATOS",
    "unit": "mg CaCO3/L",
+   "units": [
+    "mg/L CaCO3"
+   ],
    "code": 1012,
    "factor": 0.59957,
    "note": "mg CaCO3/L a mg CO3/L por peso equivalente"
@@ -156,6 +171,10 @@
   {
    "match": "COLIFORMES TERMOTOLERANTES",
    "unit": "NMP/100 mL",
+   "aliases": [
+    "COLIFORMES FECALES",
+    "COLI FECALES"
+   ],
    "code": 1021
   },
   {
@@ -166,6 +185,9 @@
   {
    "match": "CONS PERMANGANATO",
    "unit": "mg KMnO4/L",
+   "aliases": [
+    "CONSUMO DE PERMANGANATO"
+   ],
    "code": 1081,
    "ot": "Consumo de permanganato, mg KMnO4/L"
   },
@@ -182,6 +204,9 @@
   {
    "match": "DUREZA TOTAL",
    "unit": "mg CaCO3/L",
+   "units": [
+    "mg/L CaCO3"
+   ],
    "code": 1031
   },
   {
@@ -193,6 +218,10 @@
   {
    "match": "FOSFORO REACTIVO TOTAL",
    "unit": "mg P-PO4/L",
+   "aliases": [
+    "FOSFORO R. TOTAL",
+    "FOSFORO REACTIVO"
+   ],
    "code": 1058,
    "note": "la guía de referencia reporta el ortofosfato con el valor del informe; la base (P o PO4) no la fija el diccionario"
   },
@@ -262,6 +291,9 @@
   {
    "match": "SOLIDOS SUSPENDIDOS TOTALES",
    "unit": "mg/L",
+   "aliases": [
+    "SST"
+   ],
    "code": 1070
   },
   {

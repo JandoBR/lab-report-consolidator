@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { Button, Spinner } from "../../../frontend/src/components/ui";
 import { ProjectPicker } from "../../../frontend/src/components/ProjectPicker";
 import { Stepper } from "../../../frontend/src/components/Stepper";
-import { SCALE_OPTIONS, applyScale, loadScale } from "../../../frontend/src/lib/uiScale";
+import { SCALE_OPTIONS, applyScale } from "../../../frontend/src/lib/uiScale";
 import {
   closeProject,
   createProject,
@@ -23,18 +23,22 @@ import {
   type ProjectMeta,
 } from "./api";
 import { SECTIONS } from "./sections";
+import { getOptions, type Options } from "./sections/anla-subterranea-api";
+import ProjectHome from "./ProjectHome";
 
-const LAST_SECTION = "informe-anual/seccion";
 const LAST_SCALE = "informe-anual/escala";
 const NO_SECTION_DATA: Record<string, unknown> = {};
-const STEPS = ["Informes", "Datos del proyecto", "Revisar", "Exportar"];
-const SUBTITLE = "Consucaribe · ANLA · Aguas subterráneas";
+const STEPS = ["Informes", "Puntos", "Revisar", "Exportar"];
 
 const emptyFile = (): ProjectFile => ({ common: { ...emptyCommon }, sections: {} });
 
 const initialScale = () => {
-  const saved = Number(localStorage.getItem(LAST_SCALE));
-  return SCALE_OPTIONS.some((option) => option.value === saved) ? saved : loadScale();
+  const raw = localStorage.getItem(LAST_SCALE);
+  if (raw !== null) {
+    const saved = Number(raw);
+    if (SCALE_OPTIONS.some((option) => option.value === saved)) return saved;
+  }
+  return SCALE_OPTIONS.find((option) => option.label === "Grande")?.value ?? 1.15;
 };
 
 function Overlay({ text }: { text: string }) {
@@ -60,9 +64,9 @@ export default function App() {
   const [pickerError, setPickerError] = useState("");
   const [file, setFile] = useState<ProjectFile>(emptyFile);
   const [notices, setNotices] = useState<FileError[]>([]);
-  const [active, setActive] = useState(
-    () => localStorage.getItem(LAST_SECTION) ?? SECTIONS[0].id,
-  );
+  const [view, setView] = useState("home");
+  const [options, setOptions] = useState<Options | null>(null);
+  const [optionsError, setOptionsError] = useState("");
   const [scale, setScale] = useState(initialScale);
   const [step, setStep] = useState(1);
   const [maxStep, setMaxStep] = useState(1);
@@ -99,6 +103,12 @@ export default function App() {
     const timer = setTimeout(() => setSlow(true), 300);
     return () => clearTimeout(timer);
   }, [busy]);
+
+  useEffect(() => {
+    getOptions()
+      .then(setOptions)
+      .catch((e) => setOptionsError(`No se pudieron cargar las opciones: ${errorMessage(e)}`));
+  }, []);
 
   const save = useCallback(async (value: ProjectFile) => {
     try {
@@ -163,9 +173,7 @@ export default function App() {
     setLoaded(!opened.file_error);
     setStep(1);
     setMaxStep(1);
-    setActive((current) =>
-      SECTIONS.some((section) => section.id === current) ? current : SECTIONS[0].id,
-    );
+    setView("home");
   }, []);
 
   const open = useCallback(
@@ -232,6 +240,7 @@ export default function App() {
     setSaveError("");
     setStep(1);
     setMaxStep(1);
+    setView("home");
     void refreshProjects();
   }, [loaded, save, refreshProjects]);
 
@@ -245,15 +254,15 @@ export default function App() {
   }, []);
 
   const section = useMemo(
-    () => SECTIONS.find((s) => s.id === active) ?? SECTIONS[0],
-    [active],
+    () => SECTIONS.find((s) => s.id === view) ?? SECTIONS[0],
+    [view],
   );
+  const home = view === "home";
 
-  const select = (id: string) => {
-    setActive(id);
+  const openSection = (id: string) => {
+    setView(id);
     setStep(1);
     setMaxStep(1);
-    localStorage.setItem(LAST_SECTION, id);
   };
 
   const startEmpty = () => {
@@ -328,15 +337,27 @@ export default function App() {
         <div className="min-w-0">
           <div className="flex items-center gap-3">
             <h1 className="truncate text-xl font-bold text-gray-900">{project.name}</h1>
-            <button
-              type="button"
-              onClick={() => void changeProject()}
-              className="shrink-0 text-sm font-semibold text-blue-700 hover:underline"
-            >
-              Cambiar proyecto
-            </button>
+            {home ? (
+              <button
+                type="button"
+                onClick={() => void changeProject()}
+                className="shrink-0 text-sm font-semibold text-blue-700 hover:underline"
+              >
+                Cambiar proyecto
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setView("home")}
+                className="shrink-0 text-sm font-semibold text-blue-700 hover:underline"
+              >
+                ← Inicio del proyecto
+              </button>
+            )}
           </div>
-          <p className="truncate text-sm text-gray-500">{SUBTITLE}</p>
+          <p className="truncate text-sm text-gray-500">
+            {home ? "Inicio del proyecto" : section.title}
+          </p>
         </div>
         <div className="ml-auto flex flex-wrap items-center justify-end gap-3">
           <label className="flex items-center gap-2 text-sm text-gray-600">
@@ -353,25 +374,29 @@ export default function App() {
               ))}
             </select>
           </label>
-          {SECTIONS.length > 1 ? (
-            <label className="flex items-center gap-2 text-sm text-gray-600">
-              Sección
-              <select
-                value={section.id}
-                onChange={(event) => select(event.target.value)}
-                className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-sm"
-              >
-                {SECTIONS.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.title}
-                  </option>
-                ))}
-              </select>
-            </label>
-          ) : null}
-          <Stepper current={step} maxReached={maxStep} onSelect={setStep} steps={STEPS} />
+          {home ? null : (
+            <Stepper current={step} maxReached={maxStep} onSelect={setStep} steps={STEPS} />
+          )}
         </div>
       </header>
+
+      {optionsError ? (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-4 border-b border-red-200 bg-red-50 px-6 py-3 text-red-800"
+        >
+          <div className="min-w-0 break-words">{optionsError}</div>
+          <button
+            type="button"
+            onClick={() => setOptionsError("")}
+            className="shrink-0 rounded p-1 text-red-700 hover:bg-red-100"
+            title="Cerrar aviso"
+            aria-label="Cerrar aviso"
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+      ) : null}
 
       {loadError ? (
         <div
@@ -397,18 +422,28 @@ export default function App() {
         </div>
       ) : null}
 
-      <Component
-        key={section.id}
-        common={file.common}
-        onCommonChange={setCommon}
-        data={file.sections[section.id] ?? NO_SECTION_DATA}
-        onChange={setSectionData(section.id)}
-        step={step}
-        onStep={setStep}
-        onMaxStep={reportMaxStep}
-        exportDir={project.output}
-        notices={notices}
-      />
+      {home ? (
+        <ProjectHome
+          common={file.common}
+          onCommonChange={setCommon}
+          options={options}
+          onOpenSection={openSection}
+        />
+      ) : (
+        <Component
+          key={section.id}
+          common={file.common}
+          onCommonChange={setCommon}
+          data={file.sections[section.id] ?? NO_SECTION_DATA}
+          onChange={setSectionData(section.id)}
+          step={step}
+          onStep={setStep}
+          onMaxStep={reportMaxStep}
+          onHome={() => setView("home")}
+          exportDir={project.output}
+          notices={notices}
+        />
+      )}
     </div>
   );
 }
