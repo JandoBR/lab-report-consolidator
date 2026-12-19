@@ -189,7 +189,7 @@ export default function AnlaSubterranea({
       count === 1
         ? "Se quitará 1 informe de este proyecto."
         : `Se quitarán los ${count} informes de este proyecto.`,
-      "Quitar todos",
+      count === 1 ? "Quitar" : "Quitar todos",
     );
     if (!confirmed) return;
     generation.current += 1;

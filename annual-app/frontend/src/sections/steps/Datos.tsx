@@ -184,6 +184,10 @@ export default function Datos({
                 {points.map((ref) => {
                   const point = { ...emptyPoint, ...data.points[ref] };
                   const parts = actoParts(point);
+                  const actoFilled = [point.num_act_ad, point.fec_act_ad, point.art_act_ad].filter(
+                    (value) => value.trim() !== "",
+                  ).length;
+                  const actoIncomplete = actoFilled > 0 && actoFilled < 3;
                   const open = editing === ref;
                   return (
                     <Fragment key={ref}>
@@ -200,10 +204,18 @@ export default function Datos({
                             <span
                               className={cn(
                                 "min-w-0 break-words text-sm",
-                                parts.length === 0 ? "text-gray-400" : "text-gray-800",
+                                actoIncomplete
+                                  ? "font-semibold text-amber-700"
+                                  : parts.length === 0
+                                    ? "text-gray-400"
+                                    : "text-gray-800",
                               )}
                             >
-                              {parts.length === 0 ? "Del proyecto" : parts.join(" · ")}
+                              {actoIncomplete
+                                ? "Incompleto"
+                                : parts.length === 0
+                                  ? "Del proyecto"
+                                  : parts.join(" · ")}
                             </span>
                             <button
                               type="button"
@@ -222,7 +234,11 @@ export default function Datos({
                       {open ? (
                         <tr className="border-b border-gray-100 bg-gray-50">
                           <td colSpan={8} className="px-3 py-3">
-                            <div className="flex flex-wrap items-end gap-2">
+                            <div className="space-y-2">
+                              <p className="text-xs text-gray-600">
+                                Si cambias el acto de este punto, completa los tres datos.
+                              </p>
+                              <div className="flex flex-wrap items-end gap-2">
                               <label className="block w-32">
                                 <span className="mb-1 block text-xs font-semibold text-gray-600">
                                   Número
@@ -230,7 +246,7 @@ export default function Datos({
                                 <input
                                   className={cn(input, COMPACT)}
                                   value={point.num_act_ad}
-                                  placeholder={common.num_act_ad}
+                                  placeholder="Número"
                                   onChange={(e) => setPoint(ref, "num_act_ad", e.target.value)}
                                 />
                               </label>
@@ -241,7 +257,7 @@ export default function Datos({
                                 <input
                                   className={cn(input, COMPACT)}
                                   value={point.fec_act_ad}
-                                  placeholder={common.fec_act_ad || "AAAA-MM-DD"}
+                                  placeholder="AAAA-MM-DD"
                                   onChange={(e) => setPoint(ref, "fec_act_ad", e.target.value)}
                                 />
                               </label>
@@ -252,7 +268,7 @@ export default function Datos({
                                 <input
                                   className={cn(input, COMPACT)}
                                   value={point.art_act_ad}
-                                  placeholder={common.art_act_ad}
+                                  placeholder="Artículo"
                                   onChange={(e) => setPoint(ref, "art_act_ad", e.target.value)}
                                 />
                               </label>
@@ -273,6 +289,7 @@ export default function Datos({
                                 >
                                   Listo
                                 </Button>
+                              </div>
                               </div>
                             </div>
                           </td>

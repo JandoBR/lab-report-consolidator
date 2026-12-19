@@ -248,7 +248,7 @@ export default function Revision({
                       className="shrink-0 px-3 py-1.5 text-sm"
                       onClick={() => onAcceptAlias(group.name!, group.suggestion!)}
                     >
-                      Sí, es ese
+                      Sí, es correcto
                     </Button>
                   ) : target === "datos" ? (
                     <Button

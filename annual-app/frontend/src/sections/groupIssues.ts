@@ -131,7 +131,7 @@ export function groupText(group: IssueGroup): string {
     if (group.suggestion) {
       return `En los informes aparece ${paramWithUnit(group)}. ¿Es "${group.suggestion}"?`;
     }
-    return `${paramWithUnit(group)} no tiene código: se entregará como "Otro".`;
+    return group.message;
   }
   if (group.rows === null) return group.message;
   return `falta en ${group.rows} ${group.rows === 1 ? "fila" : "filas"}`;
