@@ -15,9 +15,10 @@ export type PointInfo = {
   nombre: string;
   municipio: string;
   vereda: string;
-  num_act_ad: string;
-  fec_act_ad: string;
-  art_act_ad: string;
+  acto: string;
+  num_act_ad?: string;
+  fec_act_ad?: string;
+  art_act_ad?: string;
   id_relacio: string;
   cota: string;
   coor_este: string;
@@ -82,9 +83,7 @@ export const emptyPoint: PointInfo = {
   nombre: "",
   municipio: "",
   vereda: "",
-  num_act_ad: "",
-  fec_act_ad: "",
-  art_act_ad: "",
+  acto: "",
   id_relacio: "",
   cota: "",
   coor_este: "",

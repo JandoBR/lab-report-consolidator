@@ -15,6 +15,14 @@ use crate::text::clean;
 use crate::validate::{Issue, Severity};
 use crate::{AnlaError, AnlaTable};
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Act {
+    pub num_act_ad: String,
+    pub fec_act_ad: String,
+    pub art_act_ad: String,
+}
+
 /// Data the lab reports never carry. Everything is optional: what is not given
 /// stays empty and the validation lists it as pending.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -26,6 +34,7 @@ pub struct ProjectInfo {
     pub num_act_ad: String,
     pub fec_act_ad: String,
     pub art_act_ad: String,
+    pub otros_actos: Vec<Act>,
     pub municipio: String,
     pub vereda: String,
     pub depto: String,
@@ -55,6 +64,7 @@ pub struct PointInfo {
     pub num_act_ad: String,
     pub fec_act_ad: String,
     pub art_act_ad: String,
+    pub acto: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -582,10 +592,43 @@ pub fn build_tables(
             set(&punto, &mut row, "EXPEDIENTE", &info.expediente);
             set(&punto, &mut row, "OPERADOR", &info.operador);
             set(&punto, &mut row, "PROYECTO", &info.proyecto);
-            let point_act = !point_info.num_act_ad.trim().is_empty()
+            let point_row = punto.rows.len() + 1;
+            let acto = point_info.acto.trim();
+            let legacy_act = !point_info.num_act_ad.trim().is_empty()
                 || !point_info.fec_act_ad.trim().is_empty()
                 || !point_info.art_act_ad.trim().is_empty();
-            let (num_act_ad, fec_act_ad, art_act_ad) = if point_act {
+            let mut referenced: Option<&Act> = None;
+            let (num_act_ad, fec_act_ad, art_act_ad) = if !acto.is_empty() {
+                match info
+                    .otros_actos
+                    .iter()
+                    .find(|act| act.num_act_ad.trim() == acto)
+                {
+                    Some(act) => {
+                        referenced = Some(act);
+                        (
+                            act.num_act_ad.as_str(),
+                            act.fec_act_ad.as_str(),
+                            act.art_act_ad.as_str(),
+                        )
+                    }
+                    None => {
+                        issues.push(Issue {
+                            table: punto.schema.table.clone(),
+                            row: Some(point_row),
+                            field: "NUM_ACT_AD".into(),
+                            severity: Severity::Error,
+                            message: format!(
+                                "el punto usa el acto «{acto}», que no está en la lista de actos"
+                            ),
+                            name: None,
+                            unit: None,
+                            suggestion: None,
+                        });
+                        ("", "", "")
+                    }
+                }
+            } else if legacy_act {
                 (
                     point_info.num_act_ad.as_str(),
                     point_info.fec_act_ad.as_str(),
@@ -607,25 +650,45 @@ pub fn build_tables(
                 &point_info.vereda
             };
             set(&punto, &mut row, "VEREDA", vereda);
-            let point_row = punto.rows.len() + 1;
-            for (field, value, label) in [
-                ("NUM_ACT_AD", num_act_ad, "falta el número"),
-                ("FEC_ACT_AD", fec_act_ad, "falta la fecha"),
-                ("ART_ACT_AD", art_act_ad, "falta el artículo"),
-            ] {
-                if point_act && value.trim().is_empty() {
-                    issues.push(Issue {
-                        table: punto.schema.table.clone(),
-                        row: Some(point_row),
-                        field: field.into(),
-                        severity: Severity::Pending,
-                        message: format!(
-                            "el acto administrativo de este punto está incompleto: {label}"
-                        ),
-                        name: None,
-                        unit: None,
-                        suggestion: None,
-                    });
+            if let Some(act) = referenced {
+                for (field, value, label) in [
+                    ("NUM_ACT_AD", act.num_act_ad.as_str(), "número"),
+                    ("FEC_ACT_AD", act.fec_act_ad.as_str(), "fecha"),
+                    ("ART_ACT_AD", act.art_act_ad.as_str(), "artículo"),
+                ] {
+                    if value.trim().is_empty() {
+                        issues.push(Issue {
+                            table: punto.schema.table.clone(),
+                            row: Some(point_row),
+                            field: field.into(),
+                            severity: Severity::Pending,
+                            message: format!("el acto «{acto}» no tiene {label}"),
+                            name: None,
+                            unit: None,
+                            suggestion: None,
+                        });
+                    }
+                }
+            } else if acto.is_empty() && legacy_act {
+                for (field, value, label) in [
+                    ("NUM_ACT_AD", num_act_ad, "falta el número"),
+                    ("FEC_ACT_AD", fec_act_ad, "falta la fecha"),
+                    ("ART_ACT_AD", art_act_ad, "falta el artículo"),
+                ] {
+                    if value.trim().is_empty() {
+                        issues.push(Issue {
+                            table: punto.schema.table.clone(),
+                            row: Some(point_row),
+                            field: field.into(),
+                            severity: Severity::Pending,
+                            message: format!(
+                                "el acto administrativo de este punto está incompleto: {label}"
+                            ),
+                            name: None,
+                            unit: None,
+                            suggestion: None,
+                        });
+                    }
                 }
             }
             set(&punto, &mut row, "MUNICIPIO", &info.municipio);
@@ -1632,6 +1695,165 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn acto_resolves_to_an_entry_of_otros_actos() {
+        let schemas = Schemas::embedded();
+        let mut info = ProjectInfo {
+            num_act_ad: "49".into(),
+            fec_act_ad: "2007-02-22".into(),
+            art_act_ad: "1".into(),
+            otros_actos: vec![Act {
+                num_act_ad: "816".into(),
+                fec_act_ad: "2011-05-04".into(),
+                art_act_ad: "3".into(),
+            }],
+            ..Default::default()
+        };
+        info.points.insert(
+            "Pozo 1 Sitio".into(),
+            PointInfo {
+                acto: "816".into(),
+                num_act_ad: "50".into(),
+                fec_act_ad: "2008-03-01".into(),
+                art_act_ad: "2".into(),
+                ..Default::default()
+            },
+        );
+        let mut r = report("7,2");
+        r.client_ref = "Pozo 1 Sitio".into();
+        let (tables, issues) = build_tables(&[r], &info, &schemas);
+        let row = &tables.punto.rows[0];
+        assert_eq!(tables.punto.get(row, "NUM_ACT_AD"), "816");
+        assert_eq!(tables.punto.get(row, "FEC_ACT_AD"), "2011-05-04");
+        assert_eq!(tables.punto.get(row, "ART_ACT_AD"), "3");
+        assert!(!issues.iter().any(|i| i.field.ends_with("ACT_AD")));
+    }
+
+    #[test]
+    fn acto_matches_the_trimmed_entry_number() {
+        let schemas = Schemas::embedded();
+        let mut info = ProjectInfo {
+            otros_actos: vec![Act {
+                num_act_ad: "816".into(),
+                fec_act_ad: "2011-05-04".into(),
+                art_act_ad: "3".into(),
+            }],
+            ..Default::default()
+        };
+        info.points.insert(
+            "Pozo 1 Sitio".into(),
+            PointInfo {
+                acto: " 816 ".into(),
+                ..Default::default()
+            },
+        );
+        let mut r = report("7,2");
+        r.client_ref = "Pozo 1 Sitio".into();
+        let (tables, issues) = build_tables(&[r], &info, &schemas);
+        let row = &tables.punto.rows[0];
+        assert_eq!(tables.punto.get(row, "NUM_ACT_AD"), "816");
+        assert_eq!(tables.punto.get(row, "FEC_ACT_AD"), "2011-05-04");
+        assert_eq!(tables.punto.get(row, "ART_ACT_AD"), "3");
+        assert!(!issues.iter().any(|i| i.field.ends_with("ACT_AD")));
+    }
+
+    #[test]
+    fn unknown_acto_writes_empty_acts_and_reports_an_error() {
+        let schemas = Schemas::embedded();
+        let mut info = ProjectInfo {
+            num_act_ad: "49".into(),
+            fec_act_ad: "2007-02-22".into(),
+            art_act_ad: "1".into(),
+            otros_actos: vec![Act {
+                num_act_ad: "816".into(),
+                fec_act_ad: "2011-05-04".into(),
+                art_act_ad: "3".into(),
+            }],
+            ..Default::default()
+        };
+        info.points.insert(
+            "Pozo 1 Sitio".into(),
+            PointInfo {
+                acto: "999".into(),
+                num_act_ad: "50".into(),
+                fec_act_ad: "2008-03-01".into(),
+                art_act_ad: "2".into(),
+                ..Default::default()
+            },
+        );
+        let mut r = report("7,2");
+        r.client_ref = "Pozo 1 Sitio".into();
+        let (tables, issues) = build_tables(&[r], &info, &schemas);
+        let row = &tables.punto.rows[0];
+        assert_eq!(tables.punto.get(row, "NUM_ACT_AD"), "");
+        assert_eq!(tables.punto.get(row, "FEC_ACT_AD"), "");
+        assert_eq!(tables.punto.get(row, "ART_ACT_AD"), "");
+        let issue = issues
+            .iter()
+            .find(|i| i.field == "NUM_ACT_AD")
+            .unwrap_or_else(|| panic!("falta el error de acto desconocido: {issues:?}"));
+        assert_eq!(issue.table, "PuntoMuestreoAguaSubter");
+        assert_eq!(issue.row, Some(1));
+        assert_eq!(issue.severity, Severity::Error);
+        assert_eq!(
+            issue.message,
+            "el punto usa el acto «999», que no está en la lista de actos"
+        );
+    }
+
+    #[test]
+    fn a_referenced_act_reports_its_missing_fields_on_each_point_row() {
+        let schemas = Schemas::embedded();
+        let mut info = ProjectInfo {
+            otros_actos: vec![
+                Act {
+                    num_act_ad: "816".into(),
+                    fec_act_ad: String::new(),
+                    art_act_ad: String::new(),
+                },
+                Act {
+                    num_act_ad: "900".into(),
+                    fec_act_ad: String::new(),
+                    art_act_ad: String::new(),
+                },
+            ],
+            ..Default::default()
+        };
+        for name in ["Pozo 1", "Pozo 2"] {
+            info.points.insert(
+                name.into(),
+                PointInfo {
+                    acto: "816".into(),
+                    ..Default::default()
+                },
+            );
+        }
+        let mut first = report("7,2");
+        first.client_ref = "Pozo 1".into();
+        let mut second = report("7,2");
+        second.file = "b.pdf".into();
+        second.client_ref = "Pozo 2".into();
+        second.sample_id = "200".into();
+        let (tables, issues) = build_tables(&[first, second], &info, &schemas);
+        assert_eq!(tables.punto.rows.len(), 2);
+        for row in [1, 2] {
+            for (field, label) in [("FEC_ACT_AD", "fecha"), ("ART_ACT_AD", "artículo")] {
+                assert!(
+                    issues.iter().any(|i| {
+                        i.table == "PuntoMuestreoAguaSubter"
+                            && i.row == Some(row)
+                            && i.field == field
+                            && i.severity == Severity::Pending
+                            && i.message == format!("el acto «816» no tiene {label}")
+                    }),
+                    "falta {field} fila {row}: {issues:?}"
+                );
+            }
+        }
+        assert!(!issues
+            .iter()
+            .any(|i| i.message.contains("«900»") || i.message.contains("incompleto")));
+    }
     #[test]
     fn municipio_comes_only_from_the_project() {
         let schemas = Schemas::embedded();

@@ -2,6 +2,12 @@ import { invoke } from "@tauri-apps/api/core";
 
 export type DomainValue = { code: string; description: string };
 
+export type OtherAct = {
+  num_act_ad: string;
+  fec_act_ad: string;
+  art_act_ad: string;
+};
+
 export type ProjectCommon = {
   expediente: string;
   operador: string;
@@ -9,6 +15,7 @@ export type ProjectCommon = {
   num_act_ad: string;
   fec_act_ad: string;
   art_act_ad: string;
+  otros_actos: OtherAct[];
   depto: string;
   municipio: string;
   vereda: string;
@@ -44,6 +51,7 @@ export const emptyCommon: ProjectCommon = {
   num_act_ad: "",
   fec_act_ad: "",
   art_act_ad: "",
+  otros_actos: [],
   depto: "",
   municipio: "",
   vereda: "",

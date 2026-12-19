@@ -162,7 +162,13 @@ export default function App() {
   const adopt = useCallback((opened: OpenProjectResult, hasReports: boolean) => {
     setProject(opened.project);
     setFile({
-      common: { ...emptyCommon, ...opened.file.common },
+      common: {
+        ...emptyCommon,
+        ...opened.file.common,
+        otros_actos: Array.isArray(opened.file.common?.otros_actos)
+          ? opened.file.common.otros_actos
+          : [],
+      },
       sections: opened.file.sections ?? {},
     });
     setNotices(opened.errors ?? []);

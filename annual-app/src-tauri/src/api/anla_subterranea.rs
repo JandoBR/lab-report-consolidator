@@ -920,7 +920,46 @@ mod tests {
         );
         let plain: ProjectInfo = serde_json::from_str("{}").unwrap();
         assert!(plain.param_aliases.is_empty());
+        assert!(plain.otros_actos.is_empty());
     }
+
+    #[test]
+    fn project_info_round_trips_other_acts_and_point_acto() {
+        let info: ProjectInfo = serde_json::from_str(
+            r#"{
+                "expediente": "100000",
+                "num_act_ad": "49",
+                "fec_act_ad": "2007-02-22",
+                "art_act_ad": "1",
+                "otros_actos": [
+                    {
+                        "num_act_ad": "816",
+                        "fec_act_ad": "2011-05-04",
+                        "art_act_ad": "3"
+                    }
+                ],
+                "points": {
+                    "Pozo 1": { "nombre": "Pozo 1", "acto": "816" },
+                    "Pozo 2": { "nombre": "Pozo 2", "acto": "" }
+                }
+            }"#,
+        )
+        .unwrap();
+        assert_eq!(info.otros_actos.len(), 1);
+        assert_eq!(info.otros_actos[0].num_act_ad, "816");
+        assert_eq!(info.otros_actos[0].fec_act_ad, "2011-05-04");
+        assert_eq!(info.otros_actos[0].art_act_ad, "3");
+        assert_eq!(info.points["Pozo 1"].acto, "816");
+        assert_eq!(info.points["Pozo 2"].acto, "");
+        assert_eq!(info.points["Pozo 2"].num_act_ad, "");
+        let value = serde_json::to_value(&info).unwrap();
+        assert_eq!(value["otros_actos"][0]["num_act_ad"], "816");
+        assert_eq!(value["otros_actos"][0]["fec_act_ad"], "2011-05-04");
+        assert_eq!(value["otros_actos"][0]["art_act_ad"], "3");
+        assert_eq!(value["points"]["Pozo 1"]["acto"], "816");
+        assert_eq!(value["points"]["Pozo 2"]["acto"], "");
+    }
+
     #[test]
     fn issue_json_passes_name_unit_and_suggestion() {
         let issue = Issue {

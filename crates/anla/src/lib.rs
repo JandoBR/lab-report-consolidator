@@ -13,7 +13,9 @@ mod text;
 mod validate;
 mod write;
 
-pub use build::{build_tables, read_report, PointInfo, ProjectInfo, Report, ResultRow, Tables};
+pub use build::{
+    build_tables, read_report, Act, PointInfo, ProjectInfo, Report, ResultRow, Tables,
+};
 pub use header::{parse_header, ReportHeader};
 pub use mapping::{Mapped, Mapping};
 pub use schema::{DomainValue, Domains, Field, Schemas, TableSchema};

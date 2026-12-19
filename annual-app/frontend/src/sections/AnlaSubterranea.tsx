@@ -279,6 +279,47 @@ export default function AnlaSubterranea({
     }
   };
 
+  const usage = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const point of Object.values(data.points)) {
+      const acto = point.acto ?? "";
+      if (acto !== "") counts[acto] = (counts[acto] ?? 0) + 1;
+    }
+    return counts;
+  }, [data.points]);
+
+  const onActRemoved = useCallback(
+    (num: string) => {
+      if (num === "") return;
+      let changed = false;
+      const points = { ...data.points };
+      for (const [ref, point] of Object.entries(points)) {
+        if ((point.acto ?? "") === num) {
+          points[ref] = { ...point, acto: "" };
+          changed = true;
+        }
+      }
+      if (changed) onChange({ ...data, points });
+    },
+    [data, onChange],
+  );
+
+  const onActRenamed = useCallback(
+    (oldNum: string, newNum: string) => {
+      if (oldNum === "" || oldNum === newNum) return;
+      let changed = false;
+      const points = { ...data.points };
+      for (const [ref, point] of Object.entries(points)) {
+        if ((point.acto ?? "") === oldNum) {
+          points[ref] = { ...point, acto: newNum };
+          changed = true;
+        }
+      }
+      if (changed) onChange({ ...data, points });
+    },
+    [data, onChange],
+  );
+
   const acceptAlias = useCallback(
     (name: string, rule: string) => {
       onChange({
@@ -350,7 +391,14 @@ export default function AnlaSubterranea({
 
         {step === 2 ? (
           <div className="fade-in mx-auto w-full max-w-5xl space-y-4">
-            <LicenceData common={common} onCommonChange={onCommonChange} options={options} />
+            <LicenceData
+              common={common}
+              onCommonChange={onCommonChange}
+              options={options}
+              usage={usage}
+              onActRemoved={onActRemoved}
+              onActRenamed={onActRenamed}
+            />
             <h2 className="text-lg font-bold text-gray-800">{sectionTitle}</h2>
             <Datos
               common={common}

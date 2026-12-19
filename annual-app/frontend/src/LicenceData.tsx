@@ -1,13 +1,16 @@
 import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
-import { Card } from "../../../frontend/src/components/ui";
+import { Button, Card } from "../../../frontend/src/components/ui";
+import { askToConfirm } from "../../../frontend/src/components/ConfirmDialog";
 import { cn } from "../../../frontend/src/lib/utils";
-import type { DomainValue, ProjectCommon } from "./api";
+import type { DomainValue, OtherAct, ProjectCommon } from "./api";
 import { Field, Select, input, missingInput } from "./fields";
 import type { Options } from "./sections/anla-subterranea-api";
 
 const MANDATORY = "Obligatorio en la entrega a la ANLA";
-const REQUIRED: (keyof ProjectCommon)[] = [
+const COMPACT = "px-2 py-1.5 text-sm";
+type CommonTextKey = Exclude<keyof ProjectCommon, "otros_actos">;
+const REQUIRED: CommonTextKey[] = [
   "operador",
   "proyecto",
   "depto",
@@ -20,17 +23,62 @@ export default function LicenceData({
   common,
   onCommonChange,
   options,
+  usage,
+  onActRemoved,
+  onActRenamed,
 }: {
   common: ProjectCommon;
   onCommonChange: (common: ProjectCommon) => void;
   options: Options | null;
+  usage: Record<string, number>;
+  onActRemoved: (num: string) => void;
+  onActRenamed: (oldNum: string, newNum: string) => void;
 }) {
-  const missingCount = REQUIRED.filter((key) => common[key].trim() === "").length;
+  const otherActs = common.otros_actos ?? [];
+  const missingRequired = REQUIRED.filter((key) => common[key].trim() === "").length;
+  const missingActs = otherActs.reduce(
+    (count, act) =>
+      count +
+      [act.num_act_ad, act.fec_act_ad, act.art_act_ad].filter((value) => value.trim() === "").length,
+    0,
+  );
+  const missingCount = missingRequired + missingActs;
   const [expanded, setExpanded] = useState<boolean | null>(null);
   const open = expanded ?? missingCount > 0;
 
-  const set = (key: keyof ProjectCommon) => (value: string) =>
+  const set = (key: CommonTextKey) => (value: string) =>
     onCommonChange({ ...common, [key]: value });
+
+  const setOtherActs = (next: OtherAct[]) =>
+    onCommonChange({ ...common, otros_actos: next });
+
+  const updateOtherAct = (index: number, key: keyof OtherAct, value: string) => {
+    const previous = otherActs[index];
+    if (key === "num_act_ad" && previous.num_act_ad !== value && previous.num_act_ad !== "") {
+      onActRenamed(previous.num_act_ad, value);
+    }
+    setOtherActs(
+      otherActs.map((act, position) =>
+        position === index ? { ...act, [key]: value } : act,
+      ),
+    );
+  };
+
+  const removeOtherAct = async (index: number) => {
+    const num = otherActs[index].num_act_ad;
+    const count = num === "" ? 0 : (usage[num] ?? 0);
+    if (count > 0) {
+      const confirmed = await askToConfirm(
+        count === 1
+          ? "Hay 1 punto con este acto; pasará al acto del proyecto."
+          : `Hay ${count} puntos con este acto; pasarán al acto del proyecto.`,
+        "Quitar",
+      );
+      if (!confirmed) return;
+    }
+    setOtherActs(otherActs.filter((_, position) => position !== index));
+    if (num !== "") onActRemoved(num);
+  };
 
   const changeDepto = (value: string) =>
     onCommonChange({
@@ -40,7 +88,7 @@ export default function LicenceData({
         value !== "" && common.municipio.startsWith(value) ? common.municipio : "",
     });
 
-  const text = (key: keyof ProjectCommon, label: string, placeholder?: string) => {
+  const text = (key: CommonTextKey, label: string, placeholder?: string) => {
     const required = REQUIRED.includes(key);
     const missing = required && common[key].trim() === "";
     return (
@@ -118,6 +166,63 @@ export default function LicenceData({
         {text("num_act_ad", "Número")}
         {text("fec_act_ad", "Fecha", "AAAA-MM-DD")}
         {text("art_act_ad", "Artículo, parágrafo o numeral")}
+        <div className="space-y-2 lg:col-span-2">
+          <div className="space-y-1">
+            <h4 className="text-sm font-semibold text-gray-700">Otros actos administrativos</h4>
+            <p className="text-xs text-gray-500">
+              Úsalos para los puntos que se rigen por otra resolución.
+            </p>
+          </div>
+          {otherActs.map((act, index) => {
+            const missingNum = act.num_act_ad.trim() === "";
+            const missingFec = act.fec_act_ad.trim() === "";
+            const missingArt = act.art_act_ad.trim() === "";
+            const otherText = (
+              key: keyof OtherAct,
+              label: string,
+              placeholder: string | undefined,
+              missing: boolean,
+            ) => (
+              <Field label={label} title={MANDATORY} missing={missing}>
+                <input
+                  className={cn(input, COMPACT, missing && missingInput)}
+                  value={act[key]}
+                  placeholder={placeholder}
+                  onChange={(e) => updateOtherAct(index, key, e.target.value)}
+                />
+              </Field>
+            );
+            return (
+              <div key={index} className="flex flex-wrap items-start gap-2">
+                <div className="min-w-32 flex-1">
+                  {otherText("num_act_ad", "Número", undefined, missingNum)}
+                </div>
+                <div className="w-36">
+                  {otherText("fec_act_ad", "Fecha", "AAAA-MM-DD", missingFec)}
+                </div>
+                <div className="min-w-32 flex-1">
+                  {otherText("art_act_ad", "Artículo", undefined, missingArt)}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void removeOtherAct(index)}
+                  className="shrink-0 pt-7 text-xs font-semibold text-blue-700 hover:underline"
+                >
+                  Quitar
+                </button>
+              </div>
+            );
+          })}
+          <Button
+            variant="secondary"
+            className="px-3 py-1.5 text-sm"
+            onClick={() =>
+              setOtherActs([...otherActs, { num_act_ad: "", fec_act_ad: "", art_act_ad: "" }])
+            }
+          >
+            Añadir otro acto
+          </Button>
+        </div>
         <h3 className="text-xs font-semibold uppercase tracking-wide text-gray-500 lg:col-span-2">
           Ubicación
         </h3>

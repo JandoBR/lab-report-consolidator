@@ -195,6 +195,7 @@ fn is_empty(value: &Value) -> bool {
     match value {
         Value::Null => true,
         Value::String(text) => text.trim().is_empty(),
+        Value::Array(items) => items.is_empty(),
         _ => false,
     }
 }
@@ -281,7 +282,88 @@ fn normalize_layout(mut project: ProjectFile) -> ProjectFile {
         }
     }
     lift_shared_municipio(&mut project);
+    migrate_point_acts(&mut project);
     project
+}
+
+fn text_field(map: &Map<String, Value>, key: &str) -> String {
+    map.get(key)
+        .and_then(Value::as_str)
+        .map(str::trim)
+        .unwrap_or("")
+        .to_string()
+}
+
+fn clear_point_acts(point: &mut Map<String, Value>) {
+    for key in ["num_act_ad", "fec_act_ad", "art_act_ad"] {
+        point.insert(key.to_string(), Value::String(String::new()));
+    }
+}
+
+fn upsert_other_act(common: &mut Map<String, Value>, num: &str, fec: &str, art: &str) {
+    let acts = common
+        .entry("otros_actos".to_string())
+        .or_insert_with(|| Value::Array(Vec::new()));
+    if !acts.is_array() {
+        *acts = Value::Array(Vec::new());
+    }
+    let Value::Array(acts) = acts else {
+        return;
+    };
+    let existing = acts.iter_mut().find_map(|act| {
+        let object = act.as_object_mut()?;
+        (text_field(object, "num_act_ad") == num).then_some(object)
+    });
+    if let Some(existing) = existing {
+        for (key, value) in [("fec_act_ad", fec), ("art_act_ad", art)] {
+            if text_field(existing, key).is_empty() {
+                existing.insert(key.to_string(), Value::String(value.to_string()));
+            }
+        }
+        return;
+    }
+    let mut act = Map::new();
+    act.insert("num_act_ad".into(), Value::String(num.to_string()));
+    act.insert("fec_act_ad".into(), Value::String(fec.to_string()));
+    act.insert("art_act_ad".into(), Value::String(art.to_string()));
+    acts.push(Value::Object(act));
+}
+
+fn migrate_point_acts(project: &mut ProjectFile) {
+    let main = [
+        text_field(&project.common, "num_act_ad"),
+        text_field(&project.common, "fec_act_ad"),
+        text_field(&project.common, "art_act_ad"),
+    ];
+    let ProjectFile { common, sections } = project;
+    let Some(points) = sections
+        .get_mut(ANLA_SUBTERRANEA)
+        .and_then(|section| section.get_mut("points"))
+        .and_then(Value::as_object_mut)
+    else {
+        return;
+    };
+    for point in points.values_mut() {
+        let Some(point) = point.as_object_mut() else {
+            continue;
+        };
+        let num = text_field(point, "num_act_ad");
+        let fec = text_field(point, "fec_act_ad");
+        let art = text_field(point, "art_act_ad");
+        if num.is_empty() && fec.is_empty() && art.is_empty() {
+            continue;
+        }
+        if num.is_empty() {
+            continue;
+        }
+        if num == main[0] && fec == main[1] && art == main[2] {
+            point.insert("acto".to_string(), Value::String(String::new()));
+        } else {
+            upsert_other_act(common, &num, &fec, &art);
+            point.insert("acto".to_string(), Value::String(num));
+        }
+        clear_point_acts(point);
+    }
 }
 
 fn lift_shared_municipio(project: &mut ProjectFile) {
@@ -828,6 +910,13 @@ mod tests {
                     "num_act_ad": "49",
                     "fec_act_ad": "2007-02-22",
                     "art_act_ad": "1",
+                    "otros_actos": [
+                        {
+                            "num_act_ad": "50",
+                            "fec_act_ad": "2008-03-01",
+                            "art_act_ad": "2"
+                        }
+                    ],
                     "depto": "08",
                     "municipio": "08296",
                     "vereda": "VEREDA",
@@ -843,7 +932,7 @@ mod tests {
                         "Pozo 1": {
                             "id_punto_m": "P1",
                             "nombre": "Pozo 1",
-                            "num_act_ad": "50"
+                            "acto": "50"
                         }
                     }
                 } }
@@ -856,6 +945,240 @@ mod tests {
         let reparsed: ProjectFile = serde_json::from_value(once.clone()).unwrap();
         let twice = serde_json::to_value(normalize_layout(reparsed)).unwrap();
         assert_eq!(once, twice);
+    }
+
+    #[test]
+    fn point_acts_merge_into_other_acts_by_number() {
+        let file: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": {
+                    "num_act_ad": "49",
+                    "fec_act_ad": "2007-02-22",
+                    "art_act_ad": "1"
+                },
+                "sections": { "anla-subterranea": { "points": {
+                    "Pozo 1": {
+                        "nombre": "Pozo 1",
+                        "num_act_ad": "816",
+                        "fec_act_ad": "2011-05-04",
+                        "art_act_ad": "2"
+                    },
+                    "Pozo 2": { "nombre": "Pozo 2", "num_act_ad": "816" }
+                } } }
+            }"#,
+        )
+        .unwrap();
+        let migrated = normalize_layout(file);
+        let others = migrated.common["otros_actos"].as_array().unwrap();
+        assert_eq!(others.len(), 1);
+        assert_eq!(others[0]["num_act_ad"], "816");
+        assert_eq!(others[0]["fec_act_ad"], "2011-05-04");
+        assert_eq!(others[0]["art_act_ad"], "2");
+        let points = &migrated.sections[ANLA_SUBTERRANEA]["points"];
+        for key in ["Pozo 1", "Pozo 2"] {
+            let point = &points[key];
+            assert_eq!(point["acto"], "816");
+            assert_eq!(point["num_act_ad"], "");
+            assert_eq!(point["fec_act_ad"], "");
+            assert_eq!(point["art_act_ad"], "");
+        }
+    }
+
+    #[test]
+    fn point_act_equal_to_the_project_act_is_cleared() {
+        let file: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": {
+                    "num_act_ad": "49",
+                    "fec_act_ad": "2007-02-22",
+                    "art_act_ad": "1"
+                },
+                "sections": { "anla-subterranea": { "points": {
+                    "Pozo 1": {
+                        "nombre": "Pozo 1",
+                        "num_act_ad": "49",
+                        "fec_act_ad": "2007-02-22",
+                        "art_act_ad": "1"
+                    }
+                } } }
+            }"#,
+        )
+        .unwrap();
+        let migrated = normalize_layout(file);
+        assert!(migrated.common.get("otros_actos").is_none());
+        let point = &migrated.sections[ANLA_SUBTERRANEA]["points"]["Pozo 1"];
+        assert_eq!(point["acto"], "");
+        assert_eq!(point["num_act_ad"], "");
+        assert_eq!(point["fec_act_ad"], "");
+        assert_eq!(point["art_act_ad"], "");
+    }
+
+    #[test]
+    fn existing_other_act_keeps_its_values_and_fills_empty_fields() {
+        let file: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": {
+                    "otros_actos": [
+                        {
+                            "num_act_ad": "816",
+                            "fec_act_ad": "",
+                            "art_act_ad": "9"
+                        }
+                    ]
+                },
+                "sections": { "anla-subterranea": { "points": {
+                    "Pozo 1": {
+                        "num_act_ad": "816",
+                        "fec_act_ad": "2011-05-04",
+                        "art_act_ad": "2"
+                    }
+                } } }
+            }"#,
+        )
+        .unwrap();
+        let migrated = normalize_layout(file);
+        let others = migrated.common["otros_actos"].as_array().unwrap();
+        assert_eq!(others.len(), 1);
+        assert_eq!(others[0]["fec_act_ad"], "2011-05-04");
+        assert_eq!(others[0]["art_act_ad"], "9");
+        let point = &migrated.sections[ANLA_SUBTERRANEA]["points"]["Pozo 1"];
+        assert_eq!(point["acto"], "816");
+        assert_eq!(point["num_act_ad"], "");
+        assert_eq!(point["fec_act_ad"], "");
+        assert_eq!(point["art_act_ad"], "");
+    }
+
+    #[test]
+    fn point_act_without_number_is_left_untouched() {
+        let file: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": {},
+                "sections": { "anla-subterranea": { "points": {
+                    "Pozo 1": {
+                        "num_act_ad": "",
+                        "fec_act_ad": "2011-05-04",
+                        "art_act_ad": "2"
+                    }
+                } } }
+            }"#,
+        )
+        .unwrap();
+        let migrated = normalize_layout(file);
+        assert!(migrated.common.get("otros_actos").is_none());
+        let point = &migrated.sections[ANLA_SUBTERRANEA]["points"]["Pozo 1"];
+        assert_eq!(point["fec_act_ad"], "2011-05-04");
+        assert_eq!(point["art_act_ad"], "2");
+        assert!(point.get("acto").is_none());
+    }
+
+    #[test]
+    fn point_act_migration_is_idempotent() {
+        let file: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": {
+                    "num_act_ad": "49",
+                    "fec_act_ad": "2007-02-22",
+                    "art_act_ad": "1"
+                },
+                "sections": { "anla-subterranea": { "points": {
+                    "Pozo 1": {
+                        "num_act_ad": "49",
+                        "fec_act_ad": "2007-02-22",
+                        "art_act_ad": "1"
+                    },
+                    "Pozo 2": {
+                        "num_act_ad": "816",
+                        "fec_act_ad": "2011-05-04",
+                        "art_act_ad": "2"
+                    },
+                    "Pozo 3": { "num_act_ad": "816" }
+                } } }
+            }"#,
+        )
+        .unwrap();
+        let once = serde_json::to_value(normalize_layout(file)).unwrap();
+        let reparsed: ProjectFile = serde_json::from_value(once.clone()).unwrap();
+        let twice = serde_json::to_value(normalize_layout(reparsed)).unwrap();
+        assert_eq!(once, twice);
+    }
+
+    #[test]
+    fn old_shape_seed_merges_other_acts_and_point_acto() {
+        let stored: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": { "expediente": "777" },
+                "sections": { "anla-subterranea": { "points": {} } }
+            }"#,
+        )
+        .unwrap();
+        let seed: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": {
+                    "expediente": "100000",
+                    "num_act_ad": "49",
+                    "fec_act_ad": "2007-02-22",
+                    "art_act_ad": "1"
+                },
+                "sections": { "anla-subterranea": { "points": {
+                    "Pozo 1": {
+                        "nombre": "Pozo 1",
+                        "num_act_ad": "816",
+                        "fec_act_ad": "2011-05-04",
+                        "art_act_ad": "2"
+                    }
+                } } }
+            }"#,
+        )
+        .unwrap();
+        let merged = fill_from_seed(stored, seed);
+        assert_eq!(merged.common["expediente"], "777");
+        let others = merged.common["otros_actos"].as_array().unwrap();
+        assert_eq!(others.len(), 1);
+        assert_eq!(others[0]["num_act_ad"], "816");
+        assert_eq!(others[0]["fec_act_ad"], "2011-05-04");
+        assert_eq!(others[0]["art_act_ad"], "2");
+        let point = &merged.sections[ANLA_SUBTERRANEA]["points"]["Pozo 1"];
+        assert_eq!(point["nombre"], "Pozo 1");
+        assert_eq!(point["acto"], "816");
+        assert_eq!(point["num_act_ad"], "");
+        assert_eq!(point["fec_act_ad"], "");
+        assert_eq!(point["art_act_ad"], "");
+    }
+
+    #[test]
+    fn seed_other_acts_are_used_only_when_the_stored_list_is_empty() {
+        let seed: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": { "otros_actos": [
+                    { "num_act_ad": "816", "fec_act_ad": "2011-05-04", "art_act_ad": "2" }
+                ] },
+                "sections": {}
+            }"#,
+        )
+        .unwrap();
+        let empty: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": { "otros_actos": [] },
+                "sections": {}
+            }"#,
+        )
+        .unwrap();
+        let filled = fill_from_seed(empty, seed.clone());
+        assert_eq!(filled.common["otros_actos"].as_array().unwrap().len(), 1);
+        assert_eq!(filled.common["otros_actos"][0]["num_act_ad"], "816");
+
+        let stored: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": { "otros_actos": [
+                    { "num_act_ad": "50", "fec_act_ad": "2008-03-01", "art_act_ad": "1" }
+                ] },
+                "sections": {}
+            }"#,
+        )
+        .unwrap();
+        let kept = fill_from_seed(stored, seed);
+        assert_eq!(kept.common["otros_actos"].as_array().unwrap().len(), 1);
+        assert_eq!(kept.common["otros_actos"][0]["num_act_ad"], "50");
     }
 
     #[test]

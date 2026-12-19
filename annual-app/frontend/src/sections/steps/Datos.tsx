@@ -1,4 +1,4 @@
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button, Card } from "../../../../../frontend/src/components/ui";
 import { cn } from "../../../../../frontend/src/lib/utils";
@@ -15,6 +15,13 @@ const MANDATORY = "Obligatorio en la entrega a la ANLA";
 const COMPACT = "px-2 py-1.5 text-sm";
 
 type SectionKey = keyof Omit<AnlaSectionData, "points" | "param_aliases">;
+type PointField =
+  | "id_punto_m"
+  | "vereda"
+  | "id_relacio"
+  | "cota"
+  | "coor_este"
+  | "coor_norte";
 
 const REQUIRED_SECTION: SectionKey[] = ["laborat", "cod_lab", "t_muest", "tipo_punto", "fc_mon_sub"];
 
@@ -35,7 +42,6 @@ export default function Datos({
   onBack: () => void;
   onContinue: () => void;
 }) {
-  const [editing, setEditing] = useState<string | null>(null);
   const missingSection = REQUIRED_SECTION.filter((key) => String(data[key]).trim() === "").length;
   const [openValues, setOpenValues] = useState(() => missingSection > 0);
   const aliases = Object.entries(data.param_aliases ?? {});
@@ -48,25 +54,10 @@ export default function Datos({
 
   const set = (key: SectionKey) => (value: string) => onChange({ ...data, [key]: value });
 
-  const setPoint = (ref: string, key: keyof PointInfo, value: string) =>
+  const setPoint = (ref: string, key: PointField | "acto", value: string) =>
     onChange({
       ...data,
       points: { ...data.points, [ref]: { ...emptyPoint, ...data.points[ref], [key]: value } },
-    });
-
-  const clearActo = (ref: string) =>
-    onChange({
-      ...data,
-      points: {
-        ...data.points,
-        [ref]: {
-          ...emptyPoint,
-          ...data.points[ref],
-          num_act_ad: "",
-          fec_act_ad: "",
-          art_act_ad: "",
-        },
-      },
     });
 
   const sectionText = (key: "laborat" | "cod_lab", label: string) => {
@@ -103,7 +94,7 @@ export default function Datos({
   const pointInput = (
     ref: string,
     point: PointInfo,
-    key: keyof PointInfo,
+    key: PointField,
     placeholder?: string,
     amber = false,
   ) => (
@@ -114,13 +105,6 @@ export default function Datos({
       onChange={(e) => setPoint(ref, key, e.target.value)}
     />
   );
-
-  const actoParts = (point: PointInfo) => {
-    const num = point.num_act_ad.trim();
-    const fec = point.fec_act_ad.trim();
-    const art = point.art_act_ad.trim();
-    return [num, fec, art ? `art. ${art}` : ""].filter(Boolean);
-  };
 
   return (
     <div className="space-y-4">
@@ -183,119 +167,46 @@ export default function Datos({
               <tbody>
                 {points.map((ref) => {
                   const point = { ...emptyPoint, ...data.points[ref] };
-                  const parts = actoParts(point);
-                  const actoFilled = [point.num_act_ad, point.fec_act_ad, point.art_act_ad].filter(
-                    (value) => value.trim() !== "",
-                  ).length;
-                  const actoIncomplete = actoFilled > 0 && actoFilled < 3;
-                  const open = editing === ref;
+                  const otherActs = common.otros_actos ?? [];
+                  const actoChosen = point.acto;
+                  const actoUnknown =
+                    actoChosen !== "" && !otherActs.some((act) => act.num_act_ad === actoChosen);
+                  const mainRes = common.num_act_ad.trim();
                   return (
-                    <Fragment key={ref}>
-                      <tr className={cn("border-b border-gray-100", open && "border-b-0")}>
-                        <td className="sticky left-0 z-10 bg-white px-3 py-2 text-sm font-semibold text-gray-800">
-                          {point.nombre || ref}
-                        </td>
-                        <td className="px-2 py-2">{pointInput(ref, point, "id_punto_m", undefined, true)}</td>
-                        <td className="px-2 py-2">
-                          {pointInput(ref, point, "vereda", common.vereda)}
-                        </td>
-                        <td className="px-2 py-2">
-                          <div className="flex items-center justify-between gap-2">
-                            <span
-                              className={cn(
-                                "min-w-0 break-words text-sm",
-                                actoIncomplete
-                                  ? "font-semibold text-amber-700"
-                                  : parts.length === 0
-                                    ? "text-gray-400"
-                                    : "text-gray-800",
-                              )}
-                            >
-                              {actoIncomplete
-                                ? "Incompleto"
-                                : parts.length === 0
-                                  ? "Del proyecto"
-                                  : parts.join(" · ")}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setEditing(open ? null : ref)}
-                              className="shrink-0 text-xs font-semibold text-blue-700 hover:underline"
-                            >
-                              Cambiar
-                            </button>
-                          </div>
-                        </td>
-                        <td className="px-2 py-2">{pointInput(ref, point, "id_relacio")}</td>
-                        <td className="px-2 py-2">{pointInput(ref, point, "cota")}</td>
-                        <td className="px-2 py-2">{pointInput(ref, point, "coor_este")}</td>
-                        <td className="px-2 py-2">{pointInput(ref, point, "coor_norte")}</td>
-                      </tr>
-                      {open ? (
-                        <tr className="border-b border-gray-100 bg-gray-50">
-                          <td colSpan={8} className="px-3 py-3">
-                            <div className="space-y-2">
-                              <p className="text-xs text-gray-600">
-                                Si cambias el acto de este punto, completa los tres datos.
-                              </p>
-                              <div className="flex flex-wrap items-end gap-2">
-                              <label className="block w-32">
-                                <span className="mb-1 block text-xs font-semibold text-gray-600">
-                                  Número
-                                </span>
-                                <input
-                                  className={cn(input, COMPACT)}
-                                  value={point.num_act_ad}
-                                  placeholder="Número"
-                                  onChange={(e) => setPoint(ref, "num_act_ad", e.target.value)}
-                                />
-                              </label>
-                              <label className="block w-36">
-                                <span className="mb-1 block text-xs font-semibold text-gray-600">
-                                  Fecha
-                                </span>
-                                <input
-                                  className={cn(input, COMPACT)}
-                                  value={point.fec_act_ad}
-                                  placeholder="AAAA-MM-DD"
-                                  onChange={(e) => setPoint(ref, "fec_act_ad", e.target.value)}
-                                />
-                              </label>
-                              <label className="block w-28">
-                                <span className="mb-1 block text-xs font-semibold text-gray-600">
-                                  Artículo
-                                </span>
-                                <input
-                                  className={cn(input, COMPACT)}
-                                  value={point.art_act_ad}
-                                  placeholder="Artículo"
-                                  onChange={(e) => setPoint(ref, "art_act_ad", e.target.value)}
-                                />
-                              </label>
-                              <div className="ml-auto flex items-end gap-2">
-                                <Button
-                                  variant="secondary"
-                                  className="px-3 py-1.5 text-sm"
-                                  onClick={() => {
-                                    clearActo(ref);
-                                    setEditing(null);
-                                  }}
-                                >
-                                  Usar el del proyecto
-                                </Button>
-                                <Button
-                                  className="px-3 py-1.5 text-sm"
-                                  onClick={() => setEditing(null)}
-                                >
-                                  Listo
-                                </Button>
-                              </div>
-                              </div>
-                            </div>
-                          </td>
-                        </tr>
-                      ) : null}
-                    </Fragment>
+                    <tr key={ref} className="border-b border-gray-100">
+                      <td className="sticky left-0 z-10 bg-white px-3 py-2 text-sm font-semibold text-gray-800">
+                        {point.nombre || ref}
+                      </td>
+                      <td className="px-2 py-2">{pointInput(ref, point, "id_punto_m", undefined, true)}</td>
+                      <td className="px-2 py-2">
+                        {pointInput(ref, point, "vereda", common.vereda)}
+                      </td>
+                      <td className="px-2 py-2">
+                        <select
+                          className={cn(input, COMPACT, actoUnknown && missingInput)}
+                          value={actoChosen}
+                          onChange={(e) => setPoint(ref, "acto", e.target.value)}
+                        >
+                          <option value="">Del proyecto (Res. {mainRes})</option>
+                          {actoUnknown ? (
+                            <option value={actoChosen}>
+                              Res. {actoChosen} (no está en la lista)
+                            </option>
+                          ) : null}
+                          {otherActs.map((act, index) => (
+                            <option key={index} value={act.num_act_ad}>
+                              {`Res. ${act.num_act_ad}${
+                                act.fec_act_ad.trim() ? ` · ${act.fec_act_ad.trim()}` : ""
+                              }`}
+                            </option>
+                          ))}
+                        </select>
+                      </td>
+                      <td className="px-2 py-2">{pointInput(ref, point, "id_relacio")}</td>
+                      <td className="px-2 py-2">{pointInput(ref, point, "cota")}</td>
+                      <td className="px-2 py-2">{pointInput(ref, point, "coor_este")}</td>
+                      <td className="px-2 py-2">{pointInput(ref, point, "coor_norte")}</td>
+                    </tr>
                   );
                 })}
               </tbody>
