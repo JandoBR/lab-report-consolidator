@@ -24,11 +24,12 @@ const COMMON_KEYS: [&str; 10] = [
     "car",
 ];
 
-const SECTION_MOVED_TO_COMMON: [&str; 6] = [
+const SECTION_MOVED_TO_COMMON: [&str; 7] = [
     "num_act_ad",
     "fec_act_ad",
     "art_act_ad",
     "depto",
+    "municipio",
     "car",
     "vereda",
 ];
@@ -284,40 +285,44 @@ fn normalize_layout(mut project: ProjectFile) -> ProjectFile {
 }
 
 fn lift_shared_municipio(project: &mut ProjectFile) {
-    if !project.common.get("municipio").map_or(true, is_empty) {
-        return;
-    }
-    let Some(points) = project
-        .sections
-        .get(ANLA_SUBTERRANEA)
-        .and_then(|section| section.get("points"))
-        .and_then(Value::as_object)
-    else {
-        return;
-    };
+    let common_empty = project.common.get("municipio").map_or(true, is_empty);
     let mut shared: Option<String> = None;
-    for point in points.values() {
-        let Some(value) = point
-            .as_object()
-            .and_then(|point| point.get("municipio"))
-            .and_then(Value::as_str)
-            .map(str::trim)
-            .filter(|value| !value.is_empty())
-        else {
-            continue;
-        };
-        match &shared {
-            None => shared = Some(value.to_string()),
-            Some(current) if current == value => {}
-            Some(_) => return,
+    let mut distinct = false;
+    if common_empty {
+        if let Some(points) = project
+            .sections
+            .get(ANLA_SUBTERRANEA)
+            .and_then(|section| section.get("points"))
+            .and_then(Value::as_object)
+        {
+            for point in points.values() {
+                let Some(value) = point
+                    .as_object()
+                    .and_then(|point| point.get("municipio"))
+                    .and_then(Value::as_str)
+                    .map(str::trim)
+                    .filter(|value| !value.is_empty())
+                else {
+                    continue;
+                };
+                match &shared {
+                    None => shared = Some(value.to_string()),
+                    Some(current) if current == value => {}
+                    Some(_) => {
+                        distinct = true;
+                        break;
+                    }
+                }
+            }
         }
     }
-    let Some(municipio) = shared else {
-        return;
-    };
-    project
-        .common
-        .insert("municipio".to_string(), Value::String(municipio));
+    if common_empty && !distinct {
+        if let Some(municipio) = shared {
+            project
+                .common
+                .insert("municipio".to_string(), Value::String(municipio));
+        }
+    }
     let Some(points) = project
         .sections
         .get_mut(ANLA_SUBTERRANEA)
@@ -330,10 +335,11 @@ fn lift_shared_municipio(project: &mut ProjectFile) {
         let Some(point) = point.as_object_mut() else {
             continue;
         };
-        let has_value = point
-            .get("municipio")
-            .and_then(Value::as_str)
-            .is_some_and(|value| !value.trim().is_empty());
+        let has_value = match point.get("municipio") {
+            Some(Value::String(value)) => !value.trim().is_empty(),
+            Some(Value::Null) | None => false,
+            Some(_) => true,
+        };
         if has_value {
             point.insert("municipio".to_string(), Value::String(String::new()));
         }
@@ -749,6 +755,27 @@ mod tests {
     }
 
     #[test]
+    fn section_municipio_moves_to_common_and_points_are_cleared() {
+        let file: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": {},
+                "sections": { "anla-subterranea": {
+                    "municipio": "08296",
+                    "points": {
+                        "Pozo 1": { "nombre": "Pozo 1", "municipio": "08001" }
+                    }
+                } }
+            }"#,
+        )
+        .unwrap();
+        let migrated = normalize_layout(file);
+        assert_eq!(migrated.common["municipio"], "08296");
+        let section = &migrated.sections[ANLA_SUBTERRANEA];
+        assert!(section.get("municipio").is_none());
+        assert_eq!(section["points"]["Pozo 1"]["municipio"], "");
+    }
+
+    #[test]
     fn old_layout_file_migrates_to_new_layout() {
         let old: ProjectFile = serde_json::from_str(
             r#"{
@@ -816,7 +843,6 @@ mod tests {
                         "Pozo 1": {
                             "id_punto_m": "P1",
                             "nombre": "Pozo 1",
-                            "municipio": "08001",
                             "num_act_ad": "50"
                         }
                     }
@@ -910,7 +936,7 @@ mod tests {
     }
 
     #[test]
-    fn different_point_municipios_stay_on_the_points() {
+    fn different_point_municipios_do_not_lift_and_are_cleared() {
         let file: ProjectFile = serde_json::from_str(
             r#"{
                 "common": {},
@@ -924,8 +950,29 @@ mod tests {
         let migrated = normalize_layout(file);
         assert!(migrated.common.get("municipio").is_none());
         let points = &migrated.sections[ANLA_SUBTERRANEA]["points"];
-        assert_eq!(points["Pozo 1"]["municipio"], "08296");
-        assert_eq!(points["Pozo 2"]["municipio"], "08001");
+        assert_eq!(points["Pozo 1"]["municipio"], "");
+        assert_eq!(points["Pozo 2"]["municipio"], "");
+    }
+
+    #[test]
+    fn common_municipio_is_kept_and_point_values_are_cleared() {
+        let file: ProjectFile = serde_json::from_str(
+            r#"{
+                "common": { "municipio": "08296" },
+                "sections": { "anla-subterranea": { "points": {
+                    "Pozo 1": { "nombre": "Pozo 1", "municipio": "08296" },
+                    "Pozo 2": { "nombre": "Pozo 2", "municipio": "08001" },
+                    "Pozo 3": { "nombre": "Pozo 3" }
+                } } }
+            }"#,
+        )
+        .unwrap();
+        let migrated = normalize_layout(file);
+        assert_eq!(migrated.common["municipio"], "08296");
+        let points = &migrated.sections[ANLA_SUBTERRANEA]["points"];
+        assert_eq!(points["Pozo 1"]["municipio"], "");
+        assert_eq!(points["Pozo 2"]["municipio"], "");
+        assert!(points["Pozo 3"].get("municipio").is_none());
     }
 
     #[test]

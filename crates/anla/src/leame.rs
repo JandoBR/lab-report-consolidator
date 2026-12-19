@@ -24,6 +24,7 @@ fn not_in_reports_nor_project(field: &str) -> bool {
                 | "FEC_ACT_AD"
                 | "ART_ACT_AD"
                 | "DEPTO"
+                | "MUNICIPIO"
                 | "CAR"
                 | "TIPO_PUNTO"
                 | "FC_MON_SUB"
@@ -93,18 +94,22 @@ derivados por el consolidador. El número de filas afectadas va entre paréntesi
     let lines: Vec<String> = missing.into_iter().collect();
     section(&mut out, "1. Campos obligatorios vacíos", &lines);
 
-    let otro_reason = Regex::new(r"«([^»]+)» \(([^)]*)\): (.*); va como Otro \(1081\)$").unwrap();
     let mut reasons: BTreeMap<String, String> = BTreeMap::new();
     for issue in issues {
-        if issue.severity != Severity::Pending {
+        if issue.severity != Severity::Pending || issue.field != "PARAMETRO" {
             continue;
         }
-        if let Some(captures) = otro_reason.captures(&issue.message) {
-            reasons.insert(
-                ot_label(&captures[1], &captures[2]),
-                captures[3].to_string(),
-            );
-        }
+        let (Some(name), Some(unit)) = (issue.name.as_deref(), issue.unit.as_deref()) else {
+            continue;
+        };
+        let reason = if issue.message.contains("no coincide con la de la regla") {
+            "la unidad del informe no coincide con la del código"
+        } else if issue.message.contains("no tiene código") {
+            "el diccionario no tiene un código propio; se conserva la unidad del informe"
+        } else {
+            continue;
+        };
+        reasons.insert(ot_label(name, unit), reason.to_string());
     }
     let mut otro: BTreeMap<String, (usize, BTreeSet<String>)> = BTreeMap::new();
     for row in &tables.param.rows {
@@ -288,6 +293,44 @@ mod tests {
         assert!(text.contains(
             "ID_PUNTO_M «POZO_1» derivado del nombre «Pozo 1»; confírmalo — 4 informe(s)"
         ));
+    }
+
+    #[test]
+    fn explains_why_an_other_parameter_was_not_mapped() {
+        let schemas = Schemas::embedded();
+        let reports = vec![
+            report("100", vec![row("SULFATOSS", "mg/L", "10")]),
+            report("200", vec![row("ALCALINIDAD", "mg/L", "10")]),
+        ];
+        let (tables, issues) = build_tables(&reports, &ProjectInfo::default(), &schemas);
+        let text = leame(&tables, &issues);
+        assert!(
+            text.contains(
+                "«SULFATOSS, mg/L»: 1 fila(s) en 1 muestra(s); el diccionario no tiene un código propio; se conserva la unidad del informe"
+            ),
+            "{text}"
+        );
+        assert!(
+            text.contains(
+                "«ALCALINIDAD, mg/L»: 1 fila(s) en 1 muestra(s); la unidad del informe no coincide con la del código"
+            ),
+            "{text}"
+        );
+        assert!(!text.contains("«ALCALINIDAD, mg/L»: 1 fila(s) en 1 muestra(s); el diccionario"));
+    }
+
+    #[test]
+    fn lists_municipio_as_a_project_field() {
+        let schemas = Schemas::embedded();
+        let reports = vec![report("100", vec![row("NITRATO", "mg N-NO3/L", "0,61")])];
+        let (tables, issues) = build_tables(&reports, &ProjectInfo::default(), &schemas);
+        let text = leame(&tables, &issues);
+        assert!(
+            text.contains(
+                "PuntoMuestreoAguaSubter · MUNICIPIO: 1 fila(s); no está en los informes ni en los datos del proyecto"
+            ),
+            "{text}"
+        );
     }
 
     #[test]

@@ -219,18 +219,6 @@ fn unique_point_id(base: &str, taken: &BTreeMap<String, String>) -> String {
     }
 }
 
-fn municipality_code(schemas: &Schemas, city: &str) -> Option<String> {
-    let wanted = fold(city);
-    if wanted.is_empty() {
-        return None;
-    }
-    let found: Vec<_> = schemas.domains["Dom_Municipio"]
-        .iter()
-        .filter(|v| fold(&v.description) == wanted)
-        .collect();
-    (found.len() == 1).then(|| found[0].code.clone())
-}
-
 fn number(text: &str) -> Option<f64> {
     static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     let re = RE.get_or_init(|| Regex::new(r"^-?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?$").unwrap());
@@ -611,29 +599,34 @@ pub fn build_tables(
             set(&punto, &mut row, "NUM_ACT_AD", num_act_ad);
             set(&punto, &mut row, "FEC_ACT_AD", fec_act_ad);
             set(&punto, &mut row, "ART_ACT_AD", art_act_ad);
-            let vereda = if point_info.vereda.is_empty() {
+            let vereda = if point_info.vereda.trim().is_empty() {
                 &info.vereda
             } else {
                 &point_info.vereda
             };
             set(&punto, &mut row, "VEREDA", vereda);
-            let municipio = if !point_info.municipio.is_empty() {
-                point_info.municipio.clone()
-            } else if !info.municipio.is_empty() {
-                info.municipio.clone()
-            } else {
-                municipality_code(schemas, &report.header.city).unwrap_or_default()
-            };
-            if municipio.is_empty() && !report.header.city.is_empty() {
-                issues.push(at(
-                    format!(
-                        "la ciudad «{}» no se encontró de forma única en Dom_Municipio",
-                        report.header.city
-                    ),
-                    Severity::Pending,
-                ));
+            let point_row = punto.rows.len() + 1;
+            for (field, value, label) in [
+                ("NUM_ACT_AD", num_act_ad, "falta el número"),
+                ("FEC_ACT_AD", fec_act_ad, "falta la fecha"),
+                ("ART_ACT_AD", art_act_ad, "falta el artículo"),
+            ] {
+                if point_act && value.trim().is_empty() {
+                    issues.push(Issue {
+                        table: punto.schema.table.clone(),
+                        row: Some(point_row),
+                        field: field.into(),
+                        severity: Severity::Pending,
+                        message: format!(
+                            "el acto administrativo de este punto está incompleto: {label}"
+                        ),
+                        name: None,
+                        unit: None,
+                        suggestion: None,
+                    });
+                }
             }
-            set(&punto, &mut row, "MUNICIPIO", municipio);
+            set(&punto, &mut row, "MUNICIPIO", &info.municipio);
             set(&punto, &mut row, "DEPTO", &info.depto);
             set(&punto, &mut row, "CAR", &info.car);
             set(&punto, &mut row, "NOMBRE", &name);
@@ -1563,35 +1556,79 @@ mod tests {
         );
         let mut r = report("7,2");
         r.client_ref = "Pozo 1 Sitio".into();
-        let (tables, _) = build_tables(&[r], &info, &schemas);
+        let (tables, issues) = build_tables(&[r], &info, &schemas);
         let row = &tables.punto.rows[0];
         assert_eq!(tables.punto.get(row, "NUM_ACT_AD"), "816");
         assert_eq!(tables.punto.get(row, "FEC_ACT_AD"), "");
         assert_eq!(tables.punto.get(row, "ART_ACT_AD"), "");
         let validation = validate(&tables, &schemas);
-        let pending: Vec<&Issue> = validation
-            .iter()
-            .filter(|i| i.field == "FEC_ACT_AD" || i.field == "ART_ACT_AD")
-            .collect();
-        assert!(pending.is_empty(), "{pending:?}");
+        assert!(
+            !validation
+                .iter()
+                .any(|i| i.field == "FEC_ACT_AD" || i.field == "ART_ACT_AD"),
+            "{validation:?}"
+        );
+        for (field, label) in [
+            ("FEC_ACT_AD", "falta la fecha"),
+            ("ART_ACT_AD", "falta el artículo"),
+        ] {
+            let issue = issues
+                .iter()
+                .find(|i| i.field == field)
+                .unwrap_or_else(|| panic!("falta el aviso de {field}: {issues:?}"));
+            assert_eq!(issue.table, "PuntoMuestreoAguaSubter");
+            assert_eq!(issue.row, Some(1));
+            assert_eq!(issue.severity, Severity::Pending);
+            assert!(
+                issue
+                    .message
+                    .contains("el acto administrativo de este punto está incompleto"),
+                "{}",
+                issue.message
+            );
+            assert!(issue.message.contains(label), "{}", issue.message);
+        }
+        assert!(!issues.iter().any(|i| i.field == "NUM_ACT_AD"));
     }
 
     #[test]
-    fn municipio_falls_back_to_the_project() {
+    fn a_point_act_with_only_the_date_reports_the_missing_number_and_article() {
         let schemas = Schemas::embedded();
-        let info = ProjectInfo {
-            municipio: "08296".into(),
+        let mut info = ProjectInfo {
+            num_act_ad: "49".into(),
+            fec_act_ad: "2007-02-22".into(),
+            art_act_ad: "1".into(),
             ..Default::default()
         };
-        let (tables, _) = build_tables(&[report("7,2")], &info, &schemas);
-        assert_eq!(
-            tables.punto.get(&tables.punto.rows[0], "MUNICIPIO"),
-            "08296"
+        info.points.insert(
+            "Pozo 1 Sitio".into(),
+            PointInfo {
+                fec_act_ad: "2011-05-04".into(),
+                ..Default::default()
+            },
         );
+        let mut r = report("7,2");
+        r.client_ref = "Pozo 1 Sitio".into();
+        let (_, issues) = build_tables(&[r], &info, &schemas);
+        let missing: Vec<(&str, &str)> = issues
+            .iter()
+            .filter(|i| {
+                i.message
+                    .contains("el acto administrativo de este punto está incompleto")
+            })
+            .map(|i| (i.field.as_str(), i.message.as_str()))
+            .collect();
+        assert_eq!(missing.len(), 2, "{missing:?}");
+        assert!(missing
+            .iter()
+            .any(|(field, message)| *field == "NUM_ACT_AD" && message.contains("falta el número")));
+        assert!(missing.iter().any(
+            |(field, message)| *field == "ART_ACT_AD" && message.contains("falta el artículo")
+        ));
     }
 
     #[test]
-    fn a_point_municipio_overrides_the_project() {
+    fn municipio_comes_only_from_the_project() {
         let schemas = Schemas::embedded();
         let mut info = ProjectInfo {
             municipio: "08296".into(),
@@ -1604,10 +1641,59 @@ mod tests {
                 ..Default::default()
             },
         );
-        let (tables, _) = build_tables(&[report("7,2")], &info, &schemas);
+        let mut r = report("7,2");
+        r.client_ref = "Pozo 1 Sitio".into();
+        r.header.city = "CIUDAD UNO".into();
+        let (tables, issues) = build_tables(&[r], &info, &schemas);
         assert_eq!(
             tables.punto.get(&tables.punto.rows[0], "MUNICIPIO"),
-            "08001"
+            "08296"
+        );
+        assert!(!issues.iter().any(|i| i.message.contains("ciudad")));
+    }
+
+    #[test]
+    fn municipio_stays_empty_without_the_project_value() {
+        let schemas = Schemas::embedded();
+        let mut info = ProjectInfo::default();
+        info.points.insert(
+            "Pozo 1 Sitio".into(),
+            PointInfo {
+                municipio: "08001".into(),
+                ..Default::default()
+            },
+        );
+        let mut r = report("7,2");
+        r.client_ref = "Pozo 1 Sitio".into();
+        r.header.city = "CIUDAD DOS".into();
+        let (tables, issues) = build_tables(&[r], &info, &schemas);
+        assert_eq!(tables.punto.get(&tables.punto.rows[0], "MUNICIPIO"), "");
+        assert!(!issues.iter().any(|i| i.message.contains("ciudad")));
+        assert!(validate(&tables, &schemas)
+            .iter()
+            .any(|i| i.severity == Severity::Pending && i.field == "MUNICIPIO"));
+    }
+
+    #[test]
+    fn whitespace_only_point_vereda_falls_back_to_the_project() {
+        let schemas = Schemas::embedded();
+        let mut info = ProjectInfo {
+            vereda: "VEREDA DEL PROYECTO".into(),
+            ..Default::default()
+        };
+        info.points.insert(
+            "Pozo 1 Sitio".into(),
+            PointInfo {
+                vereda: "   ".into(),
+                ..Default::default()
+            },
+        );
+        let mut r = report("7,2");
+        r.client_ref = "Pozo 1 Sitio".into();
+        let (tables, _) = build_tables(&[r], &info, &schemas);
+        assert_eq!(
+            tables.punto.get(&tables.punto.rows[0], "VEREDA"),
+            "VEREDA DEL PROYECTO"
         );
     }
 

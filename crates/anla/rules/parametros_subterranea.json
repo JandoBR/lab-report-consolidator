@@ -160,6 +160,9 @@
   {
    "match": "CARBONATO DE DE SODIO RESIDUAL",
    "unit": "meq/L",
+   "aliases": [
+    "CARBONATO DE SODIO RESIDUAL"
+   ],
    "code": 1081,
    "ot": "Carbonato de sodio residual, meq/L"
   },
@@ -252,6 +255,9 @@
   {
    "match": "NITRATO + NITRITO",
    "unit": "mg N/L",
+   "aliases": [
+    "NITRATO+NITRITO"
+   ],
    "code": 1081,
    "ot": "Nitrato + nitrito, mg N/L"
   },

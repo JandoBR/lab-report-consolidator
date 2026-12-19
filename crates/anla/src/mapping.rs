@@ -315,6 +315,19 @@ mod tests {
     }
 
     #[test]
+    fn rules_printing_typos_and_joined_names_match() {
+        let m = Mapping::groundwater();
+        let carbonate = m.map("CARBONATO DE SODIO RESIDUAL", "meq/L");
+        assert_eq!(carbonate.code, 1081);
+        assert!(!carbonate.unmapped);
+        assert_eq!(carbonate.ot_param, "Carbonato de sodio residual, meq/L");
+        let joined = m.map("NITRATO+NITRITO", "mg N/L");
+        assert_eq!(joined.code, 1081);
+        assert!(!joined.unmapped);
+        assert_eq!(joined.ot_param, "Nitrato + nitrito, mg N/L");
+    }
+
+    #[test]
     fn a_project_alias_matches_by_key_and_requires_the_rule_unit() {
         let m = Mapping::groundwater();
         let aliases: BTreeMap<String, String> = [(
