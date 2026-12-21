@@ -1,6 +1,6 @@
 use std::path::{Path, PathBuf};
 
-use rust_xlsxwriter::{ExcelDateTime, Format, Workbook};
+use rust_xlsxwriter::{Color, ExcelDateTime, Format, FormatAlign, FormatBorder, Workbook};
 
 use crate::date::{self, Precision};
 use crate::validate::Issue;
@@ -45,50 +45,133 @@ fn write_table(table: &AnlaTable, path: &Path) -> Result<(), AnlaError> {
     let mut workbook = Workbook::new();
     let sheet = workbook.add_worksheet();
     sheet.set_name(&table.schema.table)?;
-    let date = Format::new().set_num_format("yyyy-mm-dd");
-    let date_time = Format::new().set_num_format("yyyy-mm-dd hh:mm");
-    let date_time_s = Format::new().set_num_format("yyyy-mm-dd hh:mm:ss");
-    let time = Format::new().set_num_format("hh:mm");
-    let time_s = Format::new().set_num_format("hh:mm:ss");
+    let grid = Color::RGB(0xD0_D7_E5);
+    let header = |fill: u32, font: u32| {
+        Format::new()
+            .set_bold()
+            .set_font_color(Color::RGB(font))
+            .set_background_color(Color::RGB(fill))
+            .set_align(FormatAlign::Center)
+            .set_align(FormatAlign::VerticalCenter)
+            .set_border(FormatBorder::Thin)
+            .set_border_color(grid)
+    };
+    let required_header = header(0x1F_4E_79, 0xFF_FF_FF);
+    let optional_header = header(0xD9_E1_F2, 0x1F_2D_3D);
+    let cell = |band: bool, centered: bool, num: &str| {
+        let format = Format::new()
+            .set_align(if centered {
+                FormatAlign::Center
+            } else {
+                FormatAlign::Left
+            })
+            .set_align(FormatAlign::VerticalCenter)
+            .set_border(FormatBorder::Thin)
+            .set_border_color(grid)
+            .set_num_format(num);
+        if band {
+            format.set_background_color(Color::RGB(0xF3_F6_FB))
+        } else {
+            format
+        }
+    };
+    let missing = Format::new()
+        .set_background_color(Color::RGB(0xFF_EB_9C))
+        .set_border(FormatBorder::Thin)
+        .set_border_color(grid);
+    let formats = |band: bool, centered: bool| {
+        [
+            cell(band, centered, "General"),
+            cell(band, centered, "yyyy-mm-dd"),
+            cell(band, centered, "yyyy-mm-dd hh:mm"),
+            cell(band, centered, "yyyy-mm-dd hh:mm:ss"),
+            cell(band, centered, "hh:mm"),
+            cell(band, centered, "hh:mm:ss"),
+        ]
+    };
+    let styles = [
+        [formats(false, false), formats(true, false)],
+        [formats(false, true), formats(true, true)],
+    ];
+    let longest: Vec<usize> = (0..table.schema.fields.len())
+        .map(|c| {
+            table
+                .rows
+                .iter()
+                .map(|row| row[c].trim().chars().count())
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
     for (c, field) in table.schema.fields.iter().enumerate() {
-        sheet.write(0, c as u16, field.name.as_str())?;
+        let format = if field.is_required() {
+            &required_header
+        } else {
+            &optional_header
+        };
+        sheet.write_with_format(0, c as u16, field.name.as_str(), format)?;
     }
+    sheet.set_row_height(0, 22)?;
     for (r, row) in table.rows.iter().enumerate() {
+        let band = r % 2;
         let r = r as u32 + 1;
         for (c, field) in table.schema.fields.iter().enumerate() {
+            let centered = usize::from(longest[c] <= 20);
+            let [general, date, date_time, date_time_s, time, time_s] = &styles[centered][band];
             let value = row[c].trim();
             let c = c as u16;
             if value.is_empty() {
+                if field.is_required() {
+                    sheet.write_blank(r, c, &missing)?;
+                } else {
+                    sheet.write_blank(r, c, general)?;
+                }
                 continue;
             }
             if field.is_numeric() {
                 // A value that does not parse is a validation error: the cell
                 // stays empty instead of becoming text in a numeric column.
                 let Ok(n) = value.replace(',', ".").parse::<f64>() else {
+                    sheet.write_blank(r, c, general)?;
                     continue;
                 };
                 if field.is_integer() && n.fract() == 0.0 && n.abs() < 1.0e18 {
-                    sheet.write(r, c, n as i64)?;
+                    sheet.write_with_format(r, c, n as i64, general)?;
                 } else {
-                    sheet.write(r, c, n)?;
+                    sheet.write_with_format(r, c, n, general)?;
                 }
             } else if field.kind == "Date" {
                 // Same for a date the schema cannot read: empty, never text.
                 let Some((d, format)) = excel_date(value) else {
+                    sheet.write_blank(r, c, general)?;
                     continue;
                 };
                 let format = match format {
-                    DateFmt::Date => &date,
-                    DateFmt::Minutes => &date_time,
-                    DateFmt::Seconds => &date_time_s,
-                    DateFmt::Time => &time,
-                    DateFmt::TimeSeconds => &time_s,
+                    DateFmt::Date => date,
+                    DateFmt::Minutes => date_time,
+                    DateFmt::Seconds => date_time_s,
+                    DateFmt::Time => time,
+                    DateFmt::TimeSeconds => time_s,
                 };
                 sheet.write_with_format(r, c, &d, format)?;
             } else {
-                sheet.write(r, c, value)?;
+                sheet.write_with_format(r, c, value, general)?;
             }
         }
+    }
+    let columns = table.schema.fields.len() as u16;
+    sheet.set_freeze_panes(1, 0)?;
+    sheet.set_landscape();
+    sheet.set_print_fit_to_pages(1, 0);
+    sheet.set_repeat_rows(0, 0)?;
+    if columns > 0 {
+        sheet.autofilter(0, 0, table.rows.len() as u32, columns - 1)?;
+    }
+    for c in 0..columns {
+        let name = &table.schema.fields[c as usize].name;
+        let header_px = 24 + name.chars().count() as u32 * 9;
+        let data_px = (longest[c as usize] as u32 * 8 + 20).min(640);
+        sheet.set_column_width_pixels(c, header_px.max(data_px).max(70))?;
     }
     workbook.save(path)?;
     Ok(())
