@@ -135,6 +135,7 @@ pub struct BuildResult {
     issues: Vec<Issue>,
     /// Names the reports print (`Referencia Cliente`), one per point.
     points: Vec<String>,
+    point_rows: Vec<String>,
     errors: usize,
 }
 
@@ -587,31 +588,34 @@ fn run(reports: &[Report], info: &ProjectInfo) -> (Tables, Vec<Issue>, Vec<Strin
     (tables, issues, points)
 }
 
+fn build_result(reports: &[Report], info: &ProjectInfo) -> BuildResult {
+    let (tables, issues, points) = run(reports, info);
+    let errors = issues
+        .iter()
+        .filter(|i| i.severity == Severity::Error)
+        .count();
+    BuildResult {
+        tables: vec![
+            table_view(&tables.punto),
+            table_view(&tables.muestreo),
+            table_view(&tables.param),
+        ],
+        issues,
+        points,
+        point_rows: tables.point_rows.clone(),
+        errors,
+    }
+}
+
 #[tauri::command]
 pub async fn anla_subterranea_build(
     info: ProjectInfo,
     state: State<'_, AppState>,
 ) -> Result<BuildResult, String> {
     let reports = reports_of(&state.anla_subterranea);
-    tauri::async_runtime::spawn_blocking(move || {
-        let (tables, issues, points) = run(&reports, &info);
-        let errors = issues
-            .iter()
-            .filter(|i| i.severity == Severity::Error)
-            .count();
-        BuildResult {
-            tables: vec![
-                table_view(&tables.punto),
-                table_view(&tables.muestreo),
-                table_view(&tables.param),
-            ],
-            issues,
-            points,
-            errors,
-        }
-    })
-    .await
-    .map_err(|e| format!("No se pudieron construir las tablas: {e}"))
+    tauri::async_runtime::spawn_blocking(move || build_result(&reports, &info))
+        .await
+        .map_err(|e| format!("No se pudieron construir las tablas: {e}"))
 }
 
 /// Writes the three files into `dir`. Refuses while the tables have errors and
@@ -1058,6 +1062,26 @@ mod tests {
         assert_eq!(value["otros_actos"][0]["art_act_ad"], "3");
         assert_eq!(value["points"]["Pozo 1"]["acto"], "816");
         assert_eq!(value["points"]["Pozo 2"]["acto"], "");
+    }
+
+    #[test]
+    fn build_result_exposes_point_rows_per_point_row() {
+        let mut first = parsed("a.pdf");
+        first.client_ref = "Pozo 1".into();
+        first.sample_id = "100".into();
+        let mut second = parsed("b.pdf");
+        second.client_ref = "Pozo 2".into();
+        second.sample_id = "200".into();
+        let mut extra = parsed("c.pdf");
+        extra.client_ref = "Sitio de Prueba Pozo 1".into();
+        extra.sample_id = "100".into();
+        let result = build_result(&[first, second, extra], &ProjectInfo::default());
+        let value = serde_json::to_value(&result).unwrap();
+        assert_eq!(value["point_rows"], serde_json::json!(["Pozo 1", "Pozo 2"]));
+        assert_eq!(
+            value["point_rows"].as_array().unwrap().len(),
+            value["tables"][0]["rows"].as_array().unwrap().len()
+        );
     }
 
     #[test]

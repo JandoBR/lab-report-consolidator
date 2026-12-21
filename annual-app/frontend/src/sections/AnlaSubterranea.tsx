@@ -22,6 +22,7 @@ import {
   buildTables,
   clearReports,
   emptyAnlaSection,
+  emptyPoint,
   exportConflict,
   exportError,
   exportTables,
@@ -32,6 +33,7 @@ import {
   type AnlaSectionData,
   type BuildResult,
   type FileError,
+  type PointField,
   type ReportView,
 } from "./anla-subterranea-api";
 
@@ -66,6 +68,7 @@ export default function AnlaSubterranea({
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState<string[]>([]);
   const [done, setDone] = useState<{ reports: number; failed: number } | null>(null);
+  const [revisionTable, setRevisionTable] = useState<string | null>(null);
   const buildSeq = useRef(0);
   const generation = useRef(0);
   const addSeq = useRef(0);
@@ -341,6 +344,16 @@ export default function AnlaSubterranea({
     [data, onChange],
   );
 
+  const setPoint = useCallback(
+    (ref: string, key: PointField, value: string) => {
+      onChange({
+        ...data,
+        points: { ...data.points, [ref]: { ...emptyPoint, ...data.points[ref], [key]: value } },
+      });
+    },
+    [data, onChange],
+  );
+
   const acceptAlias = useCallback(
     (name: string, rule: string) => {
       onChange({
@@ -422,13 +435,14 @@ export default function AnlaSubterranea({
             />
             <h2 className="text-lg font-bold text-gray-800">{sectionTitle}</h2>
             <Datos
-              common={common}
               data={data}
               onChange={onChange}
               options={options}
-              points={result?.points ?? []}
               onBack={() => onStep(1)}
-              onContinue={() => onStep(3)}
+              onContinue={() => {
+                setRevisionTable(null);
+                onStep(3);
+              }}
             />
           </div>
         ) : null}
@@ -448,6 +462,10 @@ export default function AnlaSubterranea({
           ) : step === 3 ? (
             <Revision
               result={result}
+              data={data}
+              common={common}
+              onEditPoint={setPoint}
+              initialTable={revisionTable ?? undefined}
               onBack={() => onStep(2)}
               onContinue={() => onStep(4)}
               onStep={onStep}

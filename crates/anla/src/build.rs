@@ -101,6 +101,7 @@ pub struct Tables {
     pub param: AnlaTable,
     /// Report names of the points, after complementary reports are merged.
     pub points: Vec<String>,
+    pub point_rows: Vec<String>,
 }
 
 struct Unmatched {
@@ -907,6 +908,10 @@ pub fn build_tables(
             suggestion: info.suggestion,
         });
     }
+    let mut point_rows = vec![String::new(); punto.rows.len()];
+    for (reference, &row) in &punto_refs {
+        point_rows[row] = reference.clone();
+    }
     let points = punto_refs.into_keys().collect();
     (
         Tables {
@@ -914,6 +919,7 @@ pub fn build_tables(
             muestreo,
             param,
             points,
+            point_rows,
         },
         issues,
     )
@@ -1029,9 +1035,7 @@ mod tests {
             .any(|i| i.severity == Severity::Pending && i.message.contains("no detectado (ND)")));
         let pending = validate(&tables, &schemas);
         assert!(
-            pending.iter().any(|i| i.severity == Severity::Pending
-                && i.field == "LIM_DETECC"
-                && i.message.contains("2 fila(s)")),
+            !pending.iter().any(|i| i.field == "LIM_DETECC"),
             "{pending:?}"
         );
         assert!(
@@ -1391,6 +1395,37 @@ mod tests {
         assert_eq!(tables.muestreo.rows.len(), 1);
         assert_eq!(tables.punto.rows.len(), 1);
         assert_eq!(tables.points, vec!["Pozo 3".to_string()]);
+        assert!(issues
+            .iter()
+            .any(|i| i.severity == Severity::Info && i.message.contains("informe complementario")));
+        assert!(!issues.iter().any(|i| i.severity == Severity::Error));
+    }
+
+    #[test]
+    fn point_rows_follow_the_point_rows_and_include_merged_reports_once() {
+        let schemas = Schemas::embedded();
+        let mut first = report("10");
+        first.client_ref = "Pozo 1".into();
+        first.sample_id = "100".into();
+        let mut second = report("20");
+        second.file = "b.pdf".into();
+        second.client_ref = "Pozo 2".into();
+        second.sample_id = "200".into();
+        second.header.sample_date = "2026-03-10".into();
+        let mut extra = report("30");
+        extra.file = "c.pdf".into();
+        extra.client_ref = "Sitio de Prueba Pozo 1".into();
+        extra.sample_id = "100".into();
+        extra.header.sample_date = String::new();
+        extra.results = vec![row("MOLIBDENO TOTAL", "mg Mo/L", "0,02")];
+        let (tables, issues) =
+            build_tables(&[first, second, extra], &ProjectInfo::default(), &schemas);
+        assert_eq!(tables.punto.rows.len(), 2);
+        assert_eq!(tables.point_rows.len(), tables.punto.rows.len());
+        assert_eq!(tables.point_rows, ["Pozo 1", "Pozo 2"]);
+        for (row, point) in tables.punto.rows.iter().zip(&tables.point_rows) {
+            assert_eq!(tables.punto.get(row, "NOMBRE"), point);
+        }
         assert!(issues
             .iter()
             .any(|i| i.severity == Severity::Info && i.message.contains("informe complementario")));

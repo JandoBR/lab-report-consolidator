@@ -74,9 +74,19 @@ export type Issue = {
 export type BuildResult = {
   tables: TableView[];
   issues: Issue[];
+  point_rows?: string[];
   points: string[];
   errors: number;
 };
+
+export type PointField =
+  | "id_punto_m"
+  | "vereda"
+  | "acto"
+  | "id_relacio"
+  | "cota"
+  | "coor_este"
+  | "coor_norte";
 
 export const emptyPoint: PointInfo = {
   id_punto_m: "",

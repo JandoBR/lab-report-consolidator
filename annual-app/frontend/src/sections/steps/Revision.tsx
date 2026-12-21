@@ -3,11 +3,18 @@ import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp } from
 import { Button, Card } from "../../../../../frontend/src/components/ui";
 import { DataTable } from "../../../../../frontend/src/components/DataTable";
 import { cn } from "../../../../../frontend/src/lib/utils";
+import type { ProjectCommon } from "../../api";
 import { TableSelector } from "../../TableSelector";
-import type { BuildResult, TableView } from "../anla-subterranea-api";
+import {
+  emptyPoint,
+  type AnlaSectionData,
+  type BuildResult,
+  type PointField,
+  type TableView,
+} from "../anla-subterranea-api";
 import { groupIssues, groupText, isAliasGroup, type IssueGroup } from "../groupIssues";
 
-const SHOWN_ROWS = 200;
+const POINT_TABLE = "PuntoMuestreoAguaSubter";
 
 const HOME_FIELDS = new Set([
   "EXPEDIENTE",
@@ -22,9 +29,7 @@ const HOME_FIELDS = new Set([
   "CAR",
 ]);
 
-const POINTS_FIELDS = new Set([
-  "ID_PUNTO_M",
-  "ID_RELACIO",
+const SECTION_FIELDS = new Set([
   "LABORAT",
   "COD_LAB",
   "T_MUEST",
@@ -32,47 +37,134 @@ const POINTS_FIELDS = new Set([
   "FC_MON_SUB",
 ]);
 
-function targetOf(group: IssueGroup): "datos" | "alias" | null {
-  if (HOME_FIELDS.has(group.field) || POINTS_FIELDS.has(group.field)) return "datos";
+const TABLE_POINT_FIELDS = new Set([
+  "ID_PUNTO_M",
+  "ID_RELACIO",
+  "COTA",
+  "COOR_ESTE",
+  "COOR_NORTE",
+]);
+
+const ACTIONABLE_TABLE_POINT_FIELDS = new Set(["ID_PUNTO_M", "ID_RELACIO"]);
+
+const POINT_TABLE_COLUMNS: Record<string, PointField> = {
+  ID_PUNTO_M: "id_punto_m",
+  ID_RELACIO: "id_relacio",
+  VEREDA: "vereda",
+  NUM_ACT_AD: "acto",
+  COTA: "cota",
+  COOR_ESTE: "coor_este",
+  COOR_NORTE: "coor_norte",
+};
+
+function actionOf(group: IssueGroup): "datos" | "alias" | "table" | null {
+  if (HOME_FIELDS.has(group.field) || SECTION_FIELDS.has(group.field)) return "datos";
   if (group.field === "PARAMETRO") return "alias";
+  if (TABLE_POINT_FIELDS.has(group.field)) return "table";
   return null;
+}
+
+function isReportIssue(group: IssueGroup): boolean {
+  const action = actionOf(group);
+  if (action === "table") return ACTIONABLE_TABLE_POINT_FIELDS.has(group.field);
+  return action !== null;
 }
 
 /// The shared DataTable plus the required marker and the missing-value
 /// highlight, so the preview and the main table cannot drift apart.
-function TablePreview({ table }: { table: TableView }) {
-  const rows = table.rows.slice(0, SHOWN_ROWS);
+function TablePreview({
+  table,
+  result,
+  data,
+  common,
+  onEditPoint,
+}: {
+  table: TableView;
+  result: BuildResult;
+  data: AnlaSectionData;
+  common: ProjectCommon;
+  onEditPoint: (ref: string, key: PointField, value: string) => void;
+}) {
+  const rows = table.rows;
   const columns = table.columns.map((name, index) => ({
     key: `c${index}`,
     name,
   }));
   const required = (index: number) => Boolean(table.required[index]);
+  const isPointTable = table.name === POINT_TABLE;
+  const pointRows = isPointTable ? result.point_rows : undefined;
+  const fieldForColumn = (columnIndex: number) =>
+    isPointTable ? POINT_TABLE_COLUMNS[table.columns[columnIndex]] : undefined;
+  const isEditableCell = (rowIndex: number, columnIndex: number) =>
+    fieldForColumn(columnIndex) !== undefined && pointRows?.[rowIndex] !== undefined;
+
+  const editorFor = (rowIndex: number, columnIndex: number, _value: string) => {
+    const field = fieldForColumn(columnIndex);
+    const ref = pointRows?.[rowIndex];
+    if (!field || !ref) return undefined;
+    const point = { ...emptyPoint, ...(data.points[ref] ?? {}) };
+    if (field === "acto") {
+      const actoChosen = point.acto ?? "";
+      const otherActs = common.otros_actos ?? [];
+      const actoUnknown =
+        actoChosen !== "" && !otherActs.some((act) => act.num_act_ad === actoChosen);
+      const mainRes = common.num_act_ad.trim();
+      return {
+        value: actoChosen,
+        ariaLabel: table.columns[columnIndex],
+        options: [
+          { value: "", label: `Del proyecto (Res. ${mainRes})` },
+          ...(actoUnknown
+            ? [{ value: actoChosen, label: `Res. ${actoChosen} (no está en la lista)` }]
+            : []),
+          ...otherActs.map((act) => ({
+            value: act.num_act_ad,
+            label: `Res. ${act.num_act_ad}${
+              act.fec_act_ad.trim() ? ` · ${act.fec_act_ad.trim()}` : ""
+            }`,
+          })),
+        ],
+        onCommit: (next: string) => onEditPoint(ref, "acto", next),
+      };
+    }
+    return {
+      value: point[field],
+      placeholder: field === "vereda" ? common.vereda : undefined,
+      ariaLabel: table.columns[columnIndex],
+      onCommit: (next: string) => onEditPoint(ref, field, next),
+    };
+  };
 
   return (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
       <div className="relative min-h-0 min-w-0 flex-1">
         <div className="absolute inset-0">
-        <DataTable
-          columns={columns}
-          rows={rows}
-          headerTitle={(index) => table.descriptions?.[index] || undefined}
-          headerSuffix={(index) =>
-            required(index) ? (
-              <span className="text-red-600" aria-label="Obligatorio">
-                {" "}
-                *
-              </span>
-            ) : null
-          }
-          cellClassName={(_row, index, value) =>
-            value === "" && required(index)
-              ? "bg-amber-100 font-semibold text-amber-900"
-              : undefined
-          }
-          cellTitle={(_row, index, value) =>
-            value === "" && required(index) ? "Obligatorio y vacío" : undefined
-          }
-        />
+          <DataTable
+            columns={columns}
+            rows={rows}
+            headerTitle={(index) => table.descriptions?.[index] || undefined}
+            headerSuffix={(index) =>
+              required(index) ? (
+                <span className="text-red-600" aria-label="Obligatorio">
+                  {" "}
+                  *
+                </span>
+              ) : null
+            }
+            cellClassName={(rowIndex, index, value) => {
+              if (value === "" && required(index)) {
+                return "bg-amber-100 font-semibold text-amber-900";
+              }
+              if (isPointTable && !isEditableCell(rowIndex, index)) {
+                return "bg-gray-50 text-gray-500";
+              }
+              return undefined;
+            }}
+            cellTitle={(_row, index, value) =>
+              value === "" && required(index) ? "Obligatorio y vacío" : undefined
+            }
+            cellEditor={isPointTable ? editorFor : undefined}
+          />
         </div>
       </div>
     </div>
@@ -81,18 +173,30 @@ function TablePreview({ table }: { table: TableView }) {
 
 export default function Revision({
   result,
+  data,
+  common,
+  onEditPoint,
+  initialTable,
   onBack,
   onContinue,
   onStep,
   onAcceptAlias,
 }: {
   result: BuildResult;
+  data: AnlaSectionData;
+  common: ProjectCommon;
+  onEditPoint: (ref: string, key: PointField, value: string) => void;
+  initialTable?: string;
   onBack: () => void;
   onContinue: () => void;
   onStep: (step: number) => void;
   onAcceptAlias: (name: string, rule: string) => void;
 }) {
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState(() => {
+    if (!initialTable) return 0;
+    const index = result.tables.findIndex((entry) => entry.name === initialTable);
+    return index >= 0 ? index : 0;
+  });
   const [open, setOpen] = useState<boolean | null>(null);
 
   const groups = useMemo(
@@ -108,18 +212,18 @@ export default function Revision({
     [groups],
   );
   const fixablePending = useMemo(
-    () => pendingGroups.filter((group) => targetOf(group) !== null),
+    () => pendingGroups.filter((group) => isReportIssue(group)),
     [pendingGroups],
   );
   const otherPending = useMemo(
-    () => pendingGroups.filter((group) => targetOf(group) === null),
+    () => pendingGroups.filter((group) => !isReportIssue(group)),
     [pendingGroups],
   );
   const actionable = errorGroups.concat(fixablePending);
 
   const errors = errorGroups.length;
   const fixable = fixablePending.filter(
-    (group) => !(targetOf(group) === "alias" && !group.suggestion),
+    (group) => !(actionOf(group) === "alias" && !group.suggestion),
   ).length;
   const others = otherPending.length;
 
@@ -208,6 +312,12 @@ export default function Revision({
   const itemKey = (group: IssueGroup) =>
     `${group.severity}\u0000${group.table}\u0000${group.field}\u0000${group.name ?? ""}\u0000${group.message}\u0000${group.count}`;
 
+  const openPointsTable = () => {
+    const index = result.tables.findIndex((entry) => entry.name === POINT_TABLE);
+    if (index >= 0) setTab(index);
+    onStep(3);
+  };
+
   const itemText = (group: IssueGroup) => (
     <>
       {group.field && !isAliasGroup(group) ? (
@@ -245,7 +355,7 @@ export default function Revision({
             {actionable.length > 0 ? (
               <ul className="divide-y divide-gray-100">
                 {actionable.map((group) => {
-                  const target = targetOf(group);
+                  const target = actionOf(group);
                   return (
                     <li key={itemKey(group)} className="flex items-center gap-3 px-4 py-1.5">
                       <p className="min-w-0 flex-1 break-words text-sm">{itemText(group)}</p>
@@ -255,6 +365,14 @@ export default function Revision({
                           onClick={() => onAcceptAlias(group.name!, group.suggestion!)}
                         >
                           Sí, es correcto
+                        </Button>
+                      ) : target === "table" ? (
+                        <Button
+                          variant="secondary"
+                          className="shrink-0 px-3 py-1 text-sm"
+                          onClick={openPointsTable}
+                        >
+                          Ver en la tabla
                         </Button>
                       ) : target === "datos" ? (
                         <Button
@@ -277,8 +395,17 @@ export default function Revision({
                 </p>
                 <ul className="mt-1 space-y-0.5 text-sm text-gray-600">
                   {otherPending.map((group) => (
-                    <li key={itemKey(group)} className="break-words">
-                      {itemText(group)}
+                    <li key={itemKey(group)} className="flex items-center gap-3 py-0.5">
+                      <p className="min-w-0 flex-1 break-words">{itemText(group)}</p>
+                      {actionOf(group) === "table" ? (
+                        <Button
+                          variant="secondary"
+                          className="shrink-0 px-3 py-1 text-sm"
+                          onClick={openPointsTable}
+                        >
+                          Ver en la tabla
+                        </Button>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
@@ -290,15 +417,22 @@ export default function Revision({
 
       <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2">
         <TableSelector tables={options} selected={index} onSelect={setTab} />
-        {table.rows.length > SHOWN_ROWS ? (
-          <span className="ml-auto shrink-0 text-xs text-gray-500">
-            Se ven {SHOWN_ROWS} de {table.rows.length} filas
-          </span>
-        ) : null}
       </div>
 
-      <div className="relative flex min-h-0 min-w-0 flex-1 gap-3">
-        <TablePreview table={table} />
+      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-2">
+        {table.name === POINT_TABLE ? (
+          <p className="shrink-0 text-sm text-gray-600">
+            Puedes escribir en las celdas blancas: ID del punto, vereda, acto, capa, cota y
+            coordenadas. Lo demás sale de los informes o de los datos de la licencia.
+          </p>
+        ) : null}
+        <TablePreview
+          table={table}
+          result={result}
+          data={data}
+          common={common}
+          onEditPoint={onEditPoint}
+        />
       </div>
 
       <div className="flex shrink-0 justify-end gap-2">

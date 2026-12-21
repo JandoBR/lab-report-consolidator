@@ -17,6 +17,14 @@ import { CellText, wrapsCell } from "./CellText";
 
 export type TableColumn = { key: string; name: string };
 
+export type CellEdit = {
+  value?: string;
+  placeholder?: string;
+  options?: { value: string; label: string }[];
+  ariaLabel?: string;
+  onCommit: (value: string) => void;
+};
+
 /// Tables of this many rows or more draw only the rows that are on screen.
 /// Below that, drawing all of them is cheap and there is nothing to gain.
 const VIRTUALIZE_FROM = 150;
@@ -35,6 +43,7 @@ export const DataTable = memo(function DataTable({
   headerTitle,
   cellClassName,
   cellTitle,
+  cellEditor,
 }: {
   columns: TableColumn[];
   rows: SettingsValue[][];
@@ -58,6 +67,11 @@ export const DataTable = memo(function DataTable({
     columnIndex: number,
     value: string,
   ) => string | undefined;
+  cellEditor?: (
+    rowIndex: number,
+    columnIndex: number,
+    value: string,
+  ) => CellEdit | undefined;
 }) {
   // Ref, not state: changing state during the drag rebuilds the columns and
   // cancels the drag.
@@ -140,6 +154,13 @@ export const DataTable = memo(function DataTable({
   // they would move while scrolling.
   const [widths, setWidths] = useState<number[] | null>(null);
   const [editingHeader, setEditingHeader] = useState(false);
+  const [editing, setEditing] = useState<{
+    row: number;
+    column: number;
+    initial: string;
+    text: string;
+  } | null>(null);
+  const skipCommit = useRef(false);
 
   // New data (or another set of columns): measure again. The signature keeps
   // this from firing when the parent only passes new function identities.
@@ -303,18 +324,113 @@ export const DataTable = memo(function DataTable({
                 {row.getVisibleCells().map((cell) => {
                   const columnIndex = Number(cell.column.id.replace("c", ""));
                   const value = String(cell.getValue() ?? "");
+                  const edit = cellEditor?.(row.index, columnIndex, value);
+                  const isEditing =
+                    edit !== undefined &&
+                    editing?.row === row.index &&
+                    editing?.column === columnIndex;
                   return (
                     <td
                       key={cell.id}
-                      title={cellTitle?.(row.index, columnIndex, value)}
+                      title={
+                        cellTitle?.(row.index, columnIndex, value) ??
+                        (edit ? "Clic para escribir" : undefined)
+                      }
+                      onClick={
+                        edit && !isEditing
+                          ? () => {
+                              skipCommit.current = false;
+                              const initial = edit.value ?? value;
+                              setEditing({
+                                row: row.index,
+                                column: columnIndex,
+                                initial,
+                                text: initial,
+                              });
+                            }
+                          : undefined
+                      }
                       className={cn(
                         "whitespace-nowrap border-b border-gray-100 px-3 py-1.5 text-gray-800",
                         wraps && "align-top",
                         isHidden && "line-through decoration-blue-500 decoration-2",
+                        edit &&
+                          !isHidden &&
+                          "cursor-text bg-white hover:ring-1 hover:ring-inset hover:ring-blue-300",
                         cellClassName?.(row.index, columnIndex, value),
                       )}
                     >
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      {isEditing && edit && editing ? (
+                        edit.options ? (
+                          <select
+                            autoFocus
+                            aria-label={edit.ariaLabel}
+                            value={editing.text}
+                            onChange={(event) => {
+                              const next = event.target.value;
+                              setEditing(null);
+                              if (next !== editing.initial) {
+                                edit.onCommit(next);
+                              }
+                            }}
+                            onBlur={() => {
+                              if (skipCommit.current) {
+                                skipCommit.current = false;
+                                return;
+                              }
+                              setEditing(null);
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === "Escape") {
+                                skipCommit.current = true;
+                                setEditing(null);
+                              }
+                            }}
+                            className="w-48 rounded border border-blue-500 bg-white px-1 py-0.5 text-sm"
+                          >
+                            {edit.options.map((option) => (
+                              <option key={option.value} value={option.value}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </select>
+                        ) : (
+                          <input
+                            autoFocus
+                            aria-label={edit.ariaLabel}
+                            value={editing.text}
+                            placeholder={edit.placeholder}
+                            onChange={(event) =>
+                              setEditing((current) =>
+                                current ? { ...current, text: event.target.value } : current,
+                              )
+                            }
+                            onBlur={() => {
+                              if (skipCommit.current) {
+                                skipCommit.current = false;
+                                return;
+                              }
+                              const next = editing.text.trim();
+                              setEditing(null);
+                              if (next !== editing.initial) {
+                                edit.onCommit(next);
+                              }
+                            }}
+                            onKeyDown={(event) => {
+                              if (event.key === "Enter") {
+                                (event.target as HTMLInputElement).blur();
+                              }
+                              if (event.key === "Escape") {
+                                skipCommit.current = true;
+                                setEditing(null);
+                              }
+                            }}
+                            className="w-40 rounded border border-blue-500 bg-white px-1 py-0.5 text-sm"
+                          />
+                        )
+                      ) : (
+                        flexRender(cell.column.columnDef.cell, cell.getContext())
+                      )}
                     </td>
                   );
                 })}
