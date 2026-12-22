@@ -3,7 +3,10 @@ use serde::{Deserialize, Serialize};
 
 /// What the report carries outside its result table.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
 pub struct ReportHeader {
+    /// Number of the report; one per line when several cover the sample.
+    pub report_number: String,
     /// `YYYY-MM-DD` of the sampling.
     pub sample_date: String,
     /// `HH:MM`.
@@ -36,7 +39,13 @@ pub fn parse_header(text: &str) -> ReportHeader {
         .and_then(|c| c.get(1))
         .map(|m| crate::text::clean(m.as_str()))
         .unwrap_or_default();
+    let own = capture(text, r"INFORME DE ENSAYOS\s+(\d+)");
     ReportHeader {
+        report_number: if own.is_empty() {
+            capture(text, r"(?m)^\s*(R \d{4,})\s*$")
+        } else {
+            own
+        },
         sample_date: capture(text, &format!(r"FECHA DE MUESTREO\s+{date}")),
         sample_time: capture(text, r"Hora Muestreo\s+(\d{1,2}:\d{2})"),
         analysis_start: capture(text, &format!(r"FECHA REALIZACION ENSAYO\s+{date}")),
@@ -67,6 +76,13 @@ Geoposición: N 10° 55' 41.4¨ WO 74° 55' 16.6¨\nObservaciones\nAgua clara,\n
         assert_eq!(header.city, "Ciudad Uno");
         assert_eq!(header.geoposition, "N 10° 55' 41.4¨ WO 74° 55' 16.6¨");
         assert_eq!(header.observations, "Agua clara, sin olor.");
+    }
+
+    #[test]
+    fn reads_the_number_of_both_report_layouts() {
+        let number = |text| parse_header(text).report_number;
+        assert_eq!(number("x\nINFORME DE ENSAYOS 12345 - 2026\n"), "12345");
+        assert_eq!(number("RESULTADOS\n  R 000000\nEmpresa"), "R 000000");
     }
 
     #[test]

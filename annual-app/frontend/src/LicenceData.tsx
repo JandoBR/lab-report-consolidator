@@ -16,7 +16,6 @@ const REQUIRED: CommonTextKey[] = [
   "proyecto",
   "depto",
   "municipio",
-  "vereda",
   "car",
 ];
 
@@ -270,7 +269,13 @@ export default function LicenceData({
             disabled={common.depto === ""}
           />
         </Field>
-        {text("vereda", "Vereda")}
+        <Field label="Vereda (puede quedar en blanco)">
+          <input
+            className={input}
+            value={common.vereda}
+            onChange={(e) => set("vereda")(e.target.value)}
+          />
+        </Field>
         {select("car", "Autoridad ambiental (CAR)", options?.car ?? [])}
       </div>
       ) : null}

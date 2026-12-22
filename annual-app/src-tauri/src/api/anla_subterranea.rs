@@ -207,7 +207,7 @@ fn pdfs_in(path: &Path, depth: usize, out: &mut Vec<PathBuf>) {
 }
 
 /// Must be bumped whenever `read_report` output or the cache format changes, invalidating old caches.
-const CACHE_VERSION: u32 = 1;
+const CACHE_VERSION: u32 = 2;
 const CACHE_FILE: &str = "cache.json";
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

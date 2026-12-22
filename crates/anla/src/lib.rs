@@ -6,6 +6,8 @@
 mod build;
 mod date;
 mod header;
+mod history;
+mod history_write;
 mod leame;
 mod mapping;
 mod schema;
@@ -17,6 +19,8 @@ pub use build::{
     build_tables, read_report, Act, PointInfo, ProjectInfo, Report, ResultRow, Tables,
 };
 pub use header::{parse_header, ReportHeader};
+pub use history::{build_history, HistoryRow, HistorySample, WellHistory};
+pub use history_write::write_history;
 pub use mapping::{Mapped, Mapping};
 pub use schema::{DomainValue, Domains, Field, Schemas, TableSchema};
 pub use validate::{validate, Issue, Severity};

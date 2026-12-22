@@ -28,11 +28,11 @@ pub use flatten::tables_by_document;
 pub use models::{header_signature, meta_get, signature_key, GroupEntry, Table, TableGroup};
 pub use pma::extract_pma_docx;
 pub use profiles::{
-    build_profile, correct_table, default_limits, limit_summary, list_norms, list_profiles,
-    norm_name, profile_name, supplement_values, wqi_summary, DuplicateMode, FieldSource,
-    HeaderLevel, LimitEntry, LimitParams, LimitStatus, ManualEntry, ManualParams, NormInfo,
-    OutputConfig, PivotParams, ProfileBlock, ProfileInfo, ProfileStatus, TableConfig, TableConfigs,
-    WqiParams, WqiSummary, DEFAULT_NORM,
+    build_profile, correct_table, default_limits, indices, limit_key, limit_summary, list_norms,
+    list_profiles, norm_name, parse_measurement, profile_name, supplement_values, wqi_summary,
+    DuplicateMode, FieldSource, HeaderLevel, LimitEntry, LimitParams, LimitStatus, ManualEntry,
+    ManualParams, NormInfo, OutputConfig, PivotParams, ProfileBlock, ProfileInfo, ProfileStatus,
+    TableConfig, TableConfigs, WqiParams, WqiSummary, DEFAULT_NORM,
 };
 pub use settings::{
     default_expected_programs, default_group_rules, default_program_labels, ExtractionSettings,

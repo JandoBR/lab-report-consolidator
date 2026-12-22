@@ -104,6 +104,8 @@ pub struct Tables {
     pub point_rows: Vec<String>,
 }
 
+const CARBONATE_CODE: u32 = 1012;
+
 struct Unmatched {
     name: String,
     unit: String,
@@ -232,7 +234,7 @@ fn unique_point_id(base: &str, taken: &BTreeMap<String, String>) -> String {
     }
 }
 
-fn number(text: &str) -> Option<f64> {
+pub(crate) fn number(text: &str) -> Option<f64> {
     static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     let re = RE.get_or_init(|| Regex::new(r"^-?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?$").unwrap());
     re.is_match(text)
@@ -246,7 +248,7 @@ fn significant(value: f64) -> String {
 }
 
 /// Splits `<0,30` into the condition and the number.
-fn split_condition(value: &str) -> (&str, &str) {
+pub(crate) fn split_condition(value: &str) -> (&str, &str) {
     let value = value.trim();
     match value.chars().next() {
         Some('<') | Some('>') => (&value[..1], value[1..].trim()),
@@ -255,10 +257,10 @@ fn split_condition(value: &str) -> (&str, &str) {
 }
 
 /// Comparable form of a reported value: same condition and same number.
-fn reading_key(value: &str) -> String {
+pub(crate) fn reading_key(value: &str) -> String {
     let (condition, raw) = split_condition(value);
     match number(raw) {
-        Some(x) => format!("{condition}{}", significant(x)),
+        Some(x) => format!("{condition}{x}"),
         None => format!("{condition}{}", fold(raw)),
     }
 }
@@ -287,18 +289,7 @@ fn same_point(first: &str, second: &str) -> bool {
     long.ends_with(short.as_slice())
 }
 
-pub fn build_tables(
-    reports: &[Report],
-    info: &ProjectInfo,
-    schemas: &Schemas,
-) -> (Tables, Vec<Issue>) {
-    let mapping = Mapping::groundwater();
-    let mut issues = crate::validate::validate_other_acts(&info.otros_actos);
-    let mut punto = AnlaTable::new(&schemas.punto);
-    let mut muestreo = AnlaTable::new(&schemas.muestreo);
-    let mut param = AnlaTable::new(&schemas.param);
-    let mut unmatched: BTreeMap<(String, String), Unmatched> = BTreeMap::new();
-
+pub(crate) fn merge_samples(reports: &[Report], issues: &mut Vec<Issue>) -> Vec<Report> {
     // A sample can come in several reports (the lab's main report plus the one
     // of a subcontracted test). The one with the sampling date is the sample;
     // the others only add the results it does not have.
@@ -366,6 +357,14 @@ pub fn build_tables(
                 report.clone()
             };
         let other_file = other.file.clone();
+        let number = &mut primary.header.report_number;
+        let other_number = &other.header.report_number;
+        if !other_number.is_empty() && !number.lines().any(|n| n == other_number) {
+            if !number.is_empty() {
+                number.push('\n');
+            }
+            number.push_str(other_number);
+        }
         primary.skipped_tables += other.skipped_tables;
         primary.identityless_tables += other.identityless_tables;
         for sample in &other.other_samples {
@@ -456,6 +455,22 @@ pub fn build_tables(
         }
         samples[index] = primary;
     }
+    samples
+}
+
+pub fn build_tables(
+    reports: &[Report],
+    info: &ProjectInfo,
+    schemas: &Schemas,
+) -> (Tables, Vec<Issue>) {
+    let mapping = Mapping::groundwater();
+    let mut issues = crate::validate::validate_other_acts(&info.otros_actos);
+    let mut punto = AnlaTable::new(&schemas.punto);
+    let mut muestreo = AnlaTable::new(&schemas.muestreo);
+    let mut param = AnlaTable::new(&schemas.param);
+    let mut unmatched: BTreeMap<(String, String), Unmatched> = BTreeMap::new();
+
+    let samples = merge_samples(reports, &mut issues);
 
     // Two different report names can fold into the same 20-character
     // ID_PUNTO_M: the second one gets a suffix instead of the first one's row.
@@ -699,7 +714,12 @@ pub fn build_tables(
             set(&punto, &mut row, "ID_PUNTO_M", &id);
             set(&punto, &mut row, "TIPO_PUNTO", &info.tipo_punto);
             set(&punto, &mut row, "FC_MON_SUB", &info.fc_mon_sub);
-            set(&punto, &mut row, "ID_RELACIO", &point_info.id_relacio);
+            let related = if point_info.id_relacio.trim().is_empty() {
+                &id
+            } else {
+                &point_info.id_relacio
+            };
+            set(&punto, &mut row, "ID_RELACIO", related);
             set(&punto, &mut row, "COTA", &point_info.cota);
             set(&punto, &mut row, "COOR_ESTE", &point_info.coor_este);
             set(&punto, &mut row, "COOR_NORTE", &point_info.coor_norte);
@@ -739,7 +759,7 @@ pub fn build_tables(
                 ));
                 continue;
             }
-            seen.insert(key, result.name.clone());
+            seen.insert(key.clone(), result.name.clone());
             let mapped = mapping.map_with_aliases(&result.name, &result.unit, &info.param_aliases);
             if mapped.unmapped {
                 let name = result.name.trim().to_string();
@@ -761,7 +781,7 @@ pub fn build_tables(
             let mut detection_limit = String::new();
             match number(raw) {
                 Some(x) => {
-                    let converted = match mapped.factor {
+                    value = match mapped.factor {
                         Some(f) => {
                             issues.push(at(
                                 format!(
@@ -770,11 +790,10 @@ pub fn build_tables(
                                 ),
                                 Severity::Info,
                             ));
-                            x * f
+                            significant(x * f)
                         }
-                        None => x,
+                        None => x.to_string(),
                     };
-                    value = significant(converted);
                     if !condition.is_empty() {
                         detection_limit = value.clone();
                     }
@@ -782,6 +801,17 @@ pub fn build_tables(
                 None => {
                     let not_detected =
                         matches!(fold(raw).as_str(), "ND" | "N.D." | "N.D" | "NO DETECTADO");
+                    if not_detected && mapped.code == CARBONATE_CODE {
+                        issues.push(at(
+                            format!(
+                                "«{}»: no detectado (ND); la fila no se incluye",
+                                result.name
+                            ),
+                            Severity::Info,
+                        ));
+                        seen.remove(&key);
+                        continue;
+                    }
                     issues.push(at(
                         if not_detected {
                             format!("«{}»: no detectado (ND) y el informe no trae el límite; queda vacío", result.name)
@@ -1044,6 +1074,104 @@ mod tests {
                 && i.message.contains("1 fila(s)")),
             "{pending:?}"
         );
+    }
+
+    #[test]
+    fn carbonates_not_detected_leave_no_row_but_a_number_is_kept() {
+        let schemas = Schemas::embedded();
+        let mut r = report("0,61");
+        r.results.push(row("CARBONATOS", "mg CaCO3/L", "ND"));
+        let (tables, issues) = build_tables(&[r], &ProjectInfo::default(), &schemas);
+        assert!(!tables
+            .param
+            .rows
+            .iter()
+            .any(|r| tables.param.get(r, "PARAMETRO") == "1012"));
+        assert!(issues
+            .iter()
+            .any(|i| i.severity == Severity::Info && i.message.contains("la fila no se incluye")));
+        let mut r = report("0,61");
+        r.results.push(row("CARBONATOS", "mg CaCO3/L", "10"));
+        let (tables, _) = build_tables(&[r], &ProjectInfo::default(), &schemas);
+        assert!(tables
+            .param
+            .rows
+            .iter()
+            .any(|r| tables.param.get(r, "PARAMETRO") == "1012"));
+    }
+
+    #[test]
+    fn the_related_id_defaults_to_the_point_id() {
+        let schemas = Schemas::embedded();
+        let mut info = ProjectInfo::default();
+        let point = PointInfo {
+            id_punto_m: "P1".into(),
+            ..Default::default()
+        };
+        info.points.insert(report("0,61").client_ref, point.clone());
+        let related = |info: &ProjectInfo| {
+            let (tables, _) = build_tables(&[report("0,61")], info, &schemas);
+            tables
+                .punto
+                .get(&tables.punto.rows[0], "ID_RELACIO")
+                .to_string()
+        };
+        assert_eq!(related(&info), "P1");
+        info.points.insert(
+            report("0,61").client_ref,
+            PointInfo {
+                id_relacio: "H7".into(),
+                ..point
+            },
+        );
+        assert_eq!(related(&info), "H7");
+    }
+
+    #[test]
+    fn a_carbonate_number_is_kept_next_to_a_not_detected_one() {
+        for values in [["ND", "10"], ["10", "ND"]] {
+            let mut r = report("0,61");
+            for value in values {
+                r.results.push(row("CARBONATOS", "mg CaCO3/L", value));
+            }
+            let (tables, _) = build_tables(&[r], &ProjectInfo::default(), &Schemas::embedded());
+            let rows = tables
+                .param
+                .rows
+                .iter()
+                .filter(|r| tables.param.get(r, "PARAMETRO") == "1012")
+                .count();
+            assert_eq!(rows, 1, "{values:?}");
+        }
+    }
+
+    #[test]
+    fn a_value_without_conversion_keeps_every_digit() {
+        let mut r = report("0,61");
+        r.results.push(row("SODIO TOTAL", "mg Na/L", "3731,758"));
+        let (tables, _) = build_tables(&[r], &ProjectInfo::default(), &Schemas::embedded());
+        assert!(tables
+            .param
+            .rows
+            .iter()
+            .any(|r| tables.param.get(r, "VALOR_MED") == "3731.758"));
+    }
+
+    #[test]
+    fn vereda_and_levels_may_stay_empty() {
+        let schemas = Schemas::embedded();
+        let (tables, _) = build_tables(&[report("0,61")], &ProjectInfo::default(), &schemas);
+        let pending = validate(&tables, &schemas);
+        for field in [
+            "VEREDA",
+            "NIV_ESTAT",
+            "NIV_DINAM",
+            "MET_ME_NIV",
+            "ERRO_ANALI",
+        ] {
+            assert!(!pending.iter().any(|i| i.field == field), "{field}");
+        }
+        assert!(pending.iter().any(|i| i.field == "MUNICIPIO"));
     }
 
     #[test]

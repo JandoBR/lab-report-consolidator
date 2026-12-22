@@ -21,7 +21,7 @@ use crate::settings::ExtractionSettings;
 
 mod biogas;
 mod estabilidad;
-mod indices;
+pub mod indices;
 mod limits;
 mod lixiviado;
 mod material_particulado;
@@ -31,7 +31,8 @@ mod wqi;
 
 pub(crate) use limits::BELOW_DETECTION_NOTE;
 pub use limits::{
-    default_limits, limit_summary, list_norms, norm_name, LimitStatus, NormInfo, DEFAULT_NORM,
+    default_limits, limit_key, limit_summary, list_norms, norm_name, parse_measurement,
+    LimitStatus, NormInfo, DEFAULT_NORM,
 };
 pub use pivot::{correct_table, supplement_values};
 pub use wqi::{wqi_summary, WqiSummary};

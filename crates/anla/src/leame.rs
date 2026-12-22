@@ -166,7 +166,14 @@ derivados por el consolidador. El número de filas afectadas va entre paréntesi
             *nd.entry(captures[1].to_string()).or_insert(0) += 1;
         }
     }
-    let lines: Vec<String> = nd
+    let omitted = Regex::new(r"«([^»]+)»: no detectado \(ND\); la fila no se incluye").unwrap();
+    let mut skipped: BTreeMap<String, usize> = BTreeMap::new();
+    for issue in issues {
+        if let Some(captures) = omitted.captures(&issue.message) {
+            *skipped.entry(captures[1].to_string()).or_insert(0) += 1;
+        }
+    }
+    let mut lines: Vec<String> = nd
         .into_iter()
         .map(|(name, rows)| {
             format!(
@@ -174,7 +181,12 @@ derivados por el consolidador. El número de filas afectadas va entre paréntesi
             )
         })
         .collect();
-    section(&mut out, "4. Resultados ND dejados vacíos", &lines);
+    lines.extend(skipped.into_iter().map(|(name, rows)| {
+        format!(
+            "«{name}»: {rows} resultado(s) ND sin límite en el informe; esas filas no se incluyen"
+        )
+    }));
+    section(&mut out, "4. Resultados ND (no detectado)", &lines);
 
     let mut merges: BTreeMap<String, usize> = BTreeMap::new();
     for issue in issues {
@@ -267,7 +279,13 @@ mod tests {
         let reports = vec![
             report("100", vec![row("NITRATO", "mg N-NO3/L", "0,61")]),
             report("200", vec![row("NITRATO", "mg N-NO3/L", "1,23")]),
-            report("300", vec![row("CARBONATOS", "mg CaCO3/L", "ND")]),
+            report(
+                "300",
+                vec![
+                    row("CARBONATOS", "mg CaCO3/L", "ND"),
+                    row("SULFATOS", "mg/L", "ND"),
+                ],
+            ),
             report("400", vec![row("AMONIACO", "mg NH3/L", "11,0")]),
         ];
         let (tables, issues) = build_tables(&reports, &ProjectInfo::default(), &schemas);
@@ -277,9 +295,7 @@ mod tests {
         assert!(text.contains(
             "MuestreoFisicoquimSubterTB · LABORAT: 4 fila(s); no está en los informes ni en los datos del proyecto"
         ));
-        assert!(text.contains(
-            "MuestreoFisicoquimSubterTB · NIV_ESTAT: 4 fila(s); los informes del laboratorio no traen este dato"
-        ));
+        assert!(!text.contains("ERRO_ANALI"));
         assert!(text.contains(
             "PuntoMuestreoAguaSubter · COOR_ESTE: 1 fila(s); no está en los informes ni en los datos del proyecto"
         ));
@@ -289,7 +305,10 @@ mod tests {
                 "«Amoníaco, mg NH3/L»: 1 fila(s) en 1 muestra(s); el diccionario no tiene un código propio"
             )
         );
-        assert!(text.contains("«CARBONATOS»: 1 fila(s); el informe no trae el límite"));
+        assert!(text.contains("«SULFATOS»: 1 fila(s); el informe no trae el límite"));
+        assert!(text.contains(
+            "«CARBONATOS»: 1 resultado(s) ND sin límite en el informe; esas filas no se incluyen"
+        ));
         assert!(text.contains(
             "ID_PUNTO_M «POZO_1» derivado del nombre «Pozo 1»; confírmalo — 4 informe(s)"
         ));

@@ -4,17 +4,17 @@ use super::limits::{fmt4, limit_key, parse_measurement};
 use super::*;
 
 /// Names under which the laboratory may report each variable.
-pub(crate) const DBO5_NAMES: &[&str] = &["DBO5", "DEMANDA BIOQUIMICA DE OXIGENO"];
-pub(crate) const COLIFORMES_TOTALES_NAMES: &[&str] = &["COLIFORMES TOTALES", "COLI TOTALES"];
-pub(crate) const OXIGENO_DISUELTO_NAMES: &[&str] = &["OXIGENO DISUELTO"];
-pub(crate) const SST_NAMES: &[&str] = &["SOLIDOS SUSPENDIDOS TOTALES", "SST"];
+pub const DBO5_NAMES: &[&str] = &["DBO5", "DEMANDA BIOQUIMICA DE OXIGENO"];
+pub const COLIFORMES_TOTALES_NAMES: &[&str] = &["COLIFORMES TOTALES", "COLI TOTALES"];
+pub const OXIGENO_DISUELTO_NAMES: &[&str] = &["OXIGENO DISUELTO"];
+pub const SST_NAMES: &[&str] = &["SOLIDOS SUSPENDIDOS TOTALES", "SST"];
 
 /// Saturation oxygen (mg/L) that the model workbook uses for the ICOMO
 /// saturation percentage.
 pub(crate) const RV_OXYGEN_SATURATION: f64 = 8.0;
 
 /// Classification of the Ramírez & Viña indices (higher = worse).
-pub(crate) fn rv_rating(index: f64) -> &'static str {
+pub fn rv_rating(index: f64) -> &'static str {
     if index >= 0.8 {
         "PÉSIMA"
     } else if index >= 0.6 {
@@ -89,6 +89,53 @@ pub(crate) fn index_row(label: &str, values: &[Option<(f64, bool)>]) -> Vec<Stri
     row
 }
 
+/// ICOMO sub-index of DBO5 (mg/L) and whether it was clamped to 0–1.
+pub fn dbo_index(value: f64) -> (f64, bool) {
+    if value < 2.0 {
+        (0.0, false)
+    } else if value > 30.0 {
+        (1.0, false)
+    } else {
+        clamp_unit(-0.05 + 0.7 * value.log10())
+    }
+}
+
+/// ICOMO sub-index of total coliforms (NMP/100 mL).
+pub fn coliform_index(value: f64) -> (f64, bool) {
+    clamp_unit(if value < 500.0 {
+        0.0
+    } else if value > 20000.0 {
+        1.0
+    } else {
+        -1.44 + 0.56 * value.log10()
+    })
+}
+
+/// Oxygen saturation (%) of a dissolved oxygen reading (mg/L).
+pub fn oxygen_percent(value: f64) -> f64 {
+    value * 100.0 / RV_OXYGEN_SATURATION
+}
+
+/// ICOMO sub-index of the oxygen saturation (%).
+pub fn oxygen_index(percent: f64) -> (f64, bool) {
+    clamp_unit(if percent > 100.0 {
+        0.01 * percent - 1.0
+    } else {
+        1.0 - 0.01 * percent
+    })
+}
+
+/// ICOSUS: index of the total suspended solids (mg/L).
+pub fn suspended_solids_index(value: f64) -> (f64, bool) {
+    if value < 10.0 {
+        (0.0, false)
+    } else if value > 340.0 {
+        (1.0, false)
+    } else {
+        clamp_unit(-0.02 + 0.003 * value)
+    }
+}
+
 pub(crate) fn icomo_profile(
     group: &TableGroup,
     config: &TableConfig,
@@ -119,33 +166,10 @@ pub(crate) fn icomo_profile(
     for column in 1..width {
         idbo[column] = matrix_cell(dbo5.as_ref(), column)
             .filter(|value| *value >= 0.0)
-            .map(|value| {
-                if value < 2.0 {
-                    (0.0, false)
-                } else if value > 30.0 {
-                    (1.0, false)
-                } else {
-                    clamp_unit(-0.05 + 0.7 * value.log10())
-                }
-            });
-        ict[column] = matrix_cell(coliformes.as_ref(), column).map(|value| {
-            clamp_unit(if value < 500.0 {
-                0.0
-            } else if value > 20000.0 {
-                1.0
-            } else {
-                -1.44 + 0.56 * value.log10()
-            })
-        });
-        ox_pct[column] =
-            matrix_cell(oxigeno.as_ref(), column).map(|value| value * 100.0 / RV_OXYGEN_SATURATION);
-        iox[column] = ox_pct[column].map(|value| {
-            clamp_unit(if value > 100.0 {
-                0.01 * value - 1.0
-            } else {
-                1.0 - 0.01 * value
-            })
-        });
+            .map(dbo_index);
+        ict[column] = matrix_cell(coliformes.as_ref(), column).map(coliform_index);
+        ox_pct[column] = matrix_cell(oxigeno.as_ref(), column).map(oxygen_percent);
+        iox[column] = ox_pct[column].map(oxygen_index);
         icomo[column] = match (idbo[column], ict[column], iox[column]) {
             (Some((a, _)), Some((b, _)), Some((c, _))) => Some(clamp_unit((a + b + c) / 3.0)),
             _ => None,
@@ -215,15 +239,7 @@ pub(crate) fn icosus_profile(
     let mut icosus: Vec<Option<(f64, bool)>> = vec![None; width];
     let mut rating = vec![String::new(); width];
     for column in 1..width {
-        icosus[column] = matrix_cell(sst.as_ref(), column).map(|value| {
-            if value < 10.0 {
-                (0.0, false)
-            } else if value > 340.0 {
-                (1.0, false)
-            } else {
-                clamp_unit(-0.02 + 0.003 * value)
-            }
-        });
+        icosus[column] = matrix_cell(sst.as_ref(), column).map(suspended_solids_index);
         if let Some((index, _)) = icosus[column] {
             rating[column] = rv_rating(index).to_string();
         }

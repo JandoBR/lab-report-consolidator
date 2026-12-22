@@ -1277,3 +1277,23 @@ per-point blocks, a preview of the three tables, the issues panel and
 «Exportar tablas ANLA». Tested on the 57 groundwater sample PDFs of the private
 data repository: 36 samples, 8 points, 0 errors and 56 pending. The crate has 11
 unit tests.
+
+### 2026-12-22: optional fields, carbonates and history per well
+
+`LIM_DETECC`, `VEREDA`, `NIV_ESTAT`, `NIV_DINAM`, `MET_ME_NIV` and `ERRO_ANALI`
+may stay empty and are no longer listed as pending. Carbonates reported as `ND`
+without a number leave no row (`LEAME.txt` counts them); other `ND` results
+still stay empty and pending. `ID_RELACIO` repeats `ID_PUNTO_M` unless the
+project gives another one. Readings without a unit conversion keep every digit;
+only converted ones are rounded to six significant digits.
+
+`build_history` (`crates/anla/src/history.rs`) and `write_history`
+(`history_write.rs`, CLI example `historico_pozos`) write the results as
+printed: a sheet per year, the Respel wells in their own, parameters in rows
+(with unit and method) and, per calendar quarter, the wells side by side with
+their report numbers and sampling dates. ICOMO and ICOSUS go below, with the
+average of each well and of the quarter (the mean of the wells, so a well with
+one sample weighs the same as one with five). BC WQI has its own sheet per
+year, one calculation per quarter with the default agricultural limits. The
+formulas are the ones of the engine (`profiles/indices.rs`, `bc_wqi`). Not in
+the app yet.

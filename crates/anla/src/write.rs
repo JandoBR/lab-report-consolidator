@@ -389,7 +389,6 @@ mod tests {
         let leame = std::fs::read_to_string(dir.join("LEAME.txt")).unwrap();
         assert!(leame.starts_with("LEAME\n"), "{leame}");
         assert!(leame.contains("Campos obligatorios vacíos"));
-        assert!(leame.contains("los informes del laboratorio no traen este dato"));
         assert!(leame.contains("no está en los informes ni en los datos del proyecto"));
         std::fs::remove_dir_all(&dir).ok();
     }

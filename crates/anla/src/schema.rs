@@ -2,7 +2,14 @@ use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
-const KNOWN_ONLY_FROM_REPORT: &[&str] = &["LIM_DETECC"];
+const MAY_STAY_EMPTY: &[&str] = &[
+    "LIM_DETECC",
+    "VEREDA",
+    "NIV_ESTAT",
+    "NIV_DINAM",
+    "MET_ME_NIV",
+    "ERRO_ANALI",
+];
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct Field {
@@ -28,7 +35,7 @@ impl Field {
     }
 
     pub fn is_required(&self) -> bool {
-        self.obligation == "Obligatorio" && !KNOWN_ONLY_FROM_REPORT.contains(&self.name.as_str())
+        self.obligation == "Obligatorio" && !MAY_STAY_EMPTY.contains(&self.name.as_str())
     }
 }
 

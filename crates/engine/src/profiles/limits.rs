@@ -377,7 +377,8 @@ pub(crate) fn read_measurement_in(value: &str, limit: &LimitEntry, factor: f64) 
     Some(Reading::Value(number))
 }
 
-pub(crate) fn parse_measurement(value: &str) -> Option<f64> {
+/// The number of a reported value, without its `<` or `>`.
+pub fn parse_measurement(value: &str) -> Option<f64> {
     let text = value
         .trim()
         .trim_start_matches(['<', '>', '≤', '≥', '~'])

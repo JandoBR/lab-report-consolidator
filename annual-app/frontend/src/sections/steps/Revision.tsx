@@ -129,7 +129,12 @@ function TablePreview({
     }
     return {
       value: point[field],
-      placeholder: field === "vereda" ? common.vereda : undefined,
+      placeholder:
+        field === "vereda"
+          ? common.vereda
+          : field === "id_relacio"
+            ? rows[rowIndex]?.[table.columns.indexOf("ID_PUNTO_M")]
+            : undefined,
       ariaLabel: table.columns[columnIndex],
       onCommit: (next: string) => onEditPoint(ref, field, next),
     };
