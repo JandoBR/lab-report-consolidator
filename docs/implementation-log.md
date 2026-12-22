@@ -1295,5 +1295,9 @@ their report numbers and sampling dates. ICOMO and ICOSUS go below, with the
 average of each well and of the quarter (the mean of the wells, so a well with
 one sample weighs the same as one with five). BC WQI has its own sheet per
 year, one calculation per quarter with the default agricultural limits. The
-formulas are the ones of the engine (`profiles/indices.rs`, `bc_wqi`). Not in
-the app yet.
+formulas are the ones of the engine (`profiles/indices.rs`, `bc_wqi`).
+
+The annual app exports it as `Historico_pozos.xlsx` with the ANLA files: same
+reports, same button, and the same staging, so a failure leaves none of them
+half written. «Exportar» shows how many wells and samples it holds and which
+reports it leaves out (e.g. without a sampling date).

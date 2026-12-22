@@ -30,7 +30,7 @@ fn main() {
         };
         println!("{tag} {} {:?} {} {}", i.table, i.row, i.field, i.message);
     }
-    for p in write_tables(&tables, &issues, &out).unwrap() {
+    for p in write_tables(&tables, &issues, &[], &out).unwrap() {
         println!("-> {}", p.display());
     }
 }

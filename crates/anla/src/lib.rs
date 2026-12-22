@@ -24,7 +24,7 @@ pub use history_write::write_history;
 pub use mapping::{Mapped, Mapping};
 pub use schema::{DomainValue, Domains, Field, Schemas, TableSchema};
 pub use validate::{validate, Issue, Severity};
-pub use write::write_tables;
+pub use write::{write_tables, HISTORY_FILE};
 
 #[derive(Debug, thiserror::Error)]
 pub enum AnlaError {

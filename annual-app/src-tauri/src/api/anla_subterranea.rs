@@ -5,8 +5,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Mutex;
 
 use consucaribe_anla::{
-    build_tables, read_report, validate, write_tables, AnlaTable, DomainValue, Issue, ProjectInfo,
-    Report, Schemas, Severity, Tables,
+    build_history, build_tables, read_report, validate, write_tables, AnlaTable, DomainValue, Issue,
+    ProjectInfo, Report, Schemas, Severity, Tables, WellHistory, HISTORY_FILE,
 };
 use serde::{Deserialize, Serialize};
 use tauri::State;
@@ -129,6 +129,16 @@ pub struct TableView {
     rows: Vec<Vec<String>>,
 }
 
+/// What the history workbook will hold.
+#[derive(Serialize)]
+pub struct HistoryView {
+    file: String,
+    wells: usize,
+    samples: usize,
+    /// What it leaves out, unless the tables already report it.
+    warnings: Vec<String>,
+}
+
 #[derive(Serialize)]
 pub struct BuildResult {
     tables: Vec<TableView>,
@@ -136,6 +146,7 @@ pub struct BuildResult {
     /// Names the reports print (`Referencia Cliente`), one per point.
     points: Vec<String>,
     point_rows: Vec<String>,
+    history: HistoryView,
     errors: usize,
 }
 
@@ -588,8 +599,24 @@ fn run(reports: &[Report], info: &ProjectInfo) -> (Tables, Vec<Issue>, Vec<Strin
     (tables, issues, points)
 }
 
+fn history_view(wells: &[WellHistory], found: Vec<Issue>, reported: &[Issue]) -> HistoryView {
+    HistoryView {
+        file: HISTORY_FILE.to_string(),
+        wells: wells.len(),
+        samples: wells.iter().map(|w| w.samples.len()).sum(),
+        warnings: found
+            .into_iter()
+            .filter(|i| i.severity == Severity::Error)
+            .map(|i| i.message)
+            .filter(|message| !reported.iter().any(|i| i.message == *message))
+            .collect(),
+    }
+}
+
 fn build_result(reports: &[Report], info: &ProjectInfo) -> BuildResult {
     let (tables, issues, points) = run(reports, info);
+    let (wells, found) = build_history(reports, info);
+    let history = history_view(&wells, found, &issues);
     let errors = issues
         .iter()
         .filter(|i| i.severity == Severity::Error)
@@ -603,6 +630,7 @@ fn build_result(reports: &[Report], info: &ProjectInfo) -> BuildResult {
         issues,
         points,
         point_rows: tables.point_rows.clone(),
+        history,
         errors,
     }
 }
@@ -618,7 +646,7 @@ pub async fn anla_subterranea_build(
         .map_err(|e| format!("No se pudieron construir las tablas: {e}"))
 }
 
-/// Writes the three files into `dir`. Refuses while the tables have errors and
+/// Writes the ANLA files and the history workbook into `dir`. Refuses while the tables have errors and
 /// reports the target files that already exist unless `overwrite` is set.
 #[tauri::command]
 pub async fn anla_subterranea_export(
@@ -639,19 +667,21 @@ pub async fn anla_subterranea_export(
                 message: format!("Hay {errors} error(es) por corregir antes de exportar."),
             });
         }
+        let (wells, _) = build_history(&reports, &info);
         let dir = PathBuf::from(dir);
         if !overwrite {
             let existing: Vec<String> = [&tables.punto, &tables.muestreo, &tables.param]
                 .iter()
                 .map(|t| format!("{}.xlsx", t.schema.table))
                 .chain(std::iter::once("LEAME.txt".to_string()))
+                .chain((!wells.is_empty()).then(|| HISTORY_FILE.to_string()))
                 .filter(|name| dir.join(name).exists())
                 .collect();
             if !existing.is_empty() {
                 return Err(ExportError::Exists { files: existing });
             }
         }
-        let paths = write_tables(&tables, &issues, &dir).map_err(|e| ExportError::Message {
+        let paths = write_tables(&tables, &issues, &wells, &dir).map_err(|e| ExportError::Message {
             message: e.to_string(),
         })?;
         Ok(paths
@@ -1082,6 +1112,22 @@ mod tests {
             value["point_rows"].as_array().unwrap().len(),
             value["tables"][0]["rows"].as_array().unwrap().len()
         );
+    }
+
+    #[test]
+    fn the_history_counts_its_samples_and_warns_about_a_report_without_date() {
+        let mut dated = parsed("a.pdf");
+        dated.client_ref = "Pozo 1".into();
+        dated.sample_id = "100".into();
+        dated.header.sample_date = "2026-04-13".into();
+        let mut undated = parsed("b.pdf");
+        undated.client_ref = "Pozo 2".into();
+        undated.sample_id = "200".into();
+        undated.header.sample_date = String::new();
+        let history = build_result(&[dated, undated], &ProjectInfo::default()).history;
+        assert_eq!((history.wells, history.samples), (1, 1));
+        assert_eq!(history.warnings.len(), 1);
+        assert!(history.warnings[0].contains("no trae la fecha de muestreo"));
     }
 
     #[test]

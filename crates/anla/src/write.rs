@@ -3,6 +3,8 @@ use std::path::{Path, PathBuf};
 use rust_xlsxwriter::{Color, ExcelDateTime, Format, FormatAlign, FormatBorder, Workbook};
 
 use crate::date::{self, Precision};
+use crate::history::WellHistory;
+use crate::history_write::write_history;
 use crate::validate::Issue;
 use crate::{AnlaError, AnlaTable, Tables};
 
@@ -177,12 +179,17 @@ fn write_table(table: &AnlaTable, path: &Path) -> Result<(), AnlaError> {
     Ok(())
 }
 
+/// Name of the workbook with the history per well.
+pub const HISTORY_FILE: &str = "Historico_pozos.xlsx";
+
 /// Writes one `.xlsx` per table plus `LEAME.txt`, named after the table, into
-/// `dir`. Every file is staged first and only then put in place, so a failure
+/// `dir`, and the history workbook when there are wells for it. Every file is
+/// staged first and only then put in place, so a failure
 /// leaves the previous files as they were.
 pub fn write_tables(
     tables: &Tables,
     issues: &[Issue],
+    history: &[WellHistory],
     dir: &Path,
 ) -> Result<Vec<PathBuf>, AnlaError> {
     if dir.exists() && !dir.is_dir() {
@@ -215,6 +222,17 @@ pub fn write_tables(
     }
     staged.push((temp, leame.clone()));
     paths.push(leame);
+    if !history.is_empty() {
+        let path = dir.join(HISTORY_FILE);
+        let temp = dir.join(format!(".{HISTORY_FILE}.tmp"));
+        if let Err(error) = write_history(history, &temp) {
+            let _ = std::fs::remove_file(&temp);
+            remove_temps(&staged);
+            return Err(error);
+        }
+        staged.push((temp, path.clone()));
+        paths.push(path);
+    }
     commit(dir, &staged, None)?;
     Ok(paths)
 }
@@ -354,7 +372,9 @@ mod tests {
     fn a_path_that_is_not_a_directory_is_an_error() {
         let dir = temp_dir("file");
         std::fs::write(&dir, b"x").unwrap();
-        let error = write_tables(&tables(), &[], &dir).unwrap_err().to_string();
+        let error = write_tables(&tables(), &[], &[], &dir)
+            .unwrap_err()
+            .to_string();
         std::fs::remove_file(&dir).ok();
         assert!(error.contains("no es un directorio"), "{error}");
     }
@@ -365,7 +385,7 @@ mod tests {
         let schemas = Schemas::embedded();
         let tables = tables();
         let issues = crate::validate::validate(&tables, &schemas);
-        let paths = write_tables(&tables, &issues, &dir).unwrap();
+        let paths = write_tables(&tables, &issues, &[], &dir).unwrap();
         assert_eq!(paths.len(), 4);
         assert_eq!(
             paths.last().unwrap().file_name().unwrap(),
@@ -610,11 +630,27 @@ mod tests {
             "{issues:?}"
         );
         let dir = temp_dir("types");
-        let paths = write_tables(&tables, &issues, &dir).unwrap();
+        let paths = write_tables(&tables, &issues, &[], &dir).unwrap();
         assert_eq!(paths.len(), 4);
         for table in [&tables.punto, &tables.muestreo, &tables.param] {
             check_cell_types(table, &dir.join(format!("{}.xlsx", table.schema.table)));
         }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn the_history_goes_with_the_tables_and_leaves_no_temp_file() {
+        let dir = std::env::temp_dir().join(format!("anla-history-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let history = [WellHistory {
+            name: "Pozo 1".into(),
+            samples: Vec::new(),
+            rows: Vec::new(),
+        }];
+        let paths = write_tables(&tables(), &[], &history, &dir).unwrap();
+        assert_eq!(paths.last().unwrap(), &dir.join(HISTORY_FILE));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 5);
+        open_workbook_auto(dir.join(HISTORY_FILE)).unwrap();
         std::fs::remove_dir_all(&dir).ok();
     }
 
@@ -634,7 +670,7 @@ mod tests {
             && i.field == "FEC_ANALIS"
             && i.message.contains("no es una fecha")));
         let dir = temp_dir("unreadable");
-        write_tables(&tables, &issues, &dir).unwrap();
+        write_tables(&tables, &issues, &[], &dir).unwrap();
         let mut param = open_workbook_auto(dir.join("ParamFisicoquimSubterTB.xlsx")).unwrap();
         let range = param.worksheet_range("ParamFisicoquimSubterTB").unwrap();
         assert_eq!(range.get((1, value)), Some(&Data::Empty));

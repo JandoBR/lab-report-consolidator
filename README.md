@@ -114,6 +114,9 @@ The annual app resolves its dependencies from the main `frontend` through the
   ANLA data dictionary: `scripts/gen_anla_schema.py DICCIONARIO.xlsx
   crates/anla/schema` fills `crates/anla/schema/*.json` (no field list in the
   code).
+- The same export writes `Historico_pozos.xlsx`: every result of the loaded
+  reports, a sheet per year with the wells side by side per quarter, plus the
+  ICOMO, ICOSUS and BC WQI indices (`crates/anla/src/history*.rs`).
 - `crates/anla/rules/parametros_subterranea.json` — the parameter mapping as
   data (name + unit must match; no exact code means `1081 Otro`).
 - The interface is Spanish: projects (one per annual report), report list,

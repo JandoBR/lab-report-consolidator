@@ -31,6 +31,7 @@ export default function Exportar({
   onReveal: (path: string) => void;
 }) {
   const [folderError, setFolderError] = useState("");
+  const { history } = result;
 
   const reason =
     reports === 0
@@ -74,6 +75,37 @@ export default function Exportar({
             </li>
           </ul>
         </section>
+        {history.wells > 0 || history.warnings.length > 0 ? (
+          <section className="mt-4">
+            <p className="mb-1 text-sm font-semibold text-gray-500">Histórico por pozo</p>
+            {history.wells > 0 ? (
+              <>
+                <p className="flex items-baseline justify-between gap-3 text-base text-gray-800">
+                  <span className="min-w-0 break-all">{history.file}</span>
+                  <span className="shrink-0 text-sm text-gray-500">
+                    {history.wells} {history.wells === 1 ? "pozo" : "pozos"}, {history.samples}{" "}
+                    {history.samples === 1 ? "muestra" : "muestras"}
+                  </span>
+                </p>
+                <p className="mt-1 text-sm text-gray-600">
+                  Todos los resultados por año y trimestre, con los índices ICOMO, ICOSUS y BC WQI.
+                </p>
+              </>
+            ) : null}
+            {history.warnings.length > 0 ? (
+              <div className="mt-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+                <p className="font-semibold">Revisa estos informes para el histórico:</p>
+                <ul className="mt-1 list-disc space-y-1 pl-5">
+                  {history.warnings.map((warning, index) => (
+                    <li key={index} className="break-words">
+                      {warning}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </section>
+        ) : null}
         <div className="mt-4 border-t border-gray-100 pt-4">
           <p className="mb-1 text-sm font-semibold text-gray-500">Se guardan en</p>
           <div className="flex items-center gap-2">

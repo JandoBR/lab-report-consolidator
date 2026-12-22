@@ -71,11 +71,20 @@ export type Issue = {
   suggestion?: string;
 };
 
+export type HistoryView = {
+  file: string;
+  wells: number;
+  samples: number;
+  /// What the workbook leaves out.
+  warnings: string[];
+};
+
 export type BuildResult = {
   tables: TableView[];
   issues: Issue[];
   point_rows?: string[];
   points: string[];
+  history: HistoryView;
   errors: number;
 };
 
