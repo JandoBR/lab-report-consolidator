@@ -23,6 +23,9 @@ pub struct HistoryRow {
     /// Identifies the same parameter and unit across wells.
     pub key: (String, String, String),
     pub name: String,
+    /// Every name of the parameter: the printed ones and the one the project
+    /// gives it.
+    pub names: Vec<String>,
     pub unit: String,
     /// Analytical methods the reports print for it.
     pub methods: Vec<String>,
@@ -141,14 +144,29 @@ pub fn build_history(reports: &[Report], info: &ProjectInfo) -> (Vec<WellHistory
                 } else {
                     String::new()
                 };
+                let mut names = vec![result.name.trim_start_matches('*').trim().to_string()];
+                if own.is_empty() {
+                    let printed = parameter_key(&result.name);
+                    let given = info
+                        .param_aliases
+                        .iter()
+                        .find(|(name, _)| parameter_key(name) == printed);
+                    names.extend(given.map(|(_, target)| target.clone()));
+                }
                 let key = (shared.0, shared.1, own);
                 let row = rows.entry(key.clone()).or_insert_with(|| HistoryRow {
                     key,
-                    name: result.name.trim_start_matches('*').trim().to_string(),
+                    name: names[0].clone(),
+                    names: Vec::new(),
                     unit: result.unit.trim().to_string(),
                     methods: Vec::new(),
                     values: vec![String::new(); reports.len()],
                 });
+                for name in names {
+                    if !row.names.contains(&name) {
+                        row.names.push(name);
+                    }
+                }
                 let method = result.method.trim();
                 if !method.is_empty() && !row.methods.iter().any(|m| fold(m) == fold(method)) {
                     row.methods.push(method.to_string());
@@ -156,7 +174,9 @@ pub fn build_history(reports: &[Report], info: &ProjectInfo) -> (Vec<WellHistory
                 let value = &mut row.values[column];
                 if value.is_empty() {
                     *value = result.value.trim().to_string();
-                } else if reading_key(value) != reading_key(&result.value) {
+                } else if !result.value.trim().is_empty()
+                    && reading_key(value) != reading_key(&result.value)
+                {
                     issues.push(error(format!(
                         "{}: «{}» tiene dos valores («{}» y «{}»); se conserva el primero",
                         report.file, result.name, value, result.value
@@ -307,5 +327,15 @@ mod tests {
         let (wells, issues) = history(&[report("Pozo 1", "1", "", &[("SULFATOS", "mg/L", "1")])]);
         assert!(wells.is_empty());
         assert_eq!(issues[0].severity, Severity::Error);
+    }
+
+    #[test]
+    fn an_empty_cell_never_competes_with_a_value() {
+        for values in [["", "5"], ["5", ""]] {
+            let results = values.map(|value| ("SULFATOS", "mg/L", value));
+            let (wells, issues) = history(&[report("Pozo 1", "1", "2026-03-26", &results)]);
+            assert!(issues.is_empty(), "{issues:?}");
+            assert_eq!(wells[0].rows[0].values, ["5"]);
+        }
     }
 }

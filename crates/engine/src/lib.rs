@@ -29,10 +29,10 @@ pub use models::{header_signature, meta_get, signature_key, GroupEntry, Table, T
 pub use pma::extract_pma_docx;
 pub use profiles::{
     build_profile, correct_table, default_limits, indices, limit_key, limit_summary, list_norms,
-    list_profiles, norm_name, parse_measurement, profile_name, supplement_values, wqi_summary,
-    DuplicateMode, FieldSource, HeaderLevel, LimitEntry, LimitParams, LimitStatus, ManualEntry,
-    ManualParams, NormInfo, OutputConfig, PivotParams, ProfileBlock, ProfileInfo, ProfileStatus,
-    TableConfig, TableConfigs, WqiParams, WqiSummary, DEFAULT_NORM,
+    list_profiles, norm_name, parse_measurement, profile_name, supplement_values, unit_factor,
+    wqi_summary, DuplicateMode, FieldSource, HeaderLevel, LimitEntry, LimitParams, LimitStatus,
+    ManualEntry, ManualParams, NormInfo, OutputConfig, PivotParams, ProfileBlock, ProfileInfo,
+    ProfileStatus, TableConfig, TableConfigs, WqiParams, WqiSummary, DEFAULT_NORM,
 };
 pub use settings::{
     default_expected_programs, default_group_rules, default_program_labels, ExtractionSettings,

@@ -938,7 +938,7 @@ fn column_index(header: &[String], hints: &[&str]) -> Option<usize> {
 /// Factor that brings a measured value to the unit the limits use (`mg/L`):
 /// `µg/L` → 0.001, `ng/L` → 0.000001, `g/L` → 1000. pH, conductivity and the
 /// rest are left as they are.
-pub(crate) fn unit_factor(unit: &str) -> f64 {
+pub fn unit_factor(unit: &str) -> f64 {
     let text = normalize_text(unit, true);
     if text.contains("mg") {
         1.0

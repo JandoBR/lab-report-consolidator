@@ -3,8 +3,8 @@ use std::path::Path;
 
 use chrono::Datelike;
 use consucaribe_engine::{
-    build_profile, indices, limit_key, parse_measurement, ExtractionSettings, GroupEntry,
-    OutputConfig, ProfileBlock, TableConfig, TableGroup,
+    build_profile, default_limits, indices, limit_key, parse_measurement, unit_factor,
+    ExtractionSettings, GroupEntry, OutputConfig, ProfileBlock, TableConfig, TableGroup,
 };
 use rust_xlsxwriter::{
     Color, ExcelDateTime, Format, FormatAlign, FormatBorder, Workbook, Worksheet,
@@ -106,8 +106,10 @@ impl Column<'_> {
             .rows
             .iter()
             .filter(|row| {
-                let key = limit_key(&row.name);
-                names.iter().any(|name| limit_key(name) == key)
+                row.names.iter().any(|own| {
+                    let key = limit_key(own);
+                    names.iter().any(|name| limit_key(name) == key)
+                })
             })
             .map(|row| row.values[self.index].as_str())
             .find(|value| !value.is_empty())
@@ -525,9 +527,51 @@ fn write_results(
     write_indices(sheet, r + 2, columns, styles)
 }
 
+/// The name each parameter takes in the index: the one that has a limit, when
+/// the reports print it under several.
+fn limit_names(columns: &[Column]) -> BTreeMap<(String, String, String), String> {
+    let limits: BTreeSet<String> = default_limits()
+        .iter()
+        .flat_map(|l| l.aliases.iter().chain([&l.parameter]))
+        .map(|name| limit_key(name))
+        .collect();
+    let mut out: BTreeMap<(String, String, String), String> = BTreeMap::new();
+    for row in columns.iter().flat_map(|c| &c.well.rows) {
+        let limited = row.names.iter().find(|n| limits.contains(&limit_key(n)));
+        match limited {
+            Some(name) => {
+                let current = out.entry(row.key.clone()).or_insert_with(|| name.clone());
+                if !limits.contains(&limit_key(current)) {
+                    *current = name.clone();
+                }
+            }
+            None => {
+                out.entry(row.key.clone())
+                    .or_insert_with(|| row.name.clone());
+            }
+        }
+    }
+    out
+}
+
+/// The reading and its unit in the unit of the limits: the engine takes a
+/// single unit per parameter and the samples may differ.
+fn in_limit_unit(value: &str, unit: &str) -> (String, String) {
+    let factor = unit_factor(unit);
+    let (condition, raw) = split_condition(value);
+    match parse_measurement(raw) {
+        Some(x) if factor != 1.0 => {
+            let converted = (x * factor).to_string().replace('.', ",");
+            (format!("{condition}{converted}"), "mg/L".to_string())
+        }
+        _ => (value.to_string(), unit.to_string()),
+    }
+}
+
 /// The samples of one quarter as the engine expects them, each with a unique
 /// id (the sample code when it has one).
 fn wqi_group(columns: &[Column]) -> (TableGroup, Vec<String>) {
+    let names = limit_names(columns);
     let mut taken = BTreeSet::new();
     let mut ids = Vec::new();
     let mut entries = Vec::new();
@@ -545,9 +589,10 @@ fn wqi_group(columns: &[Column]) -> (TableGroup, Vec<String>) {
         for row in &column.well.rows {
             let value = &row.values[column.index];
             if !value.is_empty() {
+                let (value, unit) = in_limit_unit(value, &row.unit);
                 entries.push(GroupEntry {
                     metadata: vec![("Código Muestra".to_string(), id.clone())],
-                    row: vec![row.name.clone(), row.unit.clone(), value.clone()],
+                    row: vec![names[&row.key].clone(), unit, value],
                 });
             }
         }
@@ -731,7 +776,15 @@ mod tests {
     }
 
     fn written(name: &str, reports: &[Report]) -> Vec<(String, Range<Data>)> {
-        let (wells, _) = build_history(reports, &ProjectInfo::default());
+        written_with(name, reports, &ProjectInfo::default())
+    }
+
+    fn written_with(
+        name: &str,
+        reports: &[Report],
+        info: &ProjectInfo,
+    ) -> Vec<(String, Range<Data>)> {
+        let (wells, _) = build_history(reports, info);
         let path = std::env::temp_dir().join(format!("{name}-{}.xlsx", std::process::id()));
         write_history(&wells, &path).unwrap();
         let sheets = open_workbook_auto(&path).unwrap().worksheets();
@@ -852,5 +905,58 @@ mod tests {
             .map(|r| text(range, r, 1))
             .collect();
         assert_eq!(ratings, ["POBRE", "EXCELENTE"]);
+    }
+
+    fn concept(range: &Range<Data>, label: &str) -> String {
+        (0..range.height() as u32)
+            .find(|r| text(range, *r, 0) == label)
+            .map(|r| text(range, r, 1))
+            .unwrap()
+    }
+
+    #[test]
+    fn a_renamed_parameter_still_counts_in_the_indices() {
+        let mut info = ProjectInfo::default();
+        for (alias, name) in [("PRUEBA F", "HIERRO TOTAL"), ("PRUEBA S", "SST")] {
+            info.param_aliases.insert(alias.into(), name.into());
+        }
+        let mut reports = [
+            report(
+                "Pozo 1",
+                "1",
+                "2026-01-09",
+                &[("PRUEBA F", "10"), ("PRUEBA S", "110")],
+            ),
+            report("Pozo 1", "2", "2026-02-09", &[("HIERRO TOTAL", "10")]),
+        ];
+        for report in &mut reports {
+            for result in &mut report.results {
+                if result.value == "10" {
+                    result.unit = "mg Fe/L".into();
+                }
+            }
+        }
+        let sheets = written_with("history-renamed", &reports, &info);
+        assert_eq!(line(&sheets[0].1, "Índice ICOSUS", 1), ["0.31"]);
+        assert_eq!(concept(&sheets[1].1, "OM: objetivos medidos"), "1");
+        assert_eq!(
+            concept(&sheets[1].1, "m: veces que se superó el límite"),
+            "2"
+        );
+    }
+
+    #[test]
+    fn the_wqi_converts_each_reading_with_its_own_unit() {
+        let mut reports = [
+            report("Pozo 1", "1", "2026-01-09", &[("HIERRO TOTAL", "1")]),
+            report("Pozo 1", "2", "2026-02-09", &[("HIERRO TOTAL", "1000")]),
+            report("Pozo 1", "3", "2026-02-10", &[("HIERRO TOTAL", "<6000")]),
+        ];
+        reports[1].results[0].unit = "µg/L".into();
+        reports[2].results[0].unit = "µg/L".into();
+        let sheets = written("history-units", &reports);
+        let range = &sheets[1].1;
+        assert_eq!(concept(range, "m: veces que se superó el límite"), "0");
+        assert_eq!(concept(range, "M: veces que se midió"), "2");
     }
 }

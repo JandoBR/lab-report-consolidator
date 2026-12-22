@@ -32,7 +32,7 @@ mod wqi;
 pub(crate) use limits::BELOW_DETECTION_NOTE;
 pub use limits::{
     default_limits, limit_key, limit_summary, list_norms, norm_name, parse_measurement,
-    LimitStatus, NormInfo, DEFAULT_NORM,
+    unit_factor, LimitStatus, NormInfo, DEFAULT_NORM,
 };
 pub use pivot::{correct_table, supplement_values};
 pub use wqi::{wqi_summary, WqiSummary};
