@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, FileText, Search, Trash2, X } from "lucide-react";
 import { Button, Card } from "../../../../../frontend/src/components/ui";
 import { FileDrop, FileRow, basename } from "../../../../../frontend/src/components/FileDrop";
@@ -52,6 +52,12 @@ export default function Informes({
 
   const files = useMemo(() => groups.flatMap((group) => group.items), [groups]);
   const has = files.length > 0;
+
+  // A removed file leaves the selection, so that a later one cannot inherit it.
+  useEffect(() => {
+    setSelected((current) => current.filter((key) => files.some((item) => item.key === key)));
+  }, [files]);
+
   const existing = useMemo(
     () => new Set(files.map((item) => item.file.toLowerCase())),
     [files],

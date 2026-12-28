@@ -101,7 +101,7 @@ export default function Informe({
 
   useEffect(() => {
     if (exportDir) {
-      setDest(exportDir);
+      setDest(exportDir.trim());
       return;
     }
     defaultExportDir()
