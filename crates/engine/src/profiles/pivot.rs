@@ -30,7 +30,7 @@ pub(crate) fn is_tinted_sample(entry: &GroupEntry) -> bool {
 }
 
 /// Position of a sample along the stream: the distance in metres and, at the
-/// same distance, upstream before downstream (`Malembo 100m Aguas Abajo`).
+/// same distance, upstream before downstream (`Arroyo 100m Aguas Abajo`).
 /// `None` when the label does not name a direction.
 pub(crate) fn sample_point_key(text: &str) -> Option<(u64, u8)> {
     let text = normalize_text(text, true);

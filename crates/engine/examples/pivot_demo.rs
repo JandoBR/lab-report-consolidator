@@ -1,35 +1,17 @@
 //! Read-only demo: applies the `pivote` profile to the laboratory group of the
-//! PDFs in `muestras/Muestras/` and shows how the matrix comes out (BC_WQI).
+//! given PDFs and shows how the matrix comes out (BC_WQI).
 //!
-//!   cargo run -p consucaribe-engine --example pivot_demo
-
-use std::path::PathBuf;
+//!   cargo run -p consucaribe-engine --example pivot_demo -- REPORT.pdf...
 
 use consucaribe_engine::{
     consolidate, extract_document, ExtractionSettings, OutputConfig, TableConfig, TableConfigs,
 };
 
-fn muestras_dir() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .join("muestras")
-        .join("Muestras")
-}
-
 fn main() {
     let settings = ExtractionSettings::default();
-    let files = [
-        "2026-03-10 surface water 436634.pdf",
-        "2026-04-13 Pozo 1 441542.pdf",
-        "2026-04-13 Pozo 2 441543.pdf",
-    ];
-
     let mut tables = Vec::new();
-    for name in files {
-        tables.extend(extract_document(&muestras_dir().join(name), &settings).unwrap());
+    for path in std::env::args().skip(1) {
+        tables.extend(extract_document(std::path::Path::new(&path), &settings).unwrap());
     }
     let groups = consolidate(&tables, &settings);
     let lab = groups

@@ -1268,7 +1268,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("consucaribe-two-labs-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(sources_dir(&dir)).unwrap();
-        // The same sample (441542): the main report and the molybdenum one.
+        // The same sample (100008): the main report and the molybdenum one.
         fs::copy(muestras("lab-01.pdf"), sources_dir(&dir).join("pozo1.pdf")).unwrap();
         fs::copy(
             muestras("lab-01-extra.pdf"),

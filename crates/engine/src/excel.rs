@@ -159,7 +159,7 @@ fn profile_title(profile: &str) -> &'static str {
     }
 }
 
-/// Reports of the subcontracted series (`R 425522 …`).
+/// Reports of the subcontracted series (`R 200001 …`).
 fn is_contracted(group: &TableGroup) -> bool {
     let sources = group.sources();
     !sources.is_empty() && sources.iter().all(|source| is_contracted_source(source))
@@ -1494,7 +1494,7 @@ mod limit_header_tests {
     #[test]
     fn the_limit_title_starts_in_the_first_header_row() {
         let table = Table {
-            source: "2026-04-22 Malembo 100m Aguas Abajo 443723.pdf".to_string(),
+            source: "2026-04-22 Arroyo 100m Aguas Abajo 100015.pdf".to_string(),
             page: 1,
             pages_end: 1,
             header: vec!["Variable".to_string(), "Resultado".to_string()],
@@ -1502,9 +1502,9 @@ mod limit_header_tests {
             metadata: vec![
                 (
                     "Referencia Cliente".to_string(),
-                    "Malembo 100m Aguas Abajo".to_string(),
+                    "Arroyo 100m Aguas Abajo".to_string(),
                 ),
-                ("Código Muestra".to_string(), "443723".to_string()),
+                ("Código Muestra".to_string(), "100015".to_string()),
             ],
             is_result: true,
             title: String::new(),
@@ -1578,7 +1578,7 @@ mod sheet_name_tests {
     #[test]
     fn the_subcontracted_series_is_named_by_its_table() {
         let table = Table {
-            source: "R 425522 Relleno Sanitario Los Pocitos Pozo 13 Código 441566.pdf".to_string(),
+            source: "R 200001 Sitio de Prueba Pozo 13 Código 100010.pdf".to_string(),
             page: 1,
             pages_end: 1,
             header: vec![
@@ -1621,7 +1621,7 @@ mod sheet_name_tests {
 
     fn contracted_group(header: &[&str], row: &[&str]) -> TableGroup {
         let table = Table {
-            source: "R 433249 Colector norte - 443718.pdf".to_string(),
+            source: "R 200002 Colector uno - 100012.pdf".to_string(),
             page: 1,
             pages_end: 1,
             header: header.iter().map(|s| s.to_string()).collect(),
@@ -1637,7 +1637,7 @@ mod sheet_name_tests {
     fn the_subcontracted_tables_are_named_by_content() {
         let ids = contracted_group(
             &["N° Muestra", "Código Interno", "Identificación Cliente"],
-            &["1", "MN1", "Colector norte"],
+            &["1", "MN1", "Colector uno"],
         );
         assert_eq!(contracted_title(&ids), "ID Muestras");
         let mercury = contracted_group(
@@ -1661,10 +1661,10 @@ mod sheet_name_tests {
     #[test]
     fn a_sample_name_still_names_the_parameter_group() {
         let group = contracted_group(
-            &["Item", "Parámetro", "Resultado", "Colector norte / 443718"],
+            &["Item", "Parámetro", "Resultado", "Colector uno / 100012"],
             &["1", "Mercurio Total", "<0,001", ""],
         );
-        assert_eq!(contracted_title(&group), "Mercurio · Colector norte");
+        assert_eq!(contracted_title(&group), "Mercurio · Colector uno");
     }
 
     #[test]
@@ -1692,9 +1692,9 @@ mod sheet_name_tests {
             title: String::new(),
         };
         let tables = vec![
-            table("R 433249 Colector norte - 443718.pdf", "MOLIBDENO"),
-            table("R 433250 Colector norte - 443719.pdf", "Mercurio Total*"),
-            table("R 433251 Colector norte - 443720.pdf", "Mercurio Total"),
+            table("R 200002 Colector uno - 100012.pdf", "MOLIBDENO"),
+            table("R 200003 Colector uno - 100013.pdf", "Mercurio Total*"),
+            table("R 200004 Colector uno - 100014.pdf", "Mercurio Total"),
         ];
         let settings = ExtractionSettings::default();
         let groups = crate::consolidate::consolidate(&tables, &settings);

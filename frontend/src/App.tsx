@@ -91,7 +91,7 @@ const GROUP_TITLES: Record<string, string> = {
 
 const INDEX_PROFILES = new Set(["icomo", "icosus", "ica", "bc_wqi", "ccme_wqi"]);
 
-/// Name of a group: the subcontracted series (`R 425522 …`) is named by its table («ID Muestras», «Molibdeno», «Mercurio»…);
+/// Name of a group: the subcontracted series (`R 200001 …`) is named by its table («ID Muestras», «Molibdeno», «Mercurio»…);
 /// the rest is named after its outputs. Empty when there is nothing better than
 /// the header.
 function groupTitle(

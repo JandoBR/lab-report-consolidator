@@ -1720,7 +1720,7 @@ mod tests {
             entries: vec![GroupEntry {
                 metadata: vec![
                     ("Archivo".into(), "principal.pdf".into()),
-                    ("Código Muestra".into(), "441542".into()),
+                    ("Código Muestra".into(), "100008".into()),
                 ],
                 row: vec!["pH".into(), "7".into()],
             }],
@@ -1733,7 +1733,7 @@ mod tests {
             entries: vec![GroupEntry {
                 metadata: vec![
                     ("Archivo".into(), "molibdeno.pdf".into()),
-                    ("Código Muestra".into(), "441542".into()),
+                    ("Código Muestra".into(), "100008".into()),
                 ],
                 row: vec!["MOLIBDENO".into(), "0,005".into()],
             }],
@@ -1751,7 +1751,7 @@ mod tests {
         let available_for_supplement = group_for_supplement(&molybdenum, &visibility, None);
         let output = OutputConfig::new("bc_wqi", "bc_wqi");
         let supplements = supplement_values(&main, &output, &[available_for_supplement]);
-        assert_eq!(supplements["MOLIBDENO"]["441542"], "0,005");
+        assert_eq!(supplements["MOLIBDENO"]["100008"], "0,005");
     }
 
     #[test]

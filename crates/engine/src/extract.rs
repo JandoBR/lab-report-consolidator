@@ -41,7 +41,7 @@ fn digit_re() -> &'static Regex {
 }
 
 /// Column header that actually identifies the sample
-/// (`Sample 1/Código: 441542`).
+/// (`Sample 1/Código: 100008`).
 fn sample_header_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
     RE.get_or_init(|| Regex::new(r"(?i)^(.*?)[\s/,;:\-]*c[oó]digo\s*:?\s*(\d{3,})$").unwrap())
@@ -807,7 +807,7 @@ mod tests {
 
     #[test]
     fn sample_named_result_column_becomes_metadata() {
-        let mut header: Vec<String> = ["Parámetro", "Unidad", "Pozo 2/ Código: 441543"]
+        let mut header: Vec<String> = ["Parámetro", "Unidad", "Pozo 2/ Código: 100009"]
             .iter()
             .map(|s| s.to_string())
             .collect();
@@ -818,19 +818,19 @@ mod tests {
             metadata,
             vec![
                 ("Referencia Cliente".to_string(), "Pozo 2".to_string()),
-                ("Código Muestra".to_string(), "441543".to_string()),
+                ("Código Muestra".to_string(), "100009".to_string()),
             ]
         );
 
         // A table with one column per sample is not a single-sample one.
         let mut header = vec![
             "Parámetro".to_string(),
-            "Pozo 1/Código: 441542".to_string(),
-            "Pozo 2/Código: 441543".to_string(),
+            "Pozo 1/Código: 100008".to_string(),
+            "Pozo 2/Código: 100009".to_string(),
         ];
         let mut metadata = Vec::new();
         lift_sample_header(&mut header, &mut metadata);
-        assert_eq!(header[1], "Pozo 1/Código: 441542");
+        assert_eq!(header[1], "Pozo 1/Código: 100008");
         assert!(metadata.is_empty());
 
         // A report that already carries the code is left untouched.
@@ -964,7 +964,7 @@ mod tests {
         use crate::models::Table;
         // The result column carries the sample name, not "Resultado": the last
         // column is used, as the pivot does.
-        let header: Vec<String> = ["Item", "Parámetro", "Unidad", "Sample / 443723"]
+        let header: Vec<String> = ["Item", "Parámetro", "Unidad", "Sample / 100015"]
             .iter()
             .map(|s| s.to_string())
             .collect();

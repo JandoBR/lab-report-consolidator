@@ -290,7 +290,7 @@ test.
 
 Some parameters are measured by another laboratory in a separate report
 (molybdenum). That report titles the result column with the sample
-(`…Pozo 1/Código: 441542`): when extracted, the column becomes `Resultado` and
+(`…Pozo 1/Código: 100008`): when extracted, the column becomes `Resultado` and
 the sample moves to the metadata (`Referencia Cliente`, `Código Muestra`), so
 that all those reports form a single table type.
 

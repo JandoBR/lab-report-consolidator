@@ -933,27 +933,27 @@ mod tests {
             // They arrive in the order of the files: downstream first.
             entries: vec![
                 entry(
-                    "2026-04-22 Malembo 100m Aguas Abajo 443723.pdf",
-                    "Malembo 100m Aguas Abajo / 443723",
-                    "443723",
+                    "2026-04-22 Arroyo 100m Aguas Abajo 100015.pdf",
+                    "Arroyo 100m Aguas Abajo / 100015",
+                    "100015",
                     "a",
                 ),
                 entry(
-                    "2026-04-22 Malembo 500m Aguas Abajo 443724.pdf",
-                    "Malembo 500m Aguas Abajo / 443724",
-                    "443724",
+                    "2026-04-22 Arroyo 500m Aguas Abajo 100016.pdf",
+                    "Arroyo 500m Aguas Abajo / 100016",
+                    "100016",
                     "b",
                 ),
                 entry(
-                    "2026-04-22 Malembo 100m Aguas Arriba 443725.pdf",
-                    "Malembo 100m Aguas Arriba / 443725",
-                    "443725",
+                    "2026-04-22 Arroyo 100m Aguas Arriba 100017.pdf",
+                    "Arroyo 100m Aguas Arriba / 100017",
+                    "100017",
                     "c",
                 ),
                 entry(
-                    "2026-04-22 Malembo 500m Aguas Arriba 443726.pdf",
-                    "Malembo 500m Aguas Arriba / 443726",
-                    "443726",
+                    "2026-04-22 Arroyo 500m Aguas Arriba 100018.pdf",
+                    "Arroyo 500m Aguas Arriba / 100018",
+                    "100018",
                     "d",
                 ),
             ],
@@ -972,7 +972,7 @@ mod tests {
         // 100 m upstream, 100 m downstream, 500 m upstream, 500 m downstream.
         assert_eq!(
             blocks[0].columns,
-            vec!["", "443725", "443723", "443726", "443724"]
+            vec!["", "100017", "100015", "100018", "100016"]
         );
         assert_eq!(blocks[0].rows[0], vec!["pH", "c", "a", "d", "b"]);
     }
@@ -980,17 +980,14 @@ mod tests {
     #[test]
     fn sample_point_key_reads_distance_and_direction() {
         assert_eq!(
-            sample_point_key("Malembo 100m Aguas Abajo / 443723"),
+            sample_point_key("Arroyo 100m Aguas Abajo / 100015"),
             Some((100, 1))
         );
         assert_eq!(
-            sample_point_key("Malembo 500 m Aguas Arriba"),
+            sample_point_key("Arroyo 500 m Aguas Arriba"),
             Some((500, 0))
         );
-        assert_eq!(
-            sample_point_key("Colector Norte Aguas Arriba"),
-            Some((0, 0))
-        );
+        assert_eq!(sample_point_key("Colector Uno Aguas Arriba"), Some((0, 0)));
         assert_eq!(sample_point_key("Pozo 2"), None);
     }
 
@@ -1259,13 +1256,13 @@ mod tests {
             metadata: vec![
                 (
                     "Archivo".into(),
-                    "2026-03-09 Salida Planta de Osmosis 436641.pdf".into(),
+                    "2026-03-09 Salida Planta de Osmosis 100007.pdf".into(),
                 ),
                 (
                     "Referencia Cliente".into(),
                     "Salida Planta de Osmosis".into(),
                 ),
-                ("Código Muestra".into(), "436641".into()),
+                ("Código Muestra".into(), "100007".into()),
             ],
             row: vec![name.into(), unit.into(), value.into()],
         };
@@ -1938,7 +1935,7 @@ mod tests {
             entries: vec![
                 GroupEntry {
                     metadata: vec![
-                        ("Archivo".into(), "2026-04-13 Pozo 1 441542.pdf".into()),
+                        ("Archivo".into(), "2026-04-13 Pozo 1 100008.pdf".into()),
                         ("Referencia Cliente".into(), "Pozo 1".into()),
                     ],
                     row: vec!["pH".into(), "7".into()],
@@ -1947,7 +1944,7 @@ mod tests {
                     metadata: vec![
                         (
                             "Archivo".into(),
-                            "2026-03-10 surface water 436634.pdf".into(),
+                            "2026-03-10 surface water 100006.pdf".into(),
                         ),
                         ("Referencia Cliente".into(), "surface water".into()),
                     ],
@@ -1982,12 +1979,12 @@ mod tests {
 
     #[test]
     fn icomo_and_icosus_match_the_model_workbook() {
-        // Sample 436634 from surface water (sheet 9.1.A_MaLUNA_3):
+        // Sample 100006 from surface water (sheet 9.1.A_…_3):
         // BOD5 22,1 · total coliforms 2400 · dissolved oxygen 0,28 · TSS 95.
         let entry = |variable: &str, value: &str| GroupEntry {
             metadata: vec![
-                ("Archivo".into(), "436634.pdf".into()),
-                ("Código Muestra".into(), "436634".into()),
+                ("Archivo".into(), "100006.pdf".into()),
+                ("Código Muestra".into(), "100006".into()),
             ],
             row: vec![variable.into(), value.into()],
         };
@@ -2120,12 +2117,12 @@ mod tests {
 
     #[test]
     fn ica_ideam_follows_the_official_formulas() {
-        // Field data from the surface water report (443723): DO 7,36 ·
+        // Field data from the surface water report (100015): DO 7,36 ·
         // EC 667 · pH 8,16, plus TSS 50 and COD 79.
         let entry = |variable: &str, value: &str| GroupEntry {
             metadata: vec![
-                ("Archivo".into(), "443723.pdf".into()),
-                ("Código Muestra".into(), "443723".into()),
+                ("Archivo".into(), "100015.pdf".into()),
+                ("Código Muestra".into(), "100015".into()),
             ],
             row: vec![variable.into(), value.into()],
         };

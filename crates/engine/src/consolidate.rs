@@ -103,7 +103,7 @@ pub fn program_of_signature(signature: &[String]) -> Option<String> {
     })
 }
 
-/// Reports of the subcontracted series (`R 425522 …`).
+/// Reports of the subcontracted series (`R 200001 …`).
 pub fn is_contracted_source(name: &str) -> bool {
     let rest = name.trim_start();
     rest.strip_prefix('R')
@@ -337,7 +337,7 @@ mod tests {
     }
 
     fn contracted(source: &str, parameter: &str) -> Table {
-        let header = ["Item", "Parámetro", "Resultado", "Colector norte"];
+        let header = ["Item", "Parámetro", "Resultado", "Colector uno"];
         let row = ["1", parameter, "0,02", ""];
         Table {
             source: source.to_string(),
@@ -363,9 +363,9 @@ mod tests {
         let settings = ExtractionSettings::default();
         let groups = consolidate(
             &[
-                contracted("R 433249 Colector norte - 443718.pdf", "MOLIBDENO"),
-                contracted("R 433250 Colector norte - 443719.pdf", "Mercurio Total*"),
-                contracted("R 433251 Colector norte - 443720.pdf", "Mercurio Total"),
+                contracted("R 200002 Colector uno - 100012.pdf", "MOLIBDENO"),
+                contracted("R 200003 Colector uno - 100013.pdf", "Mercurio Total*"),
+                contracted("R 200004 Colector uno - 100014.pdf", "Mercurio Total"),
             ],
             &settings,
         );
@@ -391,18 +391,18 @@ mod tests {
     fn runoff_report_is_its_own_program() {
         let rules = crate::settings::default_group_rules();
         let program = program_for(
-            "2026-04-22 escorrentia 100m downstream 443723.pdf",
+            "2026-04-22 escorrentia 100m downstream 100015.pdf",
             &[],
             &rules,
         );
         assert_eq!(program, "agua_escorrentia");
         // Not confused with groundwater or surface water.
         assert_eq!(
-            program_for("2026-04-13 pozo 1 441542.pdf", &[], &rules),
+            program_for("2026-04-13 pozo 1 100008.pdf", &[], &rules),
             "agua_subterranea"
         );
         assert_eq!(
-            program_for("2026-03-10 superficial 436634.pdf", &[], &rules),
+            program_for("2026-03-10 superficial 100006.pdf", &[], &rules),
             "agua_superficial"
         );
     }

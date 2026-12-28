@@ -220,18 +220,18 @@ Missing:
       variable heights (collapsed/expanded cards) and fixed headers; it is not
       adopted yet.
 
-### Official single-parameter reports (ChemiLab `R …`)
+### Official single-parameter reports (external lab, `R …`)
 
-They are per-parameter reports (e.g. `R 433259 … 443723`: Total Mercury). They
+They are per-parameter reports (e.g. `R 200005 … 100015`: Total Mercury). They
 **do not carry the "información de campo" line** (pH, conductivity, oxygen,
 temperature), so they are not useful for the ICA; it is not an extraction failure,
-the content is not there. The `2026-04-22 … 443723` reports do carry it, and that
+the content is not there. The `2026-04-22 … 100015` reports do carry it, and that
 is where the ICA comes from.
 
 - [ ] The `R …` reports of the stream do carry **mercury**, which is missing from
       the main report. Today they do not enter as supplementary measurements
       because the `Código Muestra` is not captured: the result column is titled
-      `… 100m Aguas Abajo / 443723` (without the word "Código") and the code
+      `… 100m Aguas Abajo / 100015` (without the word "Código") and the code
       lives in another table (`N° Muestra / Código Interno / Identificación
       Cliente`). Decide whether to extract it so that they supplement (useful for
       BC/CCME WQI; it does not change the ICA). Careful: widening
@@ -250,7 +250,7 @@ No impact seen on the current corpora; noted in case they reappear.
 - [ ] `pickOutputPath` uses the UTC date (`toISOString`) in the default name: it
       can be a day back/forward depending on the time zone.
 - [ ] `natural_cmp` compares byte by byte; the order with accents/ñ can be odd.
-- [ ] Multi-level header rows with a numeric code (e.g. `441542`)
+- [ ] Multi-level header rows with a numeric code (e.g. `100008`)
       are shown as a number in the preview.
 - [ ] `add_field_measurements`: if a results table has a variable column but none
       for the result, the field measurements go to the last column (which could

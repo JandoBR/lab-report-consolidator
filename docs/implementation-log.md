@@ -416,7 +416,7 @@ backlog).
 - Its limits are those of BC WQI plus faecal coliforms (1000), total
   coliforms (5000), permanganate consumption (3000) and nitrate (0.2).
 - Counts in scientific notation (`2,0E1`) are now read as a number.
-- The excursions match those of the reference workbook for sample 441542;
+- The excursions match those of the reference workbook for sample 100008;
   the final index does not, because the workbook departs from the formula (see
   `diseno.md`).
 - **Comparative table** (`pivote`) becomes *archived*.
@@ -511,7 +511,7 @@ index with the landfill wells and the second well set together.
   suspended solids. The formulas were taken from the cells of the reference
   workbook (sheet `9.1.A_…_3`), not from Annex 4, which has some of them badly
   transcribed.
-- Validated against the surface-water sample 436634: ICOMO 0.7697 (MALA) and
+- Validated against the surface-water sample 100006: ICOMO 0.7697 (MALA) and
   ICOSUS 0.265 (BUENA).
 - The indices and sub-indices are **clamped to 0–1** (the index scale); when
   the raw value falls outside the range, the cell says so with «(recortado)». So
@@ -531,7 +531,7 @@ index with the landfill wells and the second well set together.
   used, as in ICOMO, pending a better source.
 - The sub-indices and the index are clamped to 0–1 with the «(recortado)» mark.
 - No example in the reference workbook to validate against; it is tested with the
-  field data from the stream (443723): ICA 0.5941 (REGULAR).
+  field data from the stream (100015): ICA 0.5941 (REGULAR).
 - **Field information**: in runoff reports, dissolved oxygen, conductivity and
   pH come in the "información de campo" text line, not as table rows. The
   extractor (`field_measurements`) reads them from that line and adds them as
@@ -586,7 +586,7 @@ uses curated parameter names:
 - In the interface: **«Una sola hoja (matriz + índices)»** checkbox and **double click
   on a parameter name** to rename it; the renames are stored in
   all the outputs of the group, so that the composed sheet stays consistent.
-- Verified with surface-water sample 436634: a single sheet with the matrix sorted
+- Verified with surface-water sample 100006: a single sheet with the matrix sorted
   and renamed (Alcalinidad Total, Aluminio…), plus the ICOMO (0.7697 MALA)
   and ICOSUS (0.265 BUENA) blocks. New tests: `pivot_renames_rows_and_sorts_them`
   and `compose_stacks_outputs_in_one_sheet` (corpus, 17 in total).
@@ -726,7 +726,7 @@ uses curated parameter names:
 ## 2026-10-11 — Leachate: program, discharge/reuse standards and pivot with two limits
 
 The client provided a treated-leachate report (output of the osmosis plant,
-`2026-04-16 Salida Planta de Osmosis 441907.pdf`) and its restrictions table
+`2026-04-16 Salida Planta de Osmosis 100011.pdf`) and its restrictions table
 (`RESTRICCIONES LIXIVIADOS.xlsx`). The regulations were reviewed:
 
 - **Res. 631 de 2015, art. 14** («Tratamiento y disposición de residuos») is the
@@ -1041,7 +1041,7 @@ indices of the wells; the client has yet to confirm the lead value.
 The groups of the consolidated list no longer show their raw header. They are
 named after their outputs («Matriz de resultados», «Matriz e índices», «Índice
 ICOMO», «Biogás», «Eficiencia de lixiviado», …) and the reports of the
-subcontracted series (`R 425522 …`) are called «Contratado». The header stays in
+subcontracted series (`R 200001 …`) are called «Contratado». The header stays in
 the tooltip and the search matches the new name too.
 
 The same names are used for the sheets of the consolidated Excel file: the tab
@@ -1133,7 +1133,7 @@ the workbook. A difference above 20 mm marks the point red.
 Groups are named by their content instead of by the profile alone: the table
 caption (without «Tabla N.»), the program label for plain lists, and for the
 subcontracted `R …` series «ID Muestras» or the parameter («Molibdeno»,
-«Mercurio · Colector norte»). Excel sheets start with a short category
+«Mercurio · Colector uno»). Excel sheets start with a short category
 (`Subt - …`, `Bio - …`). The comparison table is no longer activated by
 itself and the indices are not preselected for the subcontracted or non-result
 tables. The index sheet has a styled header, links to each sheet and no
