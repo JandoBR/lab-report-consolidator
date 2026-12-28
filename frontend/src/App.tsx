@@ -86,7 +86,6 @@ const GROUP_TITLES: Record<string, string> = {
   lixiviado: "Eficiencia de lixiviado",
   material_particulado: "Material particulado (ICA IDEAM)",
   estabilidad: "Estabilidad",
-  pma: "Plan de manejo",
 };
 
 const INDEX_PROFILES = new Set(["icomo", "icosus", "ica", "bc_wqi", "ccme_wqi"]);
@@ -292,7 +291,7 @@ export default function App() {
     setPaths((current) => {
       const merged = [...current];
       for (const path of incoming) {
-        if (!/\.(pdf|xlsx|docx)$/i.test(path)) continue;
+        if (!/\.(pdf|xlsx)$/i.test(path)) continue;
         if (!merged.includes(path)) merged.push(path);
       }
       return merged;
@@ -303,11 +302,17 @@ export default function App() {
     let unlisten = () => {};
     api
       .onFileDrop({
-        onDrop: (dropped) =>
+        onDrop: (dropped) => {
+          if (dropped.some((path) => /\.docx$/i.test(path))) {
+            setError(
+              "El plan de manejo ahora se genera en la app «Consucaribe Informe Anual». El Word no se agregó.",
+            );
+          }
           void api
             .expandPaths(dropped)
             .then(addPaths)
-            .catch((err: unknown) => setError(String(err))),
+            .catch((err: unknown) => setError(String(err)));
+        },
         onDrag: setDragging,
       })
       .then((fn) => {

@@ -27,6 +27,7 @@ pub use extract::{
 pub use flatten::tables_by_document;
 pub use models::{header_signature, meta_get, signature_key, GroupEntry, Table, TableGroup};
 pub use pma::extract_pma_docx;
+pub use pma_sheet::write_pma_workbook;
 pub use profiles::{
     build_profile, correct_table, default_limits, indices, limit_key, limit_summary, list_norms,
     list_profiles, norm_name, parse_measurement, profile_name, supplement_values, unit_factor,

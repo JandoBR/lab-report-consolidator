@@ -1,12 +1,16 @@
-//! Excel layout of the PMA profile: one action per row, the card and the
+//! Workbook of the management plan (PMA): one action per row, the card and the
 //! measure merged over their actions, and one colour per card.
 
-use rust_xlsxwriter::{Color, Format, FormatAlign, FormatBorder, Worksheet, XlsxError};
+use std::path::Path;
 
-use crate::profiles::ProfileBlock;
+use rust_xlsxwriter::{Color, Format, FormatAlign, FormatBorder, Workbook, Worksheet, XlsxError};
+
+use crate::error::EngineError;
+use crate::models::Table;
 
 /// Width of each column and the characters that fit in one of its lines.
 const COLUMNS: [(f64, usize); 3] = [(26.0, 24), (36.0, 34), (100.0, 95)];
+const HEADER: [&str; 3] = ["Nombre de la ficha", "Medida de manejo", "Acciones"];
 const LINE_HEIGHT: f64 = 15.0;
 const MAX_ROW_HEIGHT: f64 = 409.0;
 
@@ -67,11 +71,7 @@ fn write_span(
     Ok(())
 }
 
-pub(crate) fn write_pma_sheet(
-    worksheet: &mut Worksheet,
-    block: &ProfileBlock,
-) -> Result<(), XlsxError> {
-    let rows = &block.rows;
+fn write_pma_sheet(worksheet: &mut Worksheet, rows: &[Vec<String>]) -> Result<(), XlsxError> {
     let header = cell_format()
         .set_bold()
         .set_font_color(Color::White)
@@ -79,7 +79,7 @@ pub(crate) fn write_pma_sheet(
     worksheet.set_row_height(0, 30)?;
     for (index, (width, _)) in COLUMNS.iter().enumerate() {
         worksheet.set_column_width(index as u16, *width)?;
-        worksheet.write_string_with_format(0, index as u16, &block.columns[index], &header)?;
+        worksheet.write_string_with_format(0, index as u16, HEADER[index], &header)?;
     }
 
     let mut heights: Vec<f64> = rows.iter().map(|row| text_height(&row[2], 2)).collect();
@@ -118,4 +118,25 @@ pub(crate) fn write_pma_sheet(
     }
     worksheet.set_freeze_panes(1, 0)?;
     Ok(())
+}
+
+/// The three columns of the sheet from rows holding the code, the card, the
+/// measure and the action.
+fn sheet_rows(rows: &[Vec<String>]) -> Vec<Vec<String>> {
+    rows.iter()
+        .map(|row| {
+            let cell = |index: usize| row.get(index).cloned().unwrap_or_default();
+            vec![format!("{} · {}", cell(0), cell(1)), cell(2), cell(3)]
+        })
+        .collect()
+}
+
+/// Writes the cards read by `extract_pma_docx` to a workbook of their own.
+pub fn write_pma_workbook(table: &Table, output: &Path) -> Result<(), EngineError> {
+    let excel = |e: XlsxError| EngineError::Excel(e.to_string());
+    let mut workbook = Workbook::new();
+    let worksheet = workbook.add_worksheet();
+    worksheet.set_name("PMA").map_err(excel)?;
+    write_pma_sheet(worksheet, &sheet_rows(&table.rows)).map_err(excel)?;
+    workbook.save(output).map_err(excel)
 }

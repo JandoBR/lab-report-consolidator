@@ -88,6 +88,12 @@ export type BuildResult = {
   errors: number;
 };
 
+/// Files written and topics that could not be.
+export type Exported = {
+  files: string[];
+  failures: { topic: string; message: string }[];
+};
+
 export type PointField =
   | "id_punto_m"
   | "vereda"
@@ -120,6 +126,14 @@ export const emptyAnlaSection: AnlaSectionData = {
 };
 
 export const ANLA_SUBTERRANEA_ID = "anla-subterranea";
+export const ANLA_SUBTERRANEA_TITLE = "Aguas subterráneas";
+
+/// Plain names of the ANLA tables.
+export const TABLE_LABELS: Record<string, string> = {
+  PuntoMuestreoAguaSubter: "Puntos de muestreo",
+  MuestreoFisicoquimSubterTB: "Muestras",
+  ParamFisicoquimSubterTB: "Resultados por parámetro",
+};
 
 export const addReports = (paths: string[]) =>
   invoke<AddResult>("anla_subterranea_add_reports", { paths });
@@ -129,8 +143,8 @@ export const removeReport = (id: number) =>
 export const clearReports = () => invoke<void>("anla_subterranea_clear_reports");
 export const buildTables = (info: AnlaProjectInfo) =>
   invoke<BuildResult>("anla_subterranea_build", { info });
-export const exportTables = (info: AnlaProjectInfo, dir: string, overwrite = false) =>
-  invoke<string[]>("anla_subterranea_export", { info, dir, overwrite });
+export const exportReport = (info: AnlaProjectInfo, dir: string, withPlan: boolean, overwrite = false) =>
+  invoke<Exported>("export_report", { info, dir, withPlan, overwrite });
 export const getOptions = () => invoke<Options>("anla_subterranea_options");
 export const startupFolder = () => invoke<string[]>("startup_folder");
 

@@ -134,7 +134,6 @@ Current profiles:
 | `ica` | Índice ICA (IDEAM) | Self-contained report: the matrix + water quality in surface streams (IDEAM): DO, TSS, COD, EC and pH sub-indices, the index and its classification. One value per sample. |
 | `biogas` | Biogás: matriz y emisiones GEI | Biogas report: the table by monitoring point (stack) in the rows and, when it carries mass concentrations (mg/m³), the GHG emissions calculation (`CARGA = gas × caudal / 1e6` in Kg/h → Kg/d → Ton/year; `GEI = CO2(Ton/year) + 28 × CH4(Ton/year)`), with a TOTAL row. The table in % only writes the matrix. |
 | `material_particulado` | Material particulado (ICA IDEAM) | Air report: PM10 and PM2.5 daily by station, the ICA calculated from each concentration (Res. 2254 de 2017), and the summary of compliance and categories. |
-| `pma` | Plan de manejo | Management plan cards from a `.docx` (`pma.rs`): one row per action, cards stacked, the card and the measure merged over their actions, with its own Excel layout (`pma_sheet.rs`). PDF input is not supported yet. |
 | `estabilidad` | Estabilidad de la masa de residuos | Stability annex (`.xlsx`): the mesh points against the baseline, the maximum weekly difference per month (3A–3C), the piezometer readings of the latest quarter and of the immediately preceding one with their difference (4–6) and the inclinometer listing (7). The `.xlsx` reader flattens the mesh sheet, the piezometer sheet and any KLION inclinometer export into one table; tables 5–6 only appear when the workbook has that preceding quarter and table 7 when the inclinometers do, and the notes name what is missing. |
 
 All the reports (`bc_wqi`, `ccme_wqi`, `icomo`, `icosus`, `ica`) are
@@ -421,7 +420,10 @@ project of §7, which gathers quarterly projects and is still on hold. It shares
 `../../frontend/src` (`frontend/node_modules` is a symlink to the main one and
 Vite `resolve.dedupe` keeps a single React). Run it with `npm run dev:annual`.
 
-Its first section is the **ANLA** deliverable, **groundwater only** for now:
+One set of steps serves every topic, with one list of files, one list of tables
+and one export (`api/export.rs`). The topics for now are the management plan
+(`.docx`, `api/plan_manejo.rs`) and the **ANLA** deliverable, **groundwater
+only**:
 
 - `crates/anla` (`consucaribe-anla`) builds the three tables
   `PuntoMuestreoAguaSubter`, `MuestreoFisicoquimSubterTB` and
@@ -438,13 +440,13 @@ Its first section is the **ANLA** deliverable, **groundwater only** for now:
   own name and unit — never a "nearest" code.
 - A sample is the `Código Muestra`; reports sharing it are merged (the one with
   the sampling date is the sample, the others only add missing parameters).
-  Missing data is left empty and reported as **pending**, and the export is
-  refused while there are **errors**; issues carry a severity
-  (error/pending/info).
+  Missing data is left empty and reported as **pending**; issues carry a
+  severity (error/pending/info). **Errors** warn but do not stop the export: a
+  value that cannot be read stays empty and `LEAME.txt` lists it.
 
-The screen holds the report list, the project data form (`proyecto.json` in the
-app data directory), the per-point blocks, the preview of the three tables, the
-issues panel and «Exportar tablas ANLA».
+The steps are «Agregar archivos» (files by topic), «Datos» (the project data,
+`proyecto.json` in the app data directory), «Revisar» (searchable list of tables
+by topic, their preview and the issues) and «Exportar».
 
 ## Glossary
 

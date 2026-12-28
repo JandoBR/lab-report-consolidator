@@ -1560,7 +1560,7 @@ fn collect_sources(path: &std::path::Path, out: &mut Vec<String>, depth: usize) 
     } else if path
         .extension()
         .map(|ext| {
-            ["pdf", "xlsx", "docx"]
+            ["pdf", "xlsx"]
                 .iter()
                 .any(|k| ext.eq_ignore_ascii_case(k))
         })

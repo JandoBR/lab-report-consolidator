@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { ask, open } from "@tauri-apps/plugin-dialog";
 import { X } from "lucide-react";
+import { basename } from "../../../../frontend/src/components/FileDrop";
 import { Button, Card, Spinner } from "../../../../frontend/src/components/ui";
 import { askToConfirm } from "../../../../frontend/src/components/ConfirmDialog";
 import {
@@ -12,10 +13,10 @@ import {
   setProjectOutput,
 } from "../api";
 import LicenceData from "../LicenceData";
-import type { SectionProps } from "./types";
+import type { InformeProps } from "./types";
 import Datos from "./steps/Datos";
 import Exportar from "./steps/Exportar";
-import Informes from "./steps/Informes";
+import Informes, { type FileGroup } from "./steps/Informes";
 import Revision from "./steps/Revision";
 import {
   addReports,
@@ -25,31 +26,39 @@ import {
   emptyPoint,
   exportConflict,
   exportError,
-  exportTables,
+  exportReport,
+  ANLA_SUBTERRANEA_TITLE,
   listReports,
   removeReport,
   startupFolder,
   type AnlaProjectInfo,
   type AnlaSectionData,
   type BuildResult,
+  type Exported,
   type FileError,
   type PointField,
   type ReportView,
 } from "./anla-subterranea-api";
+import { PLAN_TITLE, getPlan, removePlan, setPlan, type Plan } from "./plan-manejo-api";
 
-export default function AnlaSubterranea({
+const PLAN_KEY = "plan";
+const isPdf = (path: string) => /\.pdf$/i.test(path);
+const isDocx = (path: string) => /\.docx$/i.test(path);
+
+/// The whole annual report: one set of steps for every topic.
+export default function Informe({
   common,
   onCommonChange,
   options,
-  sectionTitle,
   data: saved,
   onChange,
   step,
   onStep,
   onMaxStep,
   exportDir,
+  onOutputSaved,
   notices,
-}: SectionProps) {
+}: InformeProps) {
   const data = useMemo(
     () => ({ ...emptyAnlaSection, ...(saved as Partial<AnlaSectionData>) }),
     [saved],
@@ -60,15 +69,15 @@ export default function AnlaSubterranea({
   const [problems, setProblems] = useState<FileError[]>(() => notices ?? []);
   const [result, setResult] = useState<BuildResult | null>(null);
   const [dest, setDest] = useState(exportDir ?? "");
-  const [savedFiles, setSavedFiles] = useState<string[]>([]);
+  const [plan, setCurrentPlan] = useState<Plan | null>(null);
+  const [exported, setExported] = useState<Exported | null>(null);
   const [analyzing, setAnalyzing] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [error, setError] = useState("");
   const [dragging, setDragging] = useState(false);
   const [ready, setReady] = useState(false);
   const [pending, setPending] = useState<string[]>([]);
-  const [done, setDone] = useState<{ reports: number; failed: number } | null>(null);
-  const [revisionTable, setRevisionTable] = useState<string | null>(null);
+  const [done, setDone] = useState<{ reports: number; plan: boolean; failed: number } | null>(null);
   const buildSeq = useRef(0);
   const generation = useRef(0);
   const addSeq = useRef(0);
@@ -77,13 +86,17 @@ export default function AnlaSubterranea({
   const initialReports = useRef<number | null>(null);
 
   useEffect(() => {
-    listReports()
-      .then((current) => {
-        setReports(current);
-        initialReports.current = current.length;
-      })
-      .catch((e) => setError(`No se pudieron cargar los datos de la sección: ${errorMessage(e)}`))
-      .finally(() => setReady(true));
+    const failed = (e: unknown) =>
+      setError(`No se pudieron cargar los archivos del proyecto: ${errorMessage(e)}`);
+    void Promise.all([
+      listReports()
+        .then((current) => {
+          setReports(current);
+          initialReports.current = current.length;
+        })
+        .catch(failed),
+      getPlan().then(setCurrentPlan).catch(failed),
+    ]).finally(() => setReady(true));
   }, []);
 
   useEffect(() => {
@@ -97,26 +110,52 @@ export default function AnlaSubterranea({
   }, [exportDir]);
 
   const add = useCallback(async (paths: string[]) => {
+    const pdfs = paths.filter((path) => !isDocx(path));
+    const word = paths.find(isDocx);
     if (paths.length === 0) return;
     const seq = ++addSeq.current;
     const started = generation.current;
+    const current = () => seq === addSeq.current && started === generation.current;
     reading.current += 1;
     setAnalyzing(true);
     setError("");
+    const errors: FileError[] = [];
+    let read = 0;
+    let planRead = false;
     try {
-      const added = await addReports(paths);
-      if (seq !== addSeq.current || started !== generation.current) return;
-      setReports(added.reports);
-      const addedFiles = new Set(added.reports.map((r) => r.path));
+      if (pdfs.length > 0) {
+        try {
+          const added = await addReports(pdfs);
+          if (!current()) return;
+          setReports(added.reports);
+          errors.push(...added.errors);
+          read = Math.max(0, pdfs.length - added.errors.length);
+        } catch (e) {
+          if (!current()) return;
+          setError(`No se pudieron leer los informes: ${errorMessage(e)}`);
+        }
+      }
+      if (word) {
+        try {
+          const next = await setPlan(word);
+          if (!current()) return;
+          setCurrentPlan(next);
+          planRead = true;
+        } catch (e) {
+          if (!current()) return;
+          errors.push({ file: word, message: `${basename(word)}: ${errorMessage(e)}` });
+        }
+      }
+      const failed = new Set(errors.map((problem) => problem.file));
+      const retried = new Set(paths.filter((path) => !failed.has(path)).map(basename));
       setProblems((prev) => {
         const merged = new Map(
-          prev.filter((p) => !addedFiles.has(p.file)).map((p) => [p.file, p]),
+          prev.filter((p) => !retried.has(basename(p.file))).map((p) => [p.file, p]),
         );
-        for (const problem of added.errors) merged.set(problem.file, problem);
+        for (const problem of errors) merged.set(problem.file, problem);
         return [...merged.values()];
       });
-      const read = paths.length - added.errors.length;
-      if (read > 0) setDone({ reports: read, failed: added.errors.length });
+      if (read > 0 || planRead) setDone({ reports: read, plan: planRead, failed: errors.length });
     } catch (e) {
       if (started === generation.current) {
         setError(`No se pudieron leer los informes: ${errorMessage(e)}`);
@@ -128,12 +167,20 @@ export default function AnlaSubterranea({
   }, []);
 
   const stage = useCallback((paths: string[]) => {
-    const pdfs = paths.filter((path) => path.toLowerCase().endsWith(".pdf"));
-    if (pdfs.length === 0) return;
-    setPending((current) => [...new Set([...current, ...pdfs])]);
+    const known = paths.filter((path) => isPdf(path) || isDocx(path));
+    setError(
+      known.length === paths.length
+        ? ""
+        : "Solo se pueden agregar informes en PDF y el plan de manejo en Word (.docx). Los demás archivos no se agregaron.",
+    );
+    if (known.length > 0) setPending((current) => [...new Set([...current, ...known])]);
   }, []);
 
   const addBatch = async () => {
+    if (pending.filter(isDocx).length > 1) {
+      setError("El proyecto lleva un solo plan de manejo. Deja un solo Word en la lista.");
+      return;
+    }
     const paths = pending;
     setPending([]);
     await add(paths);
@@ -153,20 +200,32 @@ export default function AnlaSubterranea({
 
   useEffect(() => {
     let off: (() => void) | undefined;
+    let gone = false;
     void getCurrentWebview()
       .onDragDropEvent((event) => {
+        if (gone) return;
         const kind = event.payload.type;
         if (kind === "over" || kind === "enter") setDragging(true);
         else setDragging(false);
         if (kind === "drop") stage(event.payload.paths);
       })
-      .then((fn) => (off = fn))
+      .then((fn) => {
+        if (gone) fn();
+        else off = fn;
+      })
       .catch((e) => setError(`No se pudo activar arrastrar y soltar: ${errorMessage(e)}`));
-    return () => off?.();
+    return () => {
+      gone = true;
+      off?.();
+    };
   }, [stage]);
 
   useEffect(() => {
     if (!ready) return;
+    if (reports.length === 0) {
+      setResult(null);
+      return;
+    }
     const seq = ++buildSeq.current;
     const timer = setTimeout(() => {
       buildTables(info)
@@ -183,7 +242,9 @@ export default function AnlaSubterranea({
     };
   }, [info, reports, ready]);
 
-  const maxStep = reports.length === 0 ? 2 : result ? 4 : 2;
+  const hasFiles = reports.length > 0 || plan !== null;
+  const building = reports.length > 0 && result === null;
+  const maxStep = hasFiles && !building ? 4 : 2;
 
   useEffect(() => {
     onMaxStep(maxStep);
@@ -191,14 +252,14 @@ export default function AnlaSubterranea({
 
   const pick = async () => {
     try {
-      const chosen = await open({ multiple: true, filters: [{ name: "Informes PDF", extensions: ["pdf"] }] });
+      const chosen = await open({ multiple: true, filters: [{ name: "Informes PDF y plan de manejo en Word", extensions: ["pdf", "docx"] }] });
       if (chosen) stage(Array.isArray(chosen) ? chosen : [chosen]);
     } catch (e) {
       setError(`No se pudo abrir el selector de archivos: ${errorMessage(e)}`);
     }
   };
 
-  const clear = async () => {
+  const clear = async (): Promise<boolean> => {
     const count = reports.length;
     const confirmed = await askToConfirm(
       count === 1
@@ -206,11 +267,11 @@ export default function AnlaSubterranea({
         : `Se quitarán los ${count} informes de este proyecto.`,
       count === 1 ? "Quitar" : "Quitar todos",
     );
-    if (!confirmed) return;
+    if (!confirmed) return false;
     generation.current += 1;
     setError("");
     setDone(null);
-    setProblems([]);
+    setProblems((prev) => prev.filter((problem) => isDocx(problem.file)));
     let failure: unknown = null;
     try {
       await clearReports();
@@ -222,25 +283,25 @@ export default function AnlaSubterranea({
     } catch (e) {
       if (failure === null) {
         setError(`No se pudieron actualizar los informes: ${errorMessage(e)}`);
-        return;
+        return true;
       }
     }
     if (failure !== null) {
       setError(`No se pudieron quitar los informes: ${errorMessage(failure)}`);
     }
+    return true;
   };
 
-  const removeMany = async (ids: number[]) => {
-    if (ids.length === 0) return;
+  const removeMany = async (ids: number[]): Promise<boolean> => {
+    if (ids.length === 0) return true;
     if (ids.length === reports.length) {
-      await clear();
-      return;
+      return clear();
     }
     if (
       ids.length > 1 &&
       !(await askToConfirm(`Se quitarán ${ids.length} informes de este proyecto.`, "Quitar"))
     ) {
-      return;
+      return false;
     }
     setError("");
     let failure: unknown = null;
@@ -254,30 +315,45 @@ export default function AnlaSubterranea({
     } catch (e) {
       if (failure === null) {
         setError(`No se pudieron actualizar los informes: ${errorMessage(e)}`);
-        return;
+        return true;
       }
     }
     if (failure !== null) {
       setError(`No se pudo quitar el informe: ${errorMessage(failure)}`);
+    }
+    return true;
+  };
+
+  const removeFiles = async (keys: string[]) => {
+    const ids = keys.filter((key) => key !== PLAN_KEY).map(Number);
+    if (!(await removeMany(ids)) || !keys.includes(PLAN_KEY)) return;
+    try {
+      await removePlan();
+      setCurrentPlan(null);
+      setProblems((prev) => prev.filter((problem) => !isDocx(problem.file)));
+    } catch (e) {
+      setError(errorMessage(e));
     }
   };
 
   const openReport = (path: string) =>
     void openPath(path).catch((e) => setError(errorMessage(e)));
 
+  // The saved files stop matching once anything they come from changes.
+  useEffect(() => setExported(null), [info, reports, plan, dest]);
+
   const exportAll = async () => {
     const dir = dest.trim();
     if (dir === "") return;
     setExporting(true);
     setError("");
-    setSavedFiles([]);
+    setExported(null);
     try {
       let overwrite = false;
       for (;;) {
         try {
-          const files = await exportTables(info, dir, overwrite);
-          setSavedFiles(files);
-          void setProjectOutput(dir).catch(() => undefined);
+          setExported(await exportReport(info, dir, plan !== null, overwrite));
+          await setProjectOutput(dir).then(onOutputSaved).catch(() => undefined);
           break;
         } catch (e) {
           const existing = exportConflict(e);
@@ -369,6 +445,28 @@ export default function AnlaSubterranea({
   const revealSaved = (path: string) =>
     void revealPath(path).catch((e) => setError(errorMessage(e)));
 
+  const groups = useMemo<FileGroup[]>(
+    () => [
+      {
+        title: ANLA_SUBTERRANEA_TITLE,
+        items: reports.map((report) => ({
+          key: String(report.id),
+          file: report.file,
+          path: report.path,
+          detail: report.sample_date,
+          search: `${report.client_ref} ${report.sample_id}`,
+        })),
+      },
+      {
+        title: PLAN_TITLE,
+        items: plan
+          ? [{ key: PLAN_KEY, file: plan.file, path: plan.path, detail: "", search: "" }]
+          : [],
+      },
+    ],
+    [reports, plan],
+  );
+
   useEffect(() => {
     if (!done) return;
     const onKey = (event: KeyboardEvent) => {
@@ -400,30 +498,42 @@ export default function AnlaSubterranea({
 
       <main
         className={
-          step === 3 && result && reports.length > 0
+          step >= 3 && hasFiles && !building
             ? "flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden p-6"
             : "min-h-0 min-w-0 flex-1 overflow-y-auto overflow-x-hidden p-6"
         }
       >
         {step === 1 ? (
           <Informes
-            sectionTitle={sectionTitle}
-            reports={reports}
+            groups={groups}
             problems={problems}
             dragging={dragging}
             pending={pending}
-            busy={analyzing}
+            busy={analyzing || !ready}
             onPick={() => void pick()}
             onRemovePending={(path) => setPending((current) => current.filter((p) => p !== path))}
             onClearPending={() => setPending([])}
             onAddBatch={() => void addBatch()}
-            onRemove={(ids) => void removeMany(ids)}
+            onRemove={(keys) => void removeFiles(keys)}
             onOpen={openReport}
             onDismiss={dismiss}
           />
         ) : null}
 
-        {step === 2 ? (
+        {step === 2 && plan !== null && reports.length === 0 ? (
+          <Card className="fade-in mx-auto w-full max-w-2xl space-y-5 p-8 text-center">
+            <p className="text-lg text-gray-700">
+              El plan de manejo no necesita más datos. Aquí se piden los de la licencia cuando
+              agregas informes de aguas subterráneas.
+            </p>
+            <div className="flex justify-center gap-2">
+              <Button variant="secondary" onClick={() => onStep(1)}>
+                Atrás
+              </Button>
+              <Button onClick={() => onStep(3)}>Continuar</Button>
+            </div>
+          </Card>
+        ) : step === 2 ? (
           <div className="fade-in mx-auto w-full max-w-5xl space-y-4">
             <LicenceData
               common={common}
@@ -433,14 +543,13 @@ export default function AnlaSubterranea({
               onActRemoved={onActRemoved}
               onActRenamed={onActRenamed}
             />
-            <h2 className="text-lg font-bold text-gray-800">{sectionTitle}</h2>
+            <h2 className="text-lg font-bold text-gray-800">{ANLA_SUBTERRANEA_TITLE}</h2>
             <Datos
               data={data}
               onChange={onChange}
               options={options}
               onBack={() => onStep(1)}
               onContinue={() => {
-                setRevisionTable(null);
                 onStep(3);
               }}
             />
@@ -448,24 +557,24 @@ export default function AnlaSubterranea({
         ) : null}
 
         {step >= 3 ? (
-          reports.length === 0 ? (
+          !hasFiles ? (
             <Card className="fade-in mx-auto flex w-full max-w-2xl flex-col items-center justify-center gap-4 p-10 text-gray-500">
-              <p>Todavía no hay informes cargados.</p>
+              <p>Todavía no hay archivos cargados.</p>
               <Button variant="secondary" onClick={() => onStep(1)}>
-                Agregar informes
+                Agregar archivos
               </Button>
             </Card>
-          ) : !result ? (
+          ) : building ? (
             <Card className="fade-in mx-auto flex w-full max-w-2xl items-center justify-center p-10">
               <Spinner label="Armando las tablas…" />
             </Card>
           ) : step === 3 ? (
             <Revision
               result={result}
+              plan={plan}
               data={data}
               common={common}
               onEditPoint={setPoint}
-              initialTable={revisionTable ?? undefined}
               onBack={() => onStep(2)}
               onContinue={() => onStep(4)}
               onStep={onStep}
@@ -473,13 +582,13 @@ export default function AnlaSubterranea({
             />
           ) : (
             <Exportar
-              sectionTitle={sectionTitle}
               result={result}
-              reports={reports.length}
+              plan={plan}
               dest={dest}
               onDestChange={setDest}
               exporting={exporting}
-              saved={savedFiles}
+              exported={exported}
+              onReview={() => onStep(3)}
               onExport={() => void exportAll()}
               onOpen={openSaved}
               onReveal={revealSaved}
@@ -519,11 +628,18 @@ export default function AnlaSubterranea({
               ¡Listo!
             </h2>
             <p className="mt-2 text-lg text-gray-700">
-              {done.reports === 1
-                ? "Se leyó 1 informe."
-                : `Se leyeron ${done.reports} informes.`}
+              {[
+                done.reports > 0
+                  ? `${done.reports} ${done.reports === 1 ? "informe" : "informes"}`
+                  : "",
+                done.plan ? "el plan de manejo" : "",
+              ]
+                .filter(Boolean)
+                .join(" y ")
+                .replace(/^/, done.reports > 1 || (done.reports > 0 && done.plan) ? "Se leyeron " : "Se leyó ")}
+              .
               {done.failed > 0
-                ? ` ${done.failed === 1 ? "1 no se pudo leer" : `${done.failed} no se pudieron leer`}; mira la lista de informes.`
+                ? ` ${done.failed === 1 ? "1 no se pudo leer" : `${done.failed} no se pudieron leer`}; mira la lista de archivos.`
                 : ""}
             </p>
             <div className="mt-6 flex justify-center">

@@ -22,8 +22,14 @@ import {
   type ProjectFile,
   type ProjectMeta,
 } from "./api";
-import { SECTIONS, sectionShortTitle } from "./sections";
-import { getOptions, listReports, type Options } from "./sections/anla-subterranea-api";
+import Informe from "./sections/Informe";
+import {
+  ANLA_SUBTERRANEA_ID,
+  getOptions,
+  listReports,
+  type Options,
+} from "./sections/anla-subterranea-api";
+import { getPlan } from "./sections/plan-manejo-api";
 
 const LAST_SCALE = "informe-anual/escala";
 const NO_SECTION_DATA: Record<string, unknown> = {};
@@ -159,7 +165,7 @@ export default function App() {
     return () => off?.();
   }, [save]);
 
-  const adopt = useCallback((opened: OpenProjectResult, hasReports: boolean) => {
+  const adopt = useCallback((opened: OpenProjectResult, hasFiles: boolean) => {
     setProject(opened.project);
     setFile({
       common: {
@@ -175,7 +181,7 @@ export default function App() {
     setLoadError(opened.file_error ?? "");
     setSaveError("");
     setLoaded(!opened.file_error);
-    setStep(hasReports ? 3 : 1);
+    setStep(hasFiles ? 3 : 1);
     setMaxStep(2);
   }, []);
 
@@ -185,13 +191,11 @@ export default function App() {
       setPickerError("");
       try {
         const opened = await openProject(id);
-        let hasReports = false;
-        try {
-          hasReports = (await listReports()).length > 0;
-        } catch {
-          hasReports = false;
-        }
-        adopt(opened, hasReports);
+        const [reports, plan] = await Promise.allSettled([listReports(), getPlan()]);
+        const hasFiles =
+          (reports.status === "fulfilled" && reports.value.length > 0) ||
+          (plan.status === "fulfilled" && plan.value !== null);
+        adopt(opened, hasFiles);
         void refreshProjects();
       } catch (e) {
         setPickerError(`No se pudo abrir el proyecto: ${errorMessage(e)}`);
@@ -262,21 +266,24 @@ export default function App() {
     return typeof chosen === "string" ? chosen : null;
   }, []);
 
-  const section = SECTIONS[0];
-
   const startEmpty = () => {
     setSaveError("");
     setLoadError("");
     setLoaded(true);
   };
 
+  const outputSaved = useCallback(
+    (saved: ProjectMeta) => setProject((prev) => (prev?.id === saved.id ? saved : prev)),
+    [],
+  );
   const reportMaxStep = useCallback((max: number) => setMaxStep(max), []);
 
   const setCommon = (common: ProjectCommon) => setFile((prev) => ({ ...prev, common }));
-  const setSectionData = (id: string) => (data: Record<string, unknown>) =>
-    setFile((prev) => ({ ...prev, sections: { ...prev.sections, [id]: data } }));
-
-  const Component = section.component;
+  const setAnlaData = (data: Record<string, unknown>) =>
+    setFile((prev) => ({
+      ...prev,
+      sections: { ...prev.sections, [ANLA_SUBTERRANEA_ID]: data },
+    }));
 
   if (!project) {
     return (
@@ -332,8 +339,8 @@ export default function App() {
 
   return (
     <div className="flex h-full flex-col overflow-hidden">
-      <header className="flex items-center justify-between gap-4 border-b border-gray-200 bg-white px-6 py-4">
-        <div className="min-w-0">
+      <header className="flex shrink-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 border-b border-gray-200 bg-white px-6 py-3">
+        <div className="min-w-56 flex-1">
           <h1 className="truncate text-xl font-bold text-gray-900">{project.name}</h1>
           <p className="truncate text-sm text-gray-500">Consucaribe · {project.output}</p>
         </div>
@@ -401,18 +408,18 @@ export default function App() {
         </div>
       ) : null}
 
-      <Component
-        key={section.id}
+      <Informe
+        key={project.id}
         common={file.common}
         onCommonChange={setCommon}
         options={options}
-        sectionTitle={sectionShortTitle(section.title)}
-        data={file.sections[section.id] ?? NO_SECTION_DATA}
-        onChange={setSectionData(section.id)}
+        data={file.sections[ANLA_SUBTERRANEA_ID] ?? NO_SECTION_DATA}
+        onChange={setAnlaData}
         step={step}
         onStep={setStep}
         onMaxStep={reportMaxStep}
         exportDir={project.output}
+        onOutputSaved={outputSaved}
         notices={notices}
       />
     </div>

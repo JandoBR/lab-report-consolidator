@@ -43,6 +43,8 @@ fn excel_date(value: &str) -> Option<(ExcelDateTime, DateFmt)> {
     Some((excel, format))
 }
 
+const MAX_CELL_CHARS: usize = 32_767;
+
 fn write_table(table: &AnlaTable, path: &Path) -> Result<(), AnlaError> {
     let mut workbook = Workbook::new();
     let sheet = workbook.add_worksheet();
@@ -157,7 +159,10 @@ fn write_table(table: &AnlaTable, path: &Path) -> Result<(), AnlaError> {
                 };
                 sheet.write_with_format(r, c, &d, format)?;
             } else {
-                sheet.write_with_format(r, c, value, general)?;
+                // Excel rejects longer texts, and with them the whole workbook;
+                // the validation already reports the size.
+                let text: String = value.chars().take(MAX_CELL_CHARS).collect();
+                sheet.write_with_format(r, c, text, general)?;
             }
         }
     }
@@ -366,6 +371,29 @@ mod tests {
             Some(DateFmt::TimeSeconds)
         );
         assert!(excel_date("sin fecha").is_none());
+    }
+
+    #[test]
+    fn a_text_longer_than_a_cell_is_reported_and_still_exported() {
+        let mut tables = tables();
+        let column = tables
+            .punto
+            .schema
+            .fields
+            .iter()
+            .position(|f| f.name == "NOMBRE")
+            .unwrap();
+        assert!(!tables.punto.rows.is_empty());
+        tables.punto.rows[0][column] = "x".repeat(MAX_CELL_CHARS + 10);
+        let issues = crate::validate(&tables, &crate::Schemas::embedded());
+        let found = issues
+            .iter()
+            .find(|i| i.field == "NOMBRE" && i.severity == Severity::Error)
+            .unwrap();
+        assert!(found.message.chars().count() < 200);
+        let dir = temp_dir("largo");
+        assert!(write_tables(&tables, &issues, &[], &dir).is_ok());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

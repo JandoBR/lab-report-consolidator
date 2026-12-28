@@ -63,12 +63,14 @@ fn check_table(table: &AnlaTable, schemas: &Schemas, issues: &mut Vec<Issue>) {
             if field.kind == "String" {
                 if let Some(size) = field.size {
                     if value.chars().count() > size as usize {
+                        let shown: String = value.chars().take(80).collect();
+                        let more = if shown.len() < value.len() { "…" } else { "" };
                         issues.push(issue(
                             table,
                             r,
                             &field.name,
                             Severity::Error,
-                            format!("«{value}» supera los {size} caracteres"),
+                            format!("«{shown}{more}» supera los {size} caracteres"),
                         ));
                     }
                 }

@@ -1,20 +1,28 @@
 import { useMemo, useState } from "react";
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronDown, ChevronUp } from "lucide-react";
-import { Button, Card } from "../../../../../frontend/src/components/ui";
+import { Button } from "../../../../../frontend/src/components/ui";
 import { DataTable } from "../../../../../frontend/src/components/DataTable";
 import { cn } from "../../../../../frontend/src/lib/utils";
 import type { ProjectCommon } from "../../api";
-import { TableSelector } from "../../TableSelector";
+import { TableList, type TableSection } from "../../TableList";
 import {
+  ANLA_SUBTERRANEA_TITLE,
+  TABLE_LABELS,
   emptyPoint,
   type AnlaSectionData,
   type BuildResult,
+  type Issue,
   type PointField,
   type TableView,
 } from "../anla-subterranea-api";
 import { groupIssues, groupText, isAliasGroup, type IssueGroup } from "../groupIssues";
+import { PLAN_TITLE, type Plan } from "../plan-manejo-api";
+import { PlanTable } from "../PlanTable";
 
 const POINT_TABLE = "PuntoMuestreoAguaSubter";
+const PLAN_KEY = "plan";
+const NO_TABLES: TableView[] = [];
+const NO_ISSUES: Issue[] = [];
 
 const HOME_FIELDS = new Set([
   "EXPEDIENTE",
@@ -178,35 +186,33 @@ function TablePreview({
 
 export default function Revision({
   result,
+  plan,
   data,
   common,
   onEditPoint,
-  initialTable,
   onBack,
   onContinue,
   onStep,
   onAcceptAlias,
 }: {
-  result: BuildResult;
+  result: BuildResult | null;
+  plan: Plan | null;
   data: AnlaSectionData;
   common: ProjectCommon;
   onEditPoint: (ref: string, key: PointField, value: string) => void;
-  initialTable?: string;
   onBack: () => void;
   onContinue: () => void;
   onStep: (step: number) => void;
   onAcceptAlias: (name: string, rule: string) => void;
 }) {
-  const [tab, setTab] = useState(() => {
-    if (!initialTable) return 0;
-    const index = result.tables.findIndex((entry) => entry.name === initialTable);
-    return index >= 0 ? index : 0;
-  });
+  const tables = result?.tables ?? NO_TABLES;
+  const issues = result?.issues ?? NO_ISSUES;
+  const [selected, setSelected] = useState("");
   const [open, setOpen] = useState<boolean | null>(null);
 
   const groups = useMemo(
-    () => groupIssues(result.issues, result.tables.map((entry) => entry.name)),
-    [result.issues, result.tables],
+    () => groupIssues(issues, tables.map((entry) => entry.name)),
+    [issues, tables],
   );
   const errorGroups = useMemo(
     () => groups.filter((group) => group.severity === "error"),
@@ -234,63 +240,52 @@ export default function Revision({
 
   const help = useMemo(() => {
     const map = new Map<string, string>();
-    for (const entry of result.tables) {
+    for (const entry of tables) {
       entry.columns.forEach((name, position) => {
         const text = entry.descriptions?.[position];
         if (text) map.set(`${entry.name}\u0000${name}`, text);
       });
     }
     return map;
-  }, [result.tables]);
+  }, [tables]);
 
-  const index = Math.min(tab, result.tables.length - 1);
-  const table = result.tables[index];
-
-  const options = useMemo(
-    () =>
-      result.tables.map((entry) => ({
-        name: entry.name,
-        rows: entry.rows.length,
-        errors: result.issues.filter(
-          (issue) => issue.table === entry.name && issue.severity === "error",
-        ).length,
-        emptyRequired: entry.rows.reduce(
-          (total, row) =>
-            total +
-            row.reduce(
-              (count, cell, cellIndex) =>
-                count + (Boolean(entry.required[cellIndex]) && cell === "" ? 1 : 0),
-              0,
-            ),
-          0,
-        ),
-      })),
-    [result],
+  const sections = useMemo<TableSection[]>(
+    () => [
+      {
+        title: ANLA_SUBTERRANEA_TITLE,
+        items: tables.map((entry) => ({
+          key: entry.name,
+          name: TABLE_LABELS[entry.name] ?? entry.name,
+          file: `${entry.name}.xlsx`,
+          rows: entry.rows.length,
+          errors: issues.filter(
+            (issue) => issue.table === entry.name && issue.severity === "error",
+          ).length,
+          emptyRequired: entry.rows.reduce(
+            (total, row) =>
+              total + row.filter((cell, at) => cell === "" && entry.required[at]).length,
+            0,
+          ),
+        })),
+      },
+      {
+        title: PLAN_TITLE,
+        items: plan
+          ? [{ key: PLAN_KEY, name: "Fichas y acciones", file: plan.export_file, rows: plan.actions }]
+          : [],
+      },
+    ],
+    [tables, issues, plan],
   );
-
-  if (!table) {
-    return (
-      <div className="fade-in flex h-full flex-col gap-4">
-        <Card className="flex min-h-0 flex-1 items-center justify-center text-gray-500">
-          Sin tablas para mostrar.
-        </Card>
-        <div className="flex shrink-0 justify-end gap-2">
-          <Button variant="secondary" onClick={onBack}>
-            Atrás
-          </Button>
-          <Button onClick={onContinue}>Continuar</Button>
-        </div>
-      </div>
-    );
-  }
+  const keys = sections.flatMap((section) => section.items.map((item) => item.key));
+  const current = keys.includes(selected) ? selected : keys[0];
+  const table = tables.find((entry) => entry.name === current);
 
   const showDetails = open ?? errors > 0;
   const tone = errors > 0 ? "error" : fixable > 0 ? "pending" : "ok";
   const headline =
     errors > 0
-      ? errors === 1
-        ? "Hay 1 error que impide exportar"
-        : `Hay ${errors} errores que impiden exportar`
+      ? `Hay ${errors} ${errors === 1 ? "dato" : "datos"} por corregir. Puedes exportar de todos modos.`
       : fixable > 0
         ? fixable === 1
           ? "Falta 1 cosa que puedes completar"
@@ -299,7 +294,7 @@ export default function Revision({
 
   const status = {
     error: {
-      box: "border-red-200 bg-red-50 text-red-900",
+      box: "border-amber-300 bg-amber-50 text-amber-900",
       icon: <AlertCircle className="h-6 w-6 shrink-0 text-red-600" />,
     },
     pending: {
@@ -317,11 +312,7 @@ export default function Revision({
   const itemKey = (group: IssueGroup) =>
     `${group.severity}\u0000${group.table}\u0000${group.field}\u0000${group.name ?? ""}\u0000${group.message}\u0000${group.count}`;
 
-  const openPointsTable = () => {
-    const index = result.tables.findIndex((entry) => entry.name === POINT_TABLE);
-    if (index >= 0) setTab(index);
-    onStep(3);
-  };
+  const openPointsTable = () => setSelected(POINT_TABLE);
 
   const itemText = (group: IssueGroup) => (
     <>
@@ -356,7 +347,7 @@ export default function Revision({
           ) : null}
         </div>
         {showDetails ? (
-          <div className="max-h-56 overflow-y-auto border-t border-current/10 bg-white text-gray-800">
+          <div className="max-h-48 overflow-y-auto border-t border-current/10 bg-white text-gray-800">
             {actionable.length > 0 ? (
               <ul className="divide-y divide-gray-100">
                 {actionable.map((group) => {
@@ -420,24 +411,30 @@ export default function Revision({
         ) : null}
       </div>
 
-      <div className="flex min-h-9 shrink-0 flex-wrap items-center gap-2">
-        <TableSelector tables={options} selected={index} onSelect={setTab} />
-      </div>
-
-      <div className="relative flex min-h-0 min-w-0 flex-1 flex-col gap-2">
-        {table.name === POINT_TABLE ? (
-          <p className="shrink-0 text-sm text-gray-600">
-            Puedes escribir en las celdas blancas: ID del punto, vereda, acto, capa, cota y
-            coordenadas. Lo demás sale de los informes o de los datos de la licencia.
-          </p>
-        ) : null}
-        <TablePreview
-          table={table}
-          result={result}
-          data={data}
-          common={common}
-          onEditPoint={onEditPoint}
-        />
+      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-[17rem_1fr] gap-4 pt-1">
+        <TableList sections={sections} selected={current} onSelect={setSelected} />
+        <div className="flex min-h-0 min-w-0 flex-col gap-2">
+          {current === POINT_TABLE ? (
+            <p className="shrink-0 text-sm text-gray-600">
+              Puedes escribir en las celdas blancas: ID del punto, vereda, acto, capa, cota y
+              coordenadas. Lo demás sale de los informes o de los datos de la licencia.
+            </p>
+          ) : null}
+          {current === PLAN_KEY && plan ? (
+            <div className="relative min-h-0 flex-1">
+              <PlanTable cards={plan.cards} />
+            </div>
+          ) : table && result ? (
+            <TablePreview
+              key={table.name}
+              table={table}
+              result={result}
+              data={data}
+              common={common}
+              onEditPoint={onEditPoint}
+            />
+          ) : null}
+        </div>
       </div>
 
       <div className="flex shrink-0 justify-end gap-2">

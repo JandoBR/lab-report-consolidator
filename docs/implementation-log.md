@@ -1301,3 +1301,22 @@ The annual app exports it as `Historico_pozos.xlsx` with the ANLA files: same
 reports, same button, and the same staging, so a failure leaves none of them
 half written. «Exportar» shows how many wells and samples it holds and which
 reports it leaves out (e.g. without a sampling date).
+
+### 2026-12-28: management plan and a single flow
+
+The annual app also reads the management plan `.docx` with the engine's
+`extract_pma_docx`, copies it to `plan-de-manejo/` inside the project (one file;
+a new one replaces it only if it can be read) and exports `Plan_de_manejo.xlsx`
+with `write_pma_workbook`, the same sheet the main app wrote with its `pma`
+profile. The main app no longer reads it: the profile and its label are gone,
+and a plan that an older project holds stays listed with a notice that points to
+the annual app (cache v11).
+
+Every topic shares the same four steps (`sections/Informe.tsx`): PDFs and the
+Word are added together and listed by topic, «Revisar» has a side list of tables
+with search and sections (`TableList.tsx`, after the «Consolidado» view of the
+main app), and one button exports everything (`api/export.rs`). A topic that
+cannot be written is reported and does not stop the others. Errors in the ANLA
+tables no longer refuse the export: the screens warn, a value that cannot be
+read stays empty, and `LEAME.txt` lists them in «7. Datos por corregir», a
+section that only appears when there are any.

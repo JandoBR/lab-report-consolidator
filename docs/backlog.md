@@ -157,10 +157,10 @@ Missing:
       digit errors would be silent. Instead the app warns that such a PDF has
       no text layer. The biota and ANLA GDB sample files in `muestras/` are
       inputs for 9.6/9.7, not stability data.
-- [ ] **PMA cards from PDF**: only `.docx` is read; a real PDF of the plan is
+- [ ] **PMA cards from PDF** (annual app): only `.docx` is read; a real PDF of the plan is
       needed. The layout is vertical (one action per row).
 - [ ] **Two-level headers enable controls that do nothing**: a block with
-      `extra_header_rows` (Tabla 7, PMA) shows the column reorder/rename
+      `extra_header_rows` (Tabla 7) shows the column reorder/rename
       controls, but those profiles ignore `column_order` and renames. Hide the
       controls unless the profile consumes them.
 - [ ] Define the set of real profiles. For now only `BC_WQI` (groundwater/

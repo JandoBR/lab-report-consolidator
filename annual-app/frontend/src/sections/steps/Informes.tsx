@@ -2,18 +2,25 @@ import { useMemo, useState } from "react";
 import { ChevronDown, ChevronRight, FileText, Search, Trash2, X } from "lucide-react";
 import { Button, Card } from "../../../../../frontend/src/components/ui";
 import { FileDrop, FileRow, basename } from "../../../../../frontend/src/components/FileDrop";
-import type { FileError, ReportView } from "../anla-subterranea-api";
+import type { FileError } from "../anla-subterranea-api";
+import { fold } from "../../text";
 
-function fold(text: string) {
-  return text
-    .normalize("NFD")
-    .replace(/[̀-ͯ]/g, "")
-    .toLowerCase();
-}
+export type FileItem = {
+  key: string;
+  file: string;
+  path: string;
+  detail: string;
+  /// Other text the search looks at.
+  search: string;
+};
+
+/// The files of one topic of the report.
+export type FileGroup = { title: string; items: FileItem[] };
+
+const isDocx = (path: string) => /\.docx$/i.test(path);
 
 export default function Informes({
-  sectionTitle,
-  reports,
+  groups,
   problems,
   dragging,
   pending,
@@ -26,8 +33,7 @@ export default function Informes({
   onOpen,
   onDismiss,
 }: {
-  sectionTitle: string;
-  reports: ReportView[];
+  groups: FileGroup[];
   problems: FileError[];
   dragging: boolean;
   pending: string[];
@@ -36,39 +42,48 @@ export default function Informes({
   onRemovePending: (path: string) => void;
   onClearPending: () => void;
   onAddBatch: () => void;
-  onRemove: (ids: number[]) => void;
+  onRemove: (keys: string[]) => void;
   onOpen: (path: string) => void;
   onDismiss: (file: string) => void;
 }) {
   const [query, setQuery] = useState("");
-  const [selected, setSelected] = useState<number[]>([]);
-  const [expanded, setExpanded] = useState(false);
+  const [selected, setSelected] = useState<string[]>([]);
+  const [expanded, setExpanded] = useState<string[]>([]);
 
-  const has = reports.length > 0;
+  const files = useMemo(() => groups.flatMap((group) => group.items), [groups]);
+  const has = files.length > 0;
   const existing = useMemo(
-    () => new Set(reports.map((report) => report.file.toLowerCase())),
-    [reports],
+    () => new Set(files.map((item) => item.file.toLowerCase())),
+    [files],
   );
-  const fresh = pending.filter((path) => !existing.has(basename(path).toLowerCase()));
+  const hasPlan = files.some((item) => isDocx(item.file));
+  const isRepeated = (path: string) =>
+    !isDocx(path) && existing.has(basename(path).toLowerCase());
+  const fresh = pending.filter((path) => !isRepeated(path));
   const problemByFile = useMemo(
     () => new Map(problems.map((problem) => [basename(problem.file), problem])),
     [problems],
   );
+  const searching = query.trim() !== "";
   const visible = useMemo(() => {
     const needle = fold(query.trim());
-    if (needle === "") return reports;
-    return reports.filter((report) =>
-      fold(`${report.file} ${report.client_ref} ${report.sample_id}`).includes(needle),
-    );
-  }, [reports, query]);
-  const selectedHere = selected.filter((id) => reports.some((report) => report.id === id));
-  const allSelected = has && selectedHere.length === reports.length;
-  const open = query.trim() !== "" || expanded;
+    return groups
+      .map((group) => ({
+        title: group.title,
+        all: group.items,
+        items: group.items.filter((item) =>
+          fold(`${group.title} ${item.file} ${item.search}`).includes(needle),
+        ),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [groups, query]);
+  const selectedHere = selected.filter((key) => files.some((item) => item.key === key));
+  const allSelected = has && selectedHere.length === files.length;
   const orphanProblems = problems.filter(
-    (problem) => !reports.some((report) => report.file === basename(problem.file)),
+    (problem) => !files.some((item) => item.file === basename(problem.file)),
   );
 
-  const toggle = (id: number) =>
+  const toggle = (id: string) =>
     setSelected((current) =>
       current.includes(id) ? current.filter((value) => value !== id) : [...current, id],
     );
@@ -88,12 +103,12 @@ export default function Informes({
           <p className="mb-3 text-lg font-semibold text-gray-800">Ya en el proyecto</p>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <span className="text-sm font-semibold text-gray-500">
-              Informes en el proyecto ({reports.length})
+              Archivos en el proyecto ({files.length})
             </span>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setSelected(allSelected ? [] : reports.map((report) => report.id))}
+                onClick={() => setSelected(allSelected ? [] : files.map((item) => item.key))}
                 className="text-sm font-medium text-blue-700 hover:underline"
               >
                 {allSelected ? "Quitar selección" : "Seleccionar todos"}
@@ -101,10 +116,7 @@ export default function Informes({
               <Button
                 variant="danger"
                 className="px-3 py-1.5 text-sm"
-                onClick={() => {
-                  onRemove(selectedHere);
-                  setSelected([]);
-                }}
+                onClick={() => onRemove(selectedHere)}
                 disabled={selectedHere.length === 0 || busy}
               >
                 <Trash2 className="h-4 w-4" />
@@ -118,31 +130,45 @@ export default function Informes({
               type="search"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder="Buscar informe…"
+              placeholder="Buscar archivo…"
               className="w-full rounded-lg border border-gray-300 bg-white py-2 pl-9 pr-3 text-sm text-gray-800 outline-none focus:border-blue-400"
             />
           </div>
           {visible.length === 0 ? (
             <p className="rounded-lg border border-dashed border-gray-200 px-3 py-4 text-sm text-gray-500">
-              No hay informes que coincidan con la búsqueda.
+              No hay archivos que coincidan con la búsqueda.
             </p>
           ) : (
             <div className="max-h-[30rem] space-y-2 overflow-y-auto pr-1">
-              <div className="overflow-hidden rounded-lg border border-gray-200">
+              {visible.map((group) => {
+                const keys = group.all.map((item) => item.key);
+                const whole = keys.every((key) => selected.includes(key));
+                const open = searching || expanded.includes(group.title);
+                return (
+              <div key={group.title} className="overflow-hidden rounded-lg border border-gray-200">
                 <div className="flex items-center gap-2 bg-gray-50 px-3 py-2">
                   <input
                     type="checkbox"
-                    checked={allSelected}
+                    checked={whole}
                     onChange={() =>
-                      setSelected(allSelected ? [] : reports.map((report) => report.id))
+                      setSelected((current) => [
+                        ...current.filter((key) => !keys.includes(key)),
+                        ...(whole ? [] : keys),
+                      ])
                     }
-                    aria-label={`Seleccionar ${sectionTitle}`}
+                    aria-label={`Seleccionar ${group.title}`}
                     className="h-4 w-4 shrink-0 accent-blue-700"
                   />
                   <button
                     type="button"
+                    aria-expanded={open}
                     onClick={() => {
-                      if (query.trim() === "") setExpanded((value) => !value);
+                      if (searching) return;
+                      setExpanded((current) =>
+                        current.includes(group.title)
+                          ? current.filter((title) => title !== group.title)
+                          : [...current, group.title],
+                      );
                     }}
                     className="flex min-w-0 flex-1 items-center gap-2 text-left"
                   >
@@ -152,19 +178,19 @@ export default function Informes({
                       <ChevronRight className="h-4 w-4 shrink-0 text-gray-500" />
                     )}
                     <span className="truncate text-sm font-semibold text-gray-700">
-                      {sectionTitle}
+                      {group.title}
                     </span>
-                    <span className="text-xs text-gray-400">({visible.length})</span>
+                    <span className="text-xs text-gray-400">({group.items.length})</span>
                   </button>
                 </div>
                 {open ? (
                   <ul className="space-y-1 border-t border-gray-100 p-2">
-                    {visible.map((report) => {
+                    {group.items.map((report) => {
                       const problem = problemByFile.get(report.file);
-                      const isSelected = selected.includes(report.id);
+                      const isSelected = selected.includes(report.key);
                       return (
                         <li
-                          key={report.id}
+                          key={report.key}
                           className={`flex items-center gap-2 rounded-lg px-2 py-1.5 ${
                             isSelected ? "bg-blue-50" : "bg-white"
                           }`}
@@ -172,11 +198,11 @@ export default function Informes({
                           <input
                             type="checkbox"
                             checked={isSelected}
-                            onChange={() => toggle(report.id)}
+                            onChange={() => toggle(report.key)}
                             aria-label={`Seleccionar ${report.file}`}
                             className="h-4 w-4 shrink-0 accent-blue-700"
                           />
-                          <FileText className="h-4 w-4 shrink-0 text-red-600" />
+                          <FileText className={`h-4 w-4 shrink-0 ${isDocx(report.file) ? "text-blue-700" : "text-red-600"}`} />
                           <button
                             type="button"
                             onClick={() => onOpen(report.path)}
@@ -202,13 +228,13 @@ export default function Informes({
                             </span>
                           ) : (
                             <span className="shrink-0 text-xs text-gray-400">
-                              {report.sample_date}
+                              {report.detail}
                             </span>
                           )}
                           <button
                             type="button"
                             title="Quitar del proyecto"
-                            onClick={() => onRemove([report.id])}
+                            onClick={() => onRemove([report.key])}
                             disabled={busy}
                             className="shrink-0 rounded p-1 text-gray-400 hover:bg-red-50 hover:text-red-700 disabled:opacity-40"
                           >
@@ -220,6 +246,8 @@ export default function Informes({
                   </ul>
                 ) : null}
               </div>
+                );
+              })}
             </div>
           )}
         </Card>
@@ -240,7 +268,13 @@ export default function Informes({
               <FileRow
                 key={path}
                 name={basename(path)}
-                note={existing.has(basename(path).toLowerCase()) ? "Ya estaba agregado" : undefined}
+                note={
+                  isRepeated(path)
+                    ? "Ya estaba agregado"
+                    : isDocx(path) && hasPlan
+                      ? "Reemplaza el plan de manejo actual"
+                      : undefined
+                }
                 onRemove={() => onRemovePending(path)}
               />
             ))}

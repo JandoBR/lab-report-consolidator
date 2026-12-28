@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use consucaribe_engine::{
-    default_expected_programs, default_group_rules, default_program_labels, extract_pma_docx,
+    default_expected_programs, default_group_rules, default_program_labels,
     extract_raw_cancellable, extract_stability, header_signature, merge_by_signature, process_raw,
     signature_key, EngineError, ExtractionSettings, GroupRule, ManualEntry, Table,
 };
@@ -100,7 +100,8 @@ pub struct ProjectData {
 /// v8: PMA cards from `.docx` documents.
 /// v9: the stability table carries the inclinometer columns.
 /// v10: the extraction and grouping changes merged from the remote on top of the v9 stability cache.
-const CACHE_VERSION: u32 = 10;
+/// v11: the management plan moved to the annual app; its `.docx` gives no tables.
+const CACHE_VERSION: u32 = 11;
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 struct Cache {
@@ -440,6 +441,8 @@ pub fn delete(app: &tauri::AppHandle, id: &str) -> Result<(), String> {
     fs::remove_dir_all(dir).map_err(|e| e.to_string())
 }
 
+/// `.docx` stays so that a plan added by an older version is listed with its
+/// notice and can be removed.
 fn is_source_file(path: &Path) -> bool {
     path.extension()
         .map(|ext| {
@@ -732,6 +735,9 @@ pub fn load(
     rebuild_dir(&dir, settings, cancel, &|_, _, _| {})
 }
 
+const PLAN_MOVED: &str =
+    "el plan de manejo ahora se genera en la app «Consucaribe Informe Anual»; quita este archivo de la lista";
+
 /// Extracts the tables of a PDF. An unreadable file (or one that crashes the
 /// reader) returns `Ok(Err(reason))` instead of aborting the whole project.
 fn extract_source(
@@ -748,15 +754,7 @@ fn extract_source(
         .map(|ext| ext.eq_ignore_ascii_case("docx"))
         .unwrap_or(false);
     if is_docx {
-        let outcome =
-            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| extract_pma_docx(path)));
-        return match outcome {
-            Ok(Ok(tables)) => Ok(Ok(merge_by_signature(&tables, settings))),
-            Ok(Err(error)) => Ok(Err(error.to_string())),
-            Err(_) => Ok(Err(
-                "el archivo está dañado o no es un Word válido".to_string()
-            )),
-        };
+        return Ok(Err(PLAN_MOVED.to_string()));
     }
     if is_xlsx {
         let outcome =
@@ -1288,6 +1286,23 @@ mod tests {
         assert!(data.sources.iter().all(|s| s.note.is_none()));
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_plan_from_an_older_version_is_listed_with_a_notice() {
+        let dir = std::env::temp_dir().join(format!("consucaribe-plan-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(sources_dir(&dir)).unwrap();
+        fs::write(sources_dir(&dir).join("plan.docx"), "x").unwrap();
+        let settings = ExtractionSettings::default();
+        let data = rebuild_dir(&dir, &settings, &AtomicBool::new(false), &|_, _, _| {}).unwrap();
+        assert!(data.tables.is_empty());
+        assert_eq!(source_names(&dir).unwrap(), ["plan.docx"]);
+        assert!(read_cache(&dir)
+            .sources
+            .iter()
+            .any(|source| source.error.as_deref() == Some(PLAN_MOVED)));
+        fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

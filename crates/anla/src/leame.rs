@@ -229,6 +229,35 @@ derivados por el consolidador. El número de filas afectadas va entre paréntesi
         .collect();
     section(&mut out, "6. ID_PUNTO_M derivados del nombre", &lines);
 
+    let mut errors: BTreeMap<String, usize> = BTreeMap::new();
+    for issue in issues.iter().filter(|i| i.severity == Severity::Error) {
+        let place = match (issue.table.as_str(), issue.field.as_str()) {
+            ("", field) => field.to_string(),
+            (table, "") => table.to_string(),
+            (table, field) => format!("{table} · {field}"),
+        };
+        *errors
+            .entry(format!("{place}: {}", issue.message))
+            .or_insert(0) += 1;
+    }
+    if !errors.is_empty() {
+        let lines: Vec<String> = errors
+            .into_iter()
+            .map(|(line, times)| {
+                if times > 1 {
+                    format!("{line} (×{times})")
+                } else {
+                    line
+                }
+            })
+            .collect();
+        section(
+            &mut out,
+            "7. Datos por corregir (un valor que no se puede leer queda vacío)",
+            &lines,
+        );
+    }
+
     out
 }
 
@@ -365,5 +394,28 @@ mod tests {
         assert!(text.contains(
             "informe complementario b.pdf de la muestra 100: se agregan 1 lectura(s) a a.pdf"
         ));
+    }
+
+    #[test]
+    fn errors_are_listed_only_when_there_are_any() {
+        let schemas = Schemas::embedded();
+        let reports = vec![report("100", vec![row("NITRATO", "mg N-NO3/L", "0,61")])];
+        let (tables, _) = build_tables(&reports, &ProjectInfo::default(), &schemas);
+        assert!(!render(&tables, &[]).contains("7. Datos por corregir"));
+        let error = Issue {
+            table: "Tabla".into(),
+            row: Some(1),
+            field: "COTA".into(),
+            severity: Severity::Error,
+            message: "no es un número".into(),
+            name: None,
+            unit: None,
+            suggestion: None,
+        };
+        let text = render(&tables, &[error.clone(), error]);
+        assert!(
+            text.contains("Tabla · COTA: no es un número (×2)"),
+            "{text}"
+        );
     }
 }

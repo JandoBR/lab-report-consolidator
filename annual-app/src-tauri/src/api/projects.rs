@@ -225,24 +225,33 @@ pub fn report_paths(dir: &Path) -> Result<Vec<PathBuf>, String> {
     Ok(paths)
 }
 
-/// Copies the PDFs into `informes/` of the project; the same name replaces.
-pub fn copy_reports(dir: &Path, sources: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+/// The copies made and the sources that could not be copied, with the reason.
+pub type Copied = (Vec<PathBuf>, Vec<(PathBuf, String)>);
+
+/// Copies the PDFs into `informes/` of the project; the same name replaces. One
+/// that fails keeps its previous copy and does not stop the others.
+pub fn copy_reports(dir: &Path, sources: &[PathBuf]) -> Result<Copied, String> {
     let target = informes_dir(dir);
     fs::create_dir_all(&target).map_err(|e| e.to_string())?;
     let mut copies = Vec::new();
+    let mut failed = Vec::new();
     for source in sources {
         let name = source
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .ok_or_else(|| format!("Ruta inválida: {}", source.display()))?;
-        let copy = target.join(name);
-        fs::copy(source, &copy)
-            .map_err(|e| format!("No se pudo copiar {}: {e}", source.display()))?;
+        let copy = target.join(&name);
+        let temp = target.join(".copia.tmp");
+        if let Err(e) = fs::copy(source, &temp).and_then(|_| fs::rename(&temp, &copy)) {
+            let _ = fs::remove_file(&temp);
+            failed.push((source.clone(), format!("{name}: no se pudo copiar ({e})")));
+            continue;
+        }
         if !copies.contains(&copy) {
             copies.push(copy);
         }
     }
-    Ok(copies)
+    Ok((copies, failed))
 }
 
 /// Deletes every PDF copy of the project.
@@ -648,5 +657,21 @@ mod tests {
             assert!(!value.trim().is_empty(), "section.{key} está vacío");
         }
         let _ = fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn a_report_that_cannot_be_copied_does_not_stop_the_others() {
+        let dir = std::env::temp_dir().join(format!("anual-copia-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let good = dir.join("bueno.pdf");
+        fs::write(&good, "x").unwrap();
+        let gone = dir.join("borrado.pdf");
+        let project = dir.join("proyecto");
+        let (copies, failed) = copy_reports(&project, &[gone.clone(), good]).unwrap();
+        assert_eq!(copies.len(), 1);
+        assert_eq!(failed[0].0, gone);
+        assert_eq!(fs::read_dir(informes_dir(&project)).unwrap().count(), 1);
+        fs::remove_dir_all(&dir).unwrap();
     }
 }

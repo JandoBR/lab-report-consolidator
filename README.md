@@ -9,7 +9,6 @@ legal-limit checks used in Colombian environmental reporting.
 
 ## What it does
 
-- Extracts management plan cards (PMA) from `.docx` documents.
 - Extracts results tables from PDF lab reports and the stability `.xlsx`
   annexes — deterministic, no LLM.
 - Groups tables by monitoring program (groundwater, surface water, runoff,
@@ -94,8 +93,8 @@ and `uv run --with openpyxl python tests/fixtures/generate_stability.py`).
 ## Annual report app
 
 A second program in the same repository, for the **annual** reports. It is a
-separate binary (not a mode of the consolidator) and its first section is the
-**ANLA** deliverable, groundwater only for now.
+separate binary (not a mode of the consolidator). One set of steps serves every
+topic; for now, the **ANLA** groundwater deliverable and the management plan.
 
 ```bash
 nix develop
@@ -117,13 +116,17 @@ The annual app resolves its dependencies from the main `frontend` through the
 - The same export writes `Historico_pozos.xlsx`: every result of the loaded
   reports, a sheet per year with the wells side by side per quarter, plus the
   ICOMO, ICOSUS and BC WQI indices (`crates/anla/src/history*.rs`).
+- The management plan `.docx` is added together with the PDFs; a copy stays in
+  the project and `Plan_de_manejo.xlsx` comes out of the same export
+  (`annual-app/src-tauri/src/api/plan_manejo.rs`).
 - `crates/anla/rules/parametros_subterranea.json` — the parameter mapping as
   data (name + unit must match; no exact code means `1081 Otro`).
 - The interface is Spanish: projects (one per annual report), report list,
   project data form saved as `proyecto.json` inside each project folder
-  (`<app data>/projects/<id>/`), per-point blocks, preview of the three tables,
-  issues panel and «Exportar tablas ANLA». Missing data is left empty and listed
-  as pending; the export is refused while there are errors.
+  (`<app data>/projects/<id>/`), a searchable list of tables by topic with their
+  preview, issues panel and a single «Exportar a Excel». Missing data is left
+  empty and listed as pending. Errors warn but do not stop the export: a value
+  that cannot be read stays empty and `LEAME.txt` lists it.
 
 ### Windows installer
 

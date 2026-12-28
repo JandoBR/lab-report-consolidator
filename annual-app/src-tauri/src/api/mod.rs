@@ -1,4 +1,6 @@
 pub mod anla_subterranea;
+pub mod export;
+pub mod plan_manejo;
 pub mod projects;
 
 use std::collections::BTreeMap;
@@ -8,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use tauri::Manager;
 
-/// Section id in `proyecto.json`; mirrors `SECTIONS` in the frontend.
+/// Section id in `proyecto.json`; the frontend uses the same one.
 pub const ANLA_SUBTERRANEA: &str = "anla-subterranea";
 
 const COMMON_KEYS: [&str; 10] = [

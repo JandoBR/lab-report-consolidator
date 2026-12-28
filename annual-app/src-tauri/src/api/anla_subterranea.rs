@@ -150,13 +150,6 @@ pub struct BuildResult {
     errors: usize,
 }
 
-#[derive(Serialize)]
-#[serde(tag = "code", rename_all = "camelCase")]
-pub enum ExportError {
-    Exists { files: Vec<String> },
-    Message { message: String },
-}
-
 fn view(stored: &StoredReport) -> ReportView {
     ReportView {
         id: stored.id,
@@ -439,18 +432,31 @@ pub async fn anla_subterranea_add_reports(
     let dir = super::projects::dir(&app, &project.id)?;
     let _adding = state.anla_subterranea.adding.lock().await;
     let mut files = Vec::new();
+    let mut unread = Vec::new();
     for path in &paths {
-        pdfs_in(Path::new(path), 0, &mut files);
+        let path = Path::new(path);
+        pdfs_in(path, 0, &mut files);
+        if !path.exists() {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            unread.push(FileError {
+                file: path.to_string_lossy().into_owned(),
+                message: format!("{name}: el archivo ya no está disponible"),
+            });
+        }
     }
     files.sort();
     files.dedup();
     if files.is_empty() {
         return Ok(AddResult {
             reports: views(&state.anla_subterranea),
-            errors: Vec::new(),
+            errors: unread,
         });
     }
-    let copies = super::projects::copy_reports(&dir, &files)?;
+    let (copies, failed) = super::projects::copy_reports(&dir, &files)?;
+    unread.extend(failed.into_iter().map(|(path, message)| FileError {
+        file: path.to_string_lossy().into_owned(),
+        message,
+    }));
     let generation = state.anla_subterranea.lock().generation;
     let parse_dir = dir.clone();
     let parsed = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
@@ -463,11 +469,12 @@ pub async fn anla_subterranea_add_reports(
     })
     .await
     .map_err(|e| format!("No se pudieron leer los informes: {e}"))??;
-    let (reports, errors) = if state.anla_subterranea.lock().generation == generation {
+    let (reports, mut errors) = if state.anla_subterranea.lock().generation == generation {
         state.anla_subterranea.apply(parsed)
     } else {
         (views(&state.anla_subterranea), Vec::new())
     };
+    errors.extend(unread);
     Ok(AddResult { reports, errors })
 }
 
@@ -646,53 +653,50 @@ pub async fn anla_subterranea_build(
         .map_err(|e| format!("No se pudieron construir las tablas: {e}"))
 }
 
-/// Writes the ANLA files and the history workbook into `dir`. Refuses while the tables have errors and
-/// reports the target files that already exist unless `overwrite` is set.
-#[tauri::command]
-pub async fn anla_subterranea_export(
-    info: ProjectInfo,
-    dir: String,
-    overwrite: bool,
-    state: State<'_, AppState>,
-) -> Result<Vec<String>, ExportError> {
-    let reports = reports_of(&state.anla_subterranea);
-    tauri::async_runtime::spawn_blocking(move || {
-        let (tables, issues, _) = run(&reports, &info);
-        let errors = issues
-            .iter()
-            .filter(|i| i.severity == Severity::Error)
-            .count();
-        if errors > 0 {
-            return Err(ExportError::Message {
-                message: format!("Hay {errors} error(es) por corregir antes de exportar."),
-            });
+/// The ANLA files and the history workbook, ready to be written. Errors in the
+/// tables do not stop them: the screen warns and `LEAME.txt` lists them.
+pub(super) struct Export {
+    tables: Tables,
+    issues: Vec<Issue>,
+    wells: Vec<WellHistory>,
+}
+
+impl Export {
+    fn new(reports: &[Report], info: &ProjectInfo) -> Option<Self> {
+        if reports.is_empty() {
+            return None;
         }
-        let (wells, _) = build_history(&reports, &info);
-        let dir = PathBuf::from(dir);
-        if !overwrite {
-            let existing: Vec<String> = [&tables.punto, &tables.muestreo, &tables.param]
-                .iter()
-                .map(|t| format!("{}.xlsx", t.schema.table))
-                .chain(std::iter::once("LEAME.txt".to_string()))
-                .chain((!wells.is_empty()).then(|| HISTORY_FILE.to_string()))
-                .filter(|name| dir.join(name).exists())
-                .collect();
-            if !existing.is_empty() {
-                return Err(ExportError::Exists { files: existing });
-            }
-        }
-        let paths = write_tables(&tables, &issues, &wells, &dir).map_err(|e| ExportError::Message {
-            message: e.to_string(),
-        })?;
-        Ok(paths
+        let (tables, issues, _) = run(reports, info);
+        let (wells, _) = build_history(reports, info);
+        Some(Self {
+            tables,
+            issues,
+            wells,
+        })
+    }
+
+    /// `None` when the project has no reports.
+    pub(super) fn prepare(state: &AnlaSubterraneaState, info: &ProjectInfo) -> Option<Self> {
+        Self::new(&reports_of(state), info)
+    }
+
+    pub(super) fn files(&self) -> Vec<String> {
+        [&self.tables.punto, &self.tables.muestreo, &self.tables.param]
             .iter()
-            .map(|p| p.to_string_lossy().into_owned())
-            .collect())
-    })
-    .await
-    .map_err(|e| ExportError::Message {
-        message: format!("No se pudo exportar: {e}"),
-    })?
+            .map(|t| format!("{}.xlsx", t.schema.table))
+            .chain(std::iter::once("LEAME.txt".to_string()))
+            .chain((!self.wells.is_empty()).then(|| HISTORY_FILE.to_string()))
+            .collect()
+    }
+
+    /// Whether `dir` keeps a history these reports no longer produce.
+    pub(super) fn leaves_old_history(&self, dir: &Path) -> bool {
+        self.wells.is_empty() && dir.join(HISTORY_FILE).exists()
+    }
+
+    pub(super) fn write(&self, dir: &Path) -> Result<Vec<PathBuf>, String> {
+        write_tables(&self.tables, &self.issues, &self.wells, dir).map_err(|e| e.to_string())
+    }
 }
 
 #[derive(Serialize)]

@@ -488,12 +488,14 @@ name = "consucaribe-annual-app"
 version = "0.1.0"
 dependencies = [
  "consucaribe-anla",
+ "consucaribe-engine",
  "serde",
  "serde_json",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
  "uuid",
+ "zip 4.6.1",
 ]
 
 [[package]]
